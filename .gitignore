@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.data/
+*.log
+.DS_Store
+coverage/
+.svelte-kit/
+apps/api/.cache/

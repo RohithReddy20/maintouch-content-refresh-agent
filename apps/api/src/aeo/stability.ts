@@ -1,0 +1,294 @@
+import { asc, eq, inArray } from "drizzle-orm";
+import type { AeoProbeObservation, AeoStability } from "@maintouch/shared";
+import type { Db } from "../db/client.js";
+import { aeoProbeRuns, aeoPrompts } from "../db/schema.js";
+
+/** The subset of an `aeo_probe_runs` row needed for aggregation. */
+export interface ProbeRowLite {
+  promptId: string;
+  engineSlot: string;
+  engine: string;
+  runIndex: number;
+  status: "ok" | "error";
+  brandMentioned: boolean;
+  brandCited: boolean;
+  observation: AeoProbeObservation;
+  costUsd: number;
+  costIsEstimate: boolean;
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs: number;
+  fallbackFrom: string | null;
+}
+
+export interface PromptLite {
+  id: string;
+  text: string;
+  intent: string;
+  topic: string;
+}
+
+export interface CountedItem {
+  name: string;
+  /** Number of successful runs that cited / mentioned it (not raw occurrences). */
+  runs: number;
+}
+
+export interface AeoPromptSummary {
+  promptId: string;
+  text: string;
+  intent: string;
+  topic: string;
+  runs: number;
+  okRuns: number;
+  errorRuns: number;
+  mentions: number;
+  /** Brand mention rate over successful runs across all engines; null when no run succeeded. */
+  mentionRate: number | null;
+  /** e.g. "2/6" across engines. */
+  label: string;
+  citedRuns: number;
+  citationRate: number | null;
+  byEngine: AeoStability[];
+  topCitedDomains: CountedItem[];
+  topCompetitors: CountedItem[];
+  costUsd: number;
+  /** True when any run's cost was estimated rather than provider-reported. */
+  costIsEstimate: boolean;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface AeoEngineSlotSummary {
+  slot: string;
+  /** Exact engine strings that answered in this slot (incl. fallbacks), most frequent first. */
+  engines: string[];
+  runs: number;
+  okRuns: number;
+  errorRuns: number;
+  mentions: number;
+  mentionRate: number | null;
+  fallbackRuns: number;
+}
+
+export interface AeoSummary {
+  batchId: string;
+  prompts: AeoPromptSummary[];
+  overall: {
+    runs: number;
+    okRuns: number;
+    errorRuns: number;
+    mentions: number;
+    mentionRate: number | null;
+    citedRuns: number;
+    citationRate: number | null;
+  };
+  engineSlots: AeoEngineSlotSummary[];
+  /** Exact engine strings used across the batch (from successful and fallback runs). */
+  enginesUsed: string[];
+  topCitedDomains: CountedItem[];
+  topCompetitors: CountedItem[];
+  cost: {
+    totalUsd: number;
+    estimatedUsd: number;
+    reportedUsd: number;
+    costIsEstimate: boolean;
+    inputTokens: number;
+    outputTokens: number;
+    avgLatencyMs: number;
+  };
+}
+
+const rate = (num: number, den: number): number | null => (den > 0 ? Number((num / den).toFixed(4)) : null);
+const usd = (x: number): number => Number(x.toFixed(6));
+
+/** Engines ordered by frequency, then name — exact strings preserved. */
+function rankedEngines(rows: ProbeRowLite[]): string[] {
+  const counts = new Map<string, number>();
+  for (const r of rows) if (r.status === "ok") counts.set(r.engine, (counts.get(r.engine) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([e]) => e);
+}
+
+/** Count per-run presence of names (case-insensitive key, first spelling kept). */
+function countPerRun(lists: string[][], topN: number): CountedItem[] {
+  const counts = new Map<string, CountedItem>();
+  for (const list of lists) {
+    const seen = new Set<string>();
+    for (const raw of list) {
+      const key = raw.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const item = counts.get(key) ?? { name: raw.trim(), runs: 0 };
+      item.runs++;
+      counts.set(key, item);
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name)).slice(0, topN);
+}
+
+/**
+ * Multi-sample stability per prompt × engine slot. Runs within a slot are grouped even when a fallback
+ * engine answered some of them; `engine` then lists every exact engine string used (" | " separated).
+ * `label` is "k/n" over *successful* runs (errored runs are not silently counted as "not mentioned").
+ */
+export function computeStability(rows: ProbeRowLite[]): AeoStability[] {
+  const groups = new Map<string, ProbeRowLite[]>();
+  for (const r of rows) {
+    const key = `${r.promptId}\u0000${r.engineSlot}`;
+    const list = groups.get(key) ?? [];
+    list.push(r);
+    groups.set(key, list);
+  }
+  const out: AeoStability[] = [];
+  for (const list of groups.values()) {
+    const first = list[0]!;
+    const ok = list.filter((r) => r.status === "ok");
+    const mentions = ok.filter((r) => r.brandMentioned).length;
+    const engines = rankedEngines(list);
+    out.push({
+      promptId: first.promptId,
+      engine: engines.length > 0 ? engines.join(" | ") : `${first.engineSlot} (no successful runs)`,
+      runs: ok.length,
+      mentions,
+      label: `${mentions}/${ok.length}`,
+      mentionRate: ok.length > 0 ? Number((mentions / ok.length).toFixed(4)) : 0,
+    });
+  }
+  return out.sort((a, b) => a.promptId.localeCompare(b.promptId) || a.engine.localeCompare(b.engine));
+}
+
+export function summarizeProbeRows(batchId: string, rows: ProbeRowLite[], prompts: PromptLite[], topN = 5): AeoSummary {
+  const stability = computeStability(rows);
+  const byPrompt = new Map<string, ProbeRowLite[]>();
+  for (const r of rows) {
+    const list = byPrompt.get(r.promptId) ?? [];
+    list.push(r);
+    byPrompt.set(r.promptId, list);
+  }
+  const promptSummaries: AeoPromptSummary[] = prompts
+    .filter((p) => byPrompt.has(p.id))
+    .map((p) => {
+      const list = byPrompt.get(p.id) ?? [];
+      const ok = list.filter((r) => r.status === "ok");
+      const mentions = ok.filter((r) => r.brandMentioned).length;
+      const cited = ok.filter((r) => r.brandCited).length;
+      return {
+        promptId: p.id,
+        text: p.text,
+        intent: p.intent,
+        topic: p.topic,
+        runs: list.length,
+        okRuns: ok.length,
+        errorRuns: list.length - ok.length,
+        mentions,
+        mentionRate: rate(mentions, ok.length),
+        label: `${mentions}/${ok.length}`,
+        citedRuns: cited,
+        citationRate: rate(cited, ok.length),
+        byEngine: stability.filter((s) => s.promptId === p.id),
+        topCitedDomains: countPerRun(ok.map((r) => r.observation.citedDomains), topN),
+        topCompetitors: countPerRun(ok.map((r) => r.observation.competitorsMentioned), topN),
+        costUsd: usd(list.reduce((s, r) => s + r.costUsd, 0)),
+        costIsEstimate: list.some((r) => r.costIsEstimate && r.costUsd > 0),
+        inputTokens: list.reduce((s, r) => s + r.inputTokens, 0),
+        outputTokens: list.reduce((s, r) => s + r.outputTokens, 0),
+      };
+    });
+
+  const slots = [...new Set(rows.map((r) => r.engineSlot))].sort();
+  const engineSlots: AeoEngineSlotSummary[] = slots.map((slot) => {
+    const list = rows.filter((r) => r.engineSlot === slot);
+    const ok = list.filter((r) => r.status === "ok");
+    const mentions = ok.filter((r) => r.brandMentioned).length;
+    return {
+      slot,
+      engines: rankedEngines(list),
+      runs: list.length,
+      okRuns: ok.length,
+      errorRuns: list.length - ok.length,
+      mentions,
+      mentionRate: rate(mentions, ok.length),
+      fallbackRuns: ok.filter((r) => r.fallbackFrom).length,
+    };
+  });
+
+  const ok = rows.filter((r) => r.status === "ok");
+  const mentions = ok.filter((r) => r.brandMentioned).length;
+  const cited = ok.filter((r) => r.brandCited).length;
+  const estimatedUsd = rows.filter((r) => r.costIsEstimate).reduce((s, r) => s + r.costUsd, 0);
+  const reportedUsd = rows.filter((r) => !r.costIsEstimate).reduce((s, r) => s + r.costUsd, 0);
+
+  return {
+    batchId,
+    prompts: promptSummaries,
+    overall: {
+      runs: rows.length,
+      okRuns: ok.length,
+      errorRuns: rows.length - ok.length,
+      mentions,
+      mentionRate: rate(mentions, ok.length),
+      citedRuns: cited,
+      citationRate: rate(cited, ok.length),
+    },
+    engineSlots,
+    enginesUsed: rankedEngines(rows),
+    topCitedDomains: countPerRun(ok.map((r) => r.observation.citedDomains), 10),
+    topCompetitors: countPerRun(ok.map((r) => r.observation.competitorsMentioned), 10),
+    cost: {
+      totalUsd: usd(estimatedUsd + reportedUsd),
+      estimatedUsd: usd(estimatedUsd),
+      reportedUsd: usd(reportedUsd),
+      costIsEstimate: estimatedUsd > 0,
+      inputTokens: rows.reduce((s, r) => s + r.inputTokens, 0),
+      outputTokens: rows.reduce((s, r) => s + r.outputTokens, 0),
+      avgLatencyMs: ok.length > 0 ? Math.round(ok.reduce((s, r) => s + r.latencyMs, 0) / ok.length) : 0,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* DB loaders                                                          */
+/* ------------------------------------------------------------------ */
+
+async function loadBatchRows(db: Db, batchId: string): Promise<ProbeRowLite[]> {
+  return db
+    .select({
+      promptId: aeoProbeRuns.promptId,
+      engineSlot: aeoProbeRuns.engineSlot,
+      engine: aeoProbeRuns.engine,
+      runIndex: aeoProbeRuns.runIndex,
+      status: aeoProbeRuns.status,
+      brandMentioned: aeoProbeRuns.brandMentioned,
+      brandCited: aeoProbeRuns.brandCited,
+      observation: aeoProbeRuns.observation,
+      costUsd: aeoProbeRuns.costUsd,
+      costIsEstimate: aeoProbeRuns.costIsEstimate,
+      inputTokens: aeoProbeRuns.inputTokens,
+      outputTokens: aeoProbeRuns.outputTokens,
+      latencyMs: aeoProbeRuns.latencyMs,
+      fallbackFrom: aeoProbeRuns.fallbackFrom,
+    })
+    .from(aeoProbeRuns)
+    .where(eq(aeoProbeRuns.batchId, batchId))
+    .orderBy(asc(aeoProbeRuns.promptId), asc(aeoProbeRuns.engineSlot), asc(aeoProbeRuns.runIndex));
+}
+
+/** k/n mention stability per prompt × engine slot for one probe batch. */
+export async function aeoStability(db: Db, batchId: string): Promise<AeoStability[]> {
+  return computeStability(await loadBatchRows(db, batchId));
+}
+
+/** Per-prompt + overall mention/citation rates, top cited domains & competitors, engines and costs for one batch. */
+export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
+  const rows = await loadBatchRows(db, batchId);
+  const promptIds = [...new Set(rows.map((r) => r.promptId))];
+  const prompts =
+    promptIds.length === 0
+      ? []
+      : await db
+          .select({ id: aeoPrompts.id, text: aeoPrompts.text, intent: aeoPrompts.intent, topic: aeoPrompts.topic })
+          .from(aeoPrompts)
+          .where(inArray(aeoPrompts.id, promptIds))
+          .orderBy(asc(aeoPrompts.createdAt), asc(aeoPrompts.id));
+  return summarizeProbeRows(batchId, rows, prompts);
+}

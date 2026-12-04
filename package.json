@@ -1,0 +1,18 @@
+{
+  "name": "maintouch-refresh-agent",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.4.1",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 run test",
+    "build": "pnpm -r run build",
+    "db:migrate": "pnpm --filter @maintouch/api run db:migrate",
+    "m1:run": "pnpm --filter @maintouch/api run m1:run",
+    "m1:verify": "pnpm --filter @maintouch/api run m1:verify"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

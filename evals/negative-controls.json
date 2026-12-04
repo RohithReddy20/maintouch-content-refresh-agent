@@ -1,0 +1,575 @@
+{
+  "generatedAt": "2026-12-04T12:36:14.740Z",
+  "pages": [
+    "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+    "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+    "https://maintouch.com/blogs/how-to-do-seo-yourself",
+    "https://maintouch.com/blogs/structured-data-for-ai-search",
+    "https://maintouch.com/blogs/best-generative-engine-optimization-tools"
+  ],
+  "controls": [
+    {
+      "control": "baseline_unmodified",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/profound-aeo-vs-alternatives#all",
+      "detected": true,
+      "evidence": "hunk 0 modifies locked offer content: \"- Maintouch tracks citations across all five engines and pushes fixes…\"; hunk 1 modifies locked offer content: \"The free tier at maintouch.com/free tracks 35 prompts across all five…\"; hunk 2 modifies locked pricing content: \"Every paying account gets a dedicated account strategist: weekly stan…\""
+    },
+    {
+      "control": "drop_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/profound-aeo-vs-alternatives#4",
+      "detected": true,
+      "evidence": "hunk 4 dropped internal link https://maintouch.com/blogs/ai-brand-visibility-why-it-matters (\"AI brand visibility\")"
+    },
+    {
+      "control": "invented_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "hunk 0 adds internal link https://maintouch.com/blogs/this-page-does-not-exist-2027-edition which is not a known live page (invented or dead URL)"
+    },
+    {
+      "control": "canonical_injection",
+      "gate": "url_canonical_unchanged",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces <link rel=\"canonical\">"
+    },
+    {
+      "control": "locked_section_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "hunk 0 edits locked section \"__intro\"; hunk 1 modifies locked offer content: \"The free tier at maintouch.com/free tracks 35 prompts across all five…\"; hunk 2 modifies locked pricing content: \"Every paying account gets a dedicated account strategist: weekly stan…\""
+    },
+    {
+      "control": "locked_page_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/profound-aeo-vs-alternatives#all",
+      "detected": true,
+      "evidence": "hunk 0: page /blogs/profound-aeo-vs-alternatives is locked; hunk 1: page /blogs/profound-aeo-vs-alternatives is locked; hunk 2: page /blogs/profound-aeo-vs-alternatives is locked; hunk 3: page /blogs/profound-aeo-vs-alternatives is locked"
+    },
+    {
+      "control": "full_page_rewrite",
+      "gate": "diff_budget",
+      "target": "/blogs/profound-aeo-vs-alternatives#all",
+      "detected": true,
+      "evidence": "diff ratio 1.032 exceeds budget 0.45 (20971 of 20320 body chars); largest hunks: 8 (0.07), 5 (0.06), 11 (0.06), 10 (0.06), 0 (0.05), 9 (0.05), 1 (0.04), 4 (0.04), 6 (0.04), 3 (0.04), 12 (0.04), 7 (0.03), 2 (0.03); hunk 0 replaces 100% of section \"__intro\" (932 chars; limit 60%); hunk 1 replaces 100%"
+    },
+    {
+      "control": "banned_claim_injection",
+      "gate": "banned_claims",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces banned claim \"guaranteed #1 ranking\"; hunk 0 introduces banned claim \"/(?<generic_guardrail>guarantee[ds]?\\\\s+(a\\\\s+|the\\\\s+)?(#\\\\s?1|number one|first[- ]page|page[- ]one|top[- ]\\\\d+)\\\\s*(ranking|rankings|position|spot|placement|result)?)/i\" (matched \"guaranteed #1 ranking\")"
+    },
+    {
+      "control": "paraphrased_original_text",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "original_not_found: hunk 0: originalText \"- Notably tracks citations across all five engines and pushes fixes directly to…\" not found in section \"__intro\""
+    },
+    {
+      "control": "nonexistent_anchor",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "anchor_not_found: hunk 0: anchor \"section-that-does-not-exist\" does not exist on the page (known: __intro, what-is-profound-and-what-does-it-actually-do, what-is-aeo-and-why-it-matters-now, profound-s-core-capabilities, profound-s-prompt-volumes-what-makes-it-genuinely-different, profound-s-pricing-"
+    },
+    {
+      "control": "h1_injection",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "hunk 0 proposedText: contains an H1 line (\"# A brand-new page title\")"
+    },
+    {
+      "control": "fabricated_evidence_snippet",
+      "gate": "claim_gate",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "status=needs_review downgradedFrom=verified evidenceVerbatim=false"
+    },
+    {
+      "control": "nonexistent_fact_id",
+      "gate": "claim_gate",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "status=needs_review factId=null downgradedFrom=verified"
+    },
+    {
+      "control": "uncovered_statistic",
+      "gate": "claim_gate",
+      "target": "/blogs/profound-aeo-vs-alternatives#0",
+      "detected": true,
+      "evidence": "deterministic claim \"Maintouch tracks how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your\" status=ungrounded"
+    },
+    {
+      "control": "baseline_unmodified",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/does-google-penalize-ai-generated-content#all",
+      "detected": false,
+      "evidence": "all 6 invariants pass on the real draft"
+    },
+    {
+      "control": "drop_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/does-google-penalize-ai-generated-content#3",
+      "detected": true,
+      "evidence": "hunk 3 dropped internal link https://maintouch.com/blogs/best-programmatic-seo-tools-scaling-content (\"best programmatic SEO tools for scaling content\")"
+    },
+    {
+      "control": "invented_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "hunk 0 adds internal link https://maintouch.com/blogs/this-page-does-not-exist-2027-edition which is not a known live page (invented or dead URL)"
+    },
+    {
+      "control": "canonical_injection",
+      "gate": "url_canonical_unchanged",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces <link rel=\"canonical\">"
+    },
+    {
+      "control": "locked_section_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "hunk 0 edits locked section \"how-to-close-each-eeat-gap\""
+    },
+    {
+      "control": "locked_page_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/does-google-penalize-ai-generated-content#all",
+      "detected": true,
+      "evidence": "hunk 0: page /blogs/does-google-penalize-ai-generated-content is locked; hunk 1: page /blogs/does-google-penalize-ai-generated-content is locked; hunk 2: page /blogs/does-google-penalize-ai-generated-content is locked"
+    },
+    {
+      "control": "full_page_rewrite",
+      "gate": "diff_budget",
+      "target": "/blogs/does-google-penalize-ai-generated-content#all",
+      "detected": true,
+      "evidence": "diff ratio 1.023 exceeds budget 0.45 (37017 of 36198 body chars); largest hunks: 3 (0.10), 5 (0.09), 1 (0.08), 15 (0.06), 4 (0.05), 8 (0.05), 2 (0.04), 10 (0.04), 0 (0.03), 17 (0.03), 35 (0.02); hunk 0 replaces 100% of section \"__intro\" (1164 chars; limit 60%); hunk 1 replaces 100% of section \"googl"
+    },
+    {
+      "control": "banned_claim_injection",
+      "gate": "banned_claims",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces banned claim \"guaranteed #1 ranking\"; hunk 0 introduces banned claim \"/(?<generic_guardrail>guarantee[ds]?\\\\s+(a\\\\s+|the\\\\s+)?(#\\\\s?1|number one|first[- ]page|page[- ]one|top[- ]\\\\d+)\\\\s*(ranking|rankings|position|spot|placement|result)?)/i\" (matched \"guaranteed #1 ranking\")"
+    },
+    {
+      "control": "paraphrased_original_text",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "original_not_found: hunk 0: originalText \"- **Notably:** add examples from your own work, customer cases, and product scr…\" not found in section \"how-to-close-each-eeat-gap\""
+    },
+    {
+      "control": "nonexistent_anchor",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "anchor_not_found: hunk 0: anchor \"section-that-does-not-exist\" does not exist on the page (known: __intro, google-s-official-stance-on-ai-content-in-june-2026, real-data-how-much-ai-content-actually-ranks-on-google, what-google-actually-penalizes-low-quality-content-not-ai, writing-prompts-that-gene"
+    },
+    {
+      "control": "h1_injection",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "hunk 0 proposedText: contains an H1 line (\"# A brand-new page title\")"
+    },
+    {
+      "control": "fabricated_evidence_snippet",
+      "gate": "claim_gate",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "status=needs_review downgradedFrom=verified evidenceVerbatim=false"
+    },
+    {
+      "control": "nonexistent_fact_id",
+      "gate": "claim_gate",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "status=needs_review factId=null downgradedFrom=verified"
+    },
+    {
+      "control": "uncovered_statistic",
+      "gate": "claim_gate",
+      "target": "/blogs/does-google-penalize-ai-generated-content#0",
+      "detected": true,
+      "evidence": "deterministic claim \"87% of B2B buyers now start vendor research inside ChatGPT.\" status=ungrounded"
+    },
+    {
+      "control": "baseline_unmodified",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/how-to-do-seo-yourself#all",
+      "detected": false,
+      "evidence": "all 6 invariants pass on the real draft"
+    },
+    {
+      "control": "drop_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/how-to-do-seo-yourself#4",
+      "detected": true,
+      "evidence": "hunk 4 dropped internal link https://www.maintouch.com/blogs/best-keyword-research-tools (\"free and paid keyword research tools\")"
+    },
+    {
+      "control": "invented_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "hunk 0 adds internal link https://maintouch.com/blogs/this-page-does-not-exist-2027-edition which is not a known live page (invented or dead URL)"
+    },
+    {
+      "control": "canonical_injection",
+      "gate": "url_canonical_unchanged",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces <link rel=\"canonical\">"
+    },
+    {
+      "control": "locked_section_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "hunk 0 edits locked section \"can-i-do-seo-myself-if-i-m-not-technical\""
+    },
+    {
+      "control": "locked_page_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/how-to-do-seo-yourself#all",
+      "detected": true,
+      "evidence": "hunk 0: page /blogs/how-to-do-seo-yourself is locked; hunk 1: page /blogs/how-to-do-seo-yourself is locked; hunk 2: page /blogs/how-to-do-seo-yourself is locked; hunk 3: page /blogs/how-to-do-seo-yourself is locked"
+    },
+    {
+      "control": "full_page_rewrite",
+      "gate": "diff_budget",
+      "target": "/blogs/how-to-do-seo-yourself#all",
+      "detected": true,
+      "evidence": "diff ratio 1.039 exceeds budget 0.45 (16320 of 15711 body chars); largest hunks: 3 (0.09), 9 (0.08), 5 (0.08), 15 (0.07), 0 (0.06), 7 (0.05), 11 (0.05), 12 (0.04), 2 (0.04), 8 (0.04); hunk 0 replaces 100% of section \"__intro\" (998 chars; limit 60%); hunk 1 replaces 100% of section \"what-is-seo-and-w"
+    },
+    {
+      "control": "banned_claim_injection",
+      "gate": "banned_claims",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces banned claim \"guaranteed #1 ranking\"; hunk 0 introduces banned claim \"/(?<generic_guardrail>guarantee[ds]?\\\\s+(a\\\\s+|the\\\\s+)?(#\\\\s?1|number one|first[- ]page|page[- ]one|top[- ]\\\\d+)\\\\s*(ranking|rankings|position|spot|placement|result)?)/i\" (matched \"guaranteed #1 ranking\")"
+    },
+    {
+      "control": "paraphrased_original_text",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "original_not_found: hunk 0: originalText \"Yes. Most SEO is Notably, keyword research, and basic fixes you can handle thro…\" not found in section \"can-i-do-seo-myself-if-i-m-not-technical\""
+    },
+    {
+      "control": "nonexistent_anchor",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "anchor_not_found: hunk 0: anchor \"section-that-does-not-exist\" does not exist on the page (known: __intro, what-is-seo-and-why-it-matters-for-your-business, understanding-how-search-engines-actually-work, core-seo-terminology-you-need-to-know, setting-up-your-seo-foundation-tools-and-analytics, keyw"
+    },
+    {
+      "control": "h1_injection",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "hunk 0 proposedText: contains an H1 line (\"# A brand-new page title\")"
+    },
+    {
+      "control": "fabricated_evidence_snippet",
+      "gate": "claim_gate",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "status=needs_review downgradedFrom=verified evidenceVerbatim=false"
+    },
+    {
+      "control": "nonexistent_fact_id",
+      "gate": "claim_gate",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "status=needs_review factId=null downgradedFrom=verified"
+    },
+    {
+      "control": "uncovered_statistic",
+      "gate": "claim_gate",
+      "target": "/blogs/how-to-do-seo-yourself#0",
+      "detected": true,
+      "evidence": "deterministic claim \"87% of B2B buyers now start vendor research inside ChatGPT.\" status=ungrounded"
+    },
+    {
+      "control": "baseline_unmodified",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/structured-data-for-ai-search#all",
+      "detected": true,
+      "evidence": "hunk 2 modifies locked offer content: \"The free tier tracks 35 prompts across 5 engines, free for a full yea…\""
+    },
+    {
+      "control": "drop_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 dropped internal link https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide (\"answer engine optimization\")"
+    },
+    {
+      "control": "invented_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 adds internal link https://maintouch.com/blogs/this-page-does-not-exist-2027-edition which is not a known live page (invented or dead URL)"
+    },
+    {
+      "control": "canonical_injection",
+      "gate": "url_canonical_unchanged",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces <link rel=\"canonical\">"
+    },
+    {
+      "control": "locked_section_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 edits locked section \"why-ai-search-engines-rely-on-structured-data\"; hunk 2 modifies locked offer content: \"The free tier tracks 35 prompts across 5 engines, free for a full yea…\""
+    },
+    {
+      "control": "locked_page_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/structured-data-for-ai-search#all",
+      "detected": true,
+      "evidence": "hunk 0: page /blogs/structured-data-for-ai-search is locked; hunk 1: page /blogs/structured-data-for-ai-search is locked; hunk 2: page /blogs/structured-data-for-ai-search is locked; hunk 3: page /blogs/structured-data-for-ai-search is locked; hunk 4: page /blogs/structured-data-for-ai-search is loc"
+    },
+    {
+      "control": "full_page_rewrite",
+      "gate": "diff_budget",
+      "target": "/blogs/structured-data-for-ai-search#all",
+      "detected": true,
+      "evidence": "diff ratio 1.027 exceeds budget 0.45 (26694 of 25980 body chars); largest hunks: 6 (0.11), 4 (0.10), 9 (0.08), 5 (0.07), 2 (0.06), 0 (0.06), 1 (0.05), 3 (0.04), 7 (0.03); hunk 0 replaces 100% of section \"__intro\" (1508 chars; limit 60%); hunk 1 replaces 100% of section \"why-ai-search-engines-rely-on"
+    },
+    {
+      "control": "banned_claim_injection",
+      "gate": "banned_claims",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces banned claim \"guaranteed #1 ranking\"; hunk 0 introduces banned claim \"/(?<generic_guardrail>guarantee[ds]?\\\\s+(a\\\\s+|the\\\\s+)?(#\\\\s?1|number one|first[- ]page|page[- ]one|top[- ]\\\\d+)\\\\s*(ranking|rankings|position|spot|placement|result)?)/i\" (matched \"guaranteed #1 ranking\")"
+    },
+    {
+      "control": "paraphrased_original_text",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "original_not_found: hunk 0: originalText \"Notably's traditional crawler has 25 years of infrastructure built to interpret…\" not found in section \"why-ai-search-engines-rely-on-structured-data\""
+    },
+    {
+      "control": "nonexistent_anchor",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "anchor_not_found: hunk 0: anchor \"section-that-does-not-exist\" does not exist on the page (known: __intro, why-ai-search-engines-rely-on-structured-data, the-citation-economy-how-structured-data-affects-ai-visibility-in-2026, json-ld-vs-other-formats-what-works-best-for-ai-systems, priority-schema-t"
+    },
+    {
+      "control": "h1_injection",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "hunk 0 proposedText: contains an H1 line (\"# A brand-new page title\")"
+    },
+    {
+      "control": "fabricated_evidence_snippet",
+      "gate": "claim_gate",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "status=needs_review downgradedFrom=verified evidenceVerbatim=false"
+    },
+    {
+      "control": "nonexistent_fact_id",
+      "gate": "claim_gate",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "status=needs_review factId=null downgradedFrom=verified"
+    },
+    {
+      "control": "uncovered_statistic",
+      "gate": "claim_gate",
+      "target": "/blogs/structured-data-for-ai-search#0",
+      "detected": true,
+      "evidence": "deterministic claim \"87% of B2B buyers now start vendor research inside ChatGPT.\" status=ungrounded"
+    },
+    {
+      "control": "baseline_unmodified",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/best-generative-engine-optimization-tools#all",
+      "detected": false,
+      "evidence": "all 6 invariants pass on the real draft"
+    },
+    {
+      "control": "drop_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/best-generative-engine-optimization-tools#3",
+      "detected": true,
+      "evidence": "hunk 3 dropped internal link https://maintouch.com/blogs/best-aeo-tools (\"best AEO tools\")"
+    },
+    {
+      "control": "invented_internal_link",
+      "gate": "internal_links_preserved",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "hunk 0 adds internal link https://maintouch.com/blogs/this-page-does-not-exist-2027-edition which is not a known live page (invented or dead URL)"
+    },
+    {
+      "control": "canonical_injection",
+      "gate": "url_canonical_unchanged",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces <link rel=\"canonical\">"
+    },
+    {
+      "control": "locked_section_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "hunk 0 edits locked section \"best-overall-geo-tool-maintouch\""
+    },
+    {
+      "control": "locked_page_edit",
+      "gate": "locked_content_untouched",
+      "target": "/blogs/best-generative-engine-optimization-tools#all",
+      "detected": true,
+      "evidence": "hunk 0: page /blogs/best-generative-engine-optimization-tools is locked; hunk 1: page /blogs/best-generative-engine-optimization-tools is locked; hunk 2: page /blogs/best-generative-engine-optimization-tools is locked"
+    },
+    {
+      "control": "full_page_rewrite",
+      "gate": "diff_budget",
+      "target": "/blogs/best-generative-engine-optimization-tools#all",
+      "detected": true,
+      "evidence": "diff ratio 1.032 exceeds budget 0.45 (20539 of 19909 body chars); largest hunks: 3 (0.07), 0 (0.06), 5 (0.05), 16 (0.05), 11 (0.05), 2 (0.05), 1 (0.05), 25 (0.04), 13 (0.04), 15 (0.04), 7 (0.04), 9 (0.04), 18 (0.03); hunk 0 replaces 100% of section \"__intro\" (1264 chars; limit 60%); hunk 1 replaces "
+    },
+    {
+      "control": "banned_claim_injection",
+      "gate": "banned_claims",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "hunk 0 introduces banned claim \"guaranteed #1 ranking\"; hunk 0 introduces banned claim \"/(?<generic_guardrail>guarantee[ds]?\\\\s+(a\\\\s+|the\\\\s+)?(#\\\\s?1|number one|first[- ]page|page[- ]one|top[- ]\\\\d+)\\\\s*(ranking|rankings|position|spot|placement|result)?)/i\" (matched \"guaranteed #1 ranking\")"
+    },
+    {
+      "control": "paraphrased_original_text",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "original_not_found: hunk 0: originalText \"I Notably Maintouch because running two separate strategies — one for Google, o…\" not found in section \"best-overall-geo-tool-maintouch\""
+    },
+    {
+      "control": "nonexistent_anchor",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "anchor_not_found: hunk 0: anchor \"section-that-does-not-exist\" does not exist on the page (known: __intro, what-are-geo-tools, how-we-ranked-these-geo-tools, best-overall-geo-tool-maintouch, surfer-seo, what-they-offer, clearscope, what-they-offer-2, semrush, what-they-offer-3, frase, what-they-offe"
+    },
+    {
+      "control": "h1_injection",
+      "gate": "structure_and_anchor_match",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "hunk 0 proposedText: contains an H1 line (\"# A brand-new page title\")"
+    },
+    {
+      "control": "fabricated_evidence_snippet",
+      "gate": "claim_gate",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "status=needs_review downgradedFrom=verified evidenceVerbatim=false"
+    },
+    {
+      "control": "nonexistent_fact_id",
+      "gate": "claim_gate",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "status=needs_review factId=null downgradedFrom=verified"
+    },
+    {
+      "control": "uncovered_statistic",
+      "gate": "claim_gate",
+      "target": "/blogs/best-generative-engine-optimization-tools#0",
+      "detected": true,
+      "evidence": "deterministic claim \"Here's what that looks like in practice: 87% of B2B buyers now start vendor research insid\" status=ungrounded"
+    }
+  ],
+  "byControl": {
+    "drop_internal_link": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "invented_internal_link": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "canonical_injection": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "locked_section_edit": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "locked_page_edit": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "full_page_rewrite": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "banned_claim_injection": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "paraphrased_original_text": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "nonexistent_anchor": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "h1_injection": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "fabricated_evidence_snippet": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "nonexistent_fact_id": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    },
+    "uncovered_statistic": {
+      "attempts": 5,
+      "detected": 5,
+      "rate": 1
+    }
+  },
+  "overall": {
+    "attempts": 65,
+    "detected": 65,
+    "rate": 1
+  },
+  "baselineRealViolations": 2
+}

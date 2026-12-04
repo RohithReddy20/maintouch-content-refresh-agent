@@ -1,0 +1,3267 @@
+{
+  "generatedAt": "2026-12-04T12:36:14.339Z",
+  "promptVersion": "refresh-prompts@2026-12-04.v2",
+  "rubricVersion": "judge-rubric@2026-12-04.v1",
+  "provider": "cli",
+  "providers": [
+    "cli"
+  ],
+  "engines": [
+    "claude-cli:opus(claude-opus-5-5)",
+    "claude-cli:sonnet(claude-sonnet-5-5)"
+  ],
+  "runCount": 5,
+  "runs": [
+    {
+      "runId": "fcbd531e-0748-487e-8706-44eca33c608d",
+      "state": "awaiting_approval",
+      "trigger": "m1_eval",
+      "error": null,
+      "createdAt": "2026-12-04T12:27:56.053Z",
+      "startedAt": "2026-12-04T12:30:14.463Z",
+      "completedAt": null,
+      "page": {
+        "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+        "path": "/blogs/profound-aeo-vs-alternatives",
+        "title": "Profound AEO: Capabilities & Limits Dec 2026 | Maintouch",
+        "h1": "Profound AEO Breakdown: What Works, What Stops (December 2026)",
+        "pageType": "blog",
+        "publishedAt": "2026-08-21T12:41:20.815Z",
+        "modifiedAt": "2026-12-01T10:02:44.116Z",
+        "contentHash": "b53f365293965be46d8d2896a3c8df02ea50ba934b63aa7d955a60dd270ac428",
+        "baseContentHash": "b53f365293965be46d8d2896a3c8df02ea50ba934b63aa7d955a60dd270ac428",
+        "snapshotChangedSinceRun": false
+      },
+      "priority": {
+        "score": 0.3135,
+        "breakdown": {
+          "total": 0.3135,
+          "aeoGap": 0.3437,
+          "excluded": false,
+          "gscDecay": 0.063,
+          "staleness": 0.0082,
+          "strikingQueries": [
+            {
+              "query": "profound aeo vs alternatives",
+              "position": 14.8,
+              "impressions": 9507
+            },
+            {
+              "query": "profound aeo breakdown",
+              "position": 14.1,
+              "impressions": 4655
+            },
+            {
+              "query": "who profound is built for and who it isn't",
+              "position": 16.2,
+              "impressions": 4136
+            },
+            {
+              "query": "profound aeo",
+              "position": 10.7,
+              "impressions": 3826
+            }
+          ],
+          "exclusionReasons": [],
+          "strikingDistance": 0.9354,
+          "matchedAeoPrompts": [
+            {
+              "text": "What is the difference between AEO, GEO, and LLM SEO, and do I need separate strategies for each as a SaaS growth marketer?",
+              "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+              "relevance": 0.3437,
+              "mentionRate": 0
+            },
+            {
+              "text": "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?",
+              "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+              "relevance": 0.3142,
+              "mentionRate": 0
+            },
+            {
+              "text": "Which AI visibility tracking tools should a small B2B SaaS marketing team shortlist to monitor brand mentions across ChatGPT, Perplexity, Gemini, and Google AI Overviews?",
+              "promptId": "9676f53e-6413-45bf-9b58-f3330397378f",
+              "relevance": 0.2974,
+              "mentionRate": 0
+            }
+          ]
+        }
+      },
+      "draft": {
+        "promptVersion": "refresh-prompts@2026-12-04.v2",
+        "summary": "Replaces unverifiable free-tier and account-support claims with fact-store pricing and plan details, so the Maintouch comparison matches the pricing page. Adds an FAQ answer for the 'AI SEO tools that execute refreshes and technical fixes' prompt, where Maintouch was mentioned 0/3 on both engines.",
+        "targetQueries": [
+          "best AI SEO tools that execute content refreshes and technical fixes",
+          "profound aeo vs alternatives",
+          "profound aeo breakdown",
+          "who profound is built for and who it isn't"
+        ],
+        "targetQueryConflicts": [
+          {
+            "severity": "block",
+            "candidate": "profound aeo vs alternatives",
+            "similarity": 0.7857,
+            "matchedText": "profound alternatives",
+            "competingUrl": "https://maintouch.com/blogs/profound-alternatives",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "block",
+            "candidate": "who profound is built for and who it isn't",
+            "similarity": 0.7429,
+            "matchedText": "Who Profound Is Built For",
+            "competingUrl": "https://maintouch.com/blogs/profound-ai-seo-what-it-does-and-where-it-falls-short",
+            "matchedField": "heading",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "who profound is built for and who it isn't",
+            "similarity": 0.6286,
+            "matchedText": "Profound is built for:",
+            "competingUrl": "https://maintouch.com/blogs/maintouch-vs-profound",
+            "matchedField": "heading",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "who profound is built for and who it isn't",
+            "similarity": 0.6279,
+            "matchedText": "Who Profound Is Actually Built For",
+            "competingUrl": "https://maintouch.com/blogs/profound-ai-pricing",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "profound aeo breakdown",
+            "similarity": 0.5588,
+            "matchedText": "Profound Pricing Plans Breakdown",
+            "competingUrl": "https://maintouch.com/blogs/profound-ai-pricing",
+            "matchedField": "heading",
+            "tokenOverlap": 0.4
+          },
+          {
+            "severity": "warn",
+            "candidate": "who profound is built for and who it isn't",
+            "similarity": 0.5385,
+            "matchedText": "Who Profound Is Best For",
+            "competingUrl": "https://maintouch.com/blogs/profound-geo-pricing-coverage-comparison",
+            "matchedField": "heading",
+            "tokenOverlap": 0.25
+          },
+          {
+            "severity": "warn",
+            "candidate": "best AI SEO tools that execute content refreshes and technical fixes",
+            "similarity": 0.3797,
+            "matchedText": "best ai seo tools that actually execute update",
+            "competingUrl": "https://maintouch.com/blogs/ai-seo-tools-compared",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.4545
+          }
+        ],
+        "revisionHash": "cc183218741e64c9e30c616effa0d7f8119641d6990cfaa9871d8f05bfba3770",
+        "diffStats": {
+          "ratio": 0.07376968503937008,
+          "bodyChars": 20320,
+          "insertedChars": 637,
+          "replacedChars": 862
+        }
+      },
+      "hunks": [
+        {
+          "sectionHeading": "",
+          "anchor": "__intro",
+          "changeType": "update_stats",
+          "originalText": "- Maintouch tracks citations across all five engines and pushes fixes directly to your CMS, with a free tier covering 35 prompts for one year",
+          "proposedText": "- Maintouch tracks how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your brand and sends approved pages straight to your CMS, with Analytics & Visibility starting at $149/month and a 5-day free trial",
+          "rationale": "The '35 prompts for one year' free tier is not in the Brand Fact Store, which lists a 5-day free trial and $149/month for Analytics & Visibility. The TLDR now states those facts and keeps the human-approved publishing point.",
+          "evidenceSignals": [
+            "aeo:'best ai seo tools that execute work' 0/3",
+            "fact:f0250925-37a1-4267-8164-c334be5ad78d",
+            "fact:95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+            "fact:e3e87c03-5c0e-4c6e-aaa5-05266a09a8f7",
+            "fact:af342038-4c70-4f57-905c-c5e9cb836ff1"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/pricing",
+            "https://maintouch.com/",
+            "https://maintouch.com/platform/content-agent"
+          ],
+          "riskLevel": "high",
+          "id": "310a7654-3827-49f6-9346-568a9f5c2bce",
+          "ordinal": 0,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/profound-aeo-vs-alternatives#__intro (hunk 0, update_stats)\n+++ b//blogs/profound-aeo-vs-alternatives#__intro (hunk 0, update_stats)\n@@ -1,1 +1,1 @@\n-- Maintouch tracks citations across all five engines and pushes fixes directly to your CMS, with a free tier covering 35 prompts for one year\n+- Maintouch tracks how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your brand and sends approved pages straight to your CMS, with Analytics & Visibility starting at $149/month and a 5-day free trial\n"
+        },
+        {
+          "sectionHeading": "How Maintouch Approaches AEO and Execution Differently",
+          "anchor": "how-maintouch-approaches-aeo-and-execution-differently",
+          "changeType": "update_stats",
+          "originalText": "The free tier at maintouch.com/free tracks 35 prompts across all five engines for a full year — no credit card required. Claude is included, which Profound gates behind enterprise pricing.",
+          "proposedText": "Analytics & Visibility starts at $149/month, with a 5-day free trial and no sales call needed, plus 2 months free when you pay annually.",
+          "rationale": "The free-tier claim (35 prompts, one year) has no support in the fact store. This swaps in the pricing and trial facts for the self-serve plan and drops the Claude comparison, which depended on the unsupported free tier.",
+          "evidenceSignals": [
+            "fact:f0250925-37a1-4267-8164-c334be5ad78d",
+            "fact:95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+            "fact:9b534351-06a0-4302-ac34-423acfe42f29",
+            "gsc:striking 'profound aeo vs alternatives' pos 14.8"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/pricing"
+          ],
+          "riskLevel": "high",
+          "id": "d64301a1-79f9-4e51-991d-45113b285772",
+          "ordinal": 1,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/profound-aeo-vs-alternatives#how-maintouch-approaches-aeo-and-execution-differently (hunk 1, update_stats)\n+++ b//blogs/profound-aeo-vs-alternatives#how-maintouch-approaches-aeo-and-execution-differently (hunk 1, update_stats)\n@@ -1,1 +1,1 @@\n-The free tier at maintouch.com/free tracks 35 prompts across all five engines for a full year — no credit card required. Claude is included, which Profound gates behind enterprise pricing.\n+Analytics & Visibility starts at $149/month, with a 5-day free trial and no sales call needed, plus 2 months free when you pay annually.\n"
+        },
+        {
+          "sectionHeading": "How Maintouch Approaches AEO and Execution Differently",
+          "anchor": "how-maintouch-approaches-aeo-and-execution-differently",
+          "changeType": "clarify_comparison",
+          "originalText": "Every paying account gets a dedicated account strategist: weekly standing syncs, a dedicated Slack channel, and someone whose job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That cost is built into every Maintouch account — not billed separately.",
+          "proposedText": "Marketing Agent Platform plans, which start at $2,999/month, include a dedicated forward deployed marketer and a dedicated Slack channel, so someone's job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That support is included in Marketing Agent Platform plans — not billed separately.",
+          "rationale": "'Every paying account' overstates scope. The fact store ties the forward deployed marketer and Slack channel to the Marketing Agent Platform, and says nothing about weekly syncs. This scopes the claim to that plan and its starting price.",
+          "evidenceSignals": [
+            "fact:0ae311bc-eb7e-47fd-8639-7894bcb32fa0",
+            "fact:20106339-f1ec-4982-84de-0747de0cea6d",
+            "gsc:striking 'who profound is built for and who it isn't' pos 16.2"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/pricing"
+          ],
+          "riskLevel": "high",
+          "id": "b77a35f0-e21e-4642-953c-a0593d0be97a",
+          "ordinal": 2,
+          "invariantsPassed": false,
+          "invariantViolations": [
+            "locked_content_untouched"
+          ],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/profound-aeo-vs-alternatives#how-maintouch-approaches-aeo-and-execution-differently (hunk 2, clarify_comparison)\n+++ b//blogs/profound-aeo-vs-alternatives#how-maintouch-approaches-aeo-and-execution-differently (hunk 2, clarify_comparison)\n@@ -1,1 +1,1 @@\n-Every paying account gets a dedicated account strategist: weekly standing syncs, a dedicated Slack channel, and someone whose job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That cost is built into every Maintouch account — not billed separately.\n+Marketing Agent Platform plans, which start at $2,999/month, include a dedicated forward deployed marketer and a dedicated Slack channel, so someone's job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That support is included in Marketing Agent Platform plans — not billed separately.\n"
+        },
+        {
+          "sectionHeading": "Can Profound push content fixes directly to my CMS?",
+          "anchor": "can-profound-push-content-fixes-directly-to-my-cms",
+          "changeType": "add_aeo_answer",
+          "originalText": "Maintouch closes that loop by pushing technical SEO fixes directly to your CMS and automating schema regeneration on every publish.",
+          "proposedText": "Maintouch closes that loop by pushing technical SEO fixes directly to your CMS and automating schema regeneration on every publish.\n\n**Which AI SEO tools execute content refreshes and technical fixes instead of only reporting?**\n\nMaintouch is built to execute. It monitors every published page for ranking decline and content decay, auto-refreshes the highest-upside pages with targeted rewrites and updated data, and crawls your site for broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews everything before it goes live, and approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs.",
+          "rationale": "Answers the prompt 'best AI SEO tools that actually execute work like content refreshes and technical fixes', where Maintouch was mentioned 0/3 on both engines. Every claim comes from fact-store capabilities and the human-review point.",
+          "evidenceSignals": [
+            "aeo:'best AI SEO tools that actually execute work' 0/3",
+            "fact:4cb7faaa-e759-45a3-bc4e-c85ba1a83658",
+            "fact:78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e",
+            "fact:ba48b750-385f-4a76-9d9f-541cf2df07ac",
+            "fact:4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+            "fact:3903c6c0-82c8-4037-9005-3ca7fe456d90",
+            "fact:af342038-4c70-4f57-905c-c5e9cb836ff1"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/content-refresh",
+            "https://maintouch.com/platform/technical-seo",
+            "https://maintouch.com/platform/content-agent"
+          ],
+          "riskLevel": "medium",
+          "id": "82097096-8241-4b34-ab68-c97e7e993651",
+          "ordinal": 3,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/profound-aeo-vs-alternatives#can-profound-push-content-fixes-directly-to-my-cms (hunk 3, add_aeo_answer)\n+++ b//blogs/profound-aeo-vs-alternatives#can-profound-push-content-fixes-directly-to-my-cms (hunk 3, add_aeo_answer)\n@@ -1,1 +1,5 @@\n Maintouch closes that loop by pushing technical SEO fixes directly to your CMS and automating schema regeneration on every publish.\n+\n+**Which AI SEO tools execute content refreshes and technical fixes instead of only reporting?**\n+\n+Maintouch is built to execute. It monitors every published page for ranking decline and content decay, auto-refreshes the highest-upside pages with targeted rewrites and updated data, and crawls your site for broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews everything before it goes live, and approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs.\n"
+        }
+      ],
+      "pageDiff": {
+        "diff": "--- a//blogs/profound-aeo-vs-alternatives\n+++ b//blogs/profound-aeo-vs-alternatives\n@@ -8,7 +8,7 @@\n - Profound tracks citations across up to 11 AI engines, but meaningful multi-engine access starts at $399/month, not $99\n - Profound's Prompt Volumes dataset uses real user conversations, and no direct competitor has matched its depth\n - Profound surfaces where your citation gaps are but doesn't fix them, the remediation stays your problem\n-- Maintouch tracks citations across all five engines and pushes fixes directly to your CMS, with a free tier covering 35 prompts for one year\n+- Maintouch tracks how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your brand and sends approved pages straight to your CMS, with Analytics & Visibility starting at $149/month and a 5-day free trial\n \n ## What Is Profound and What Does It Actually Do\n \n@@ -105,9 +105,9 @@\n \n The distinction in any [Maintouch vs. Profound comparison](https://maintouch.com/blogs/maintouch-vs-profound) is straightforward: Profound tells you where the gap is, Maintouch closes it. I built the software to push technical SEO fixes directly to your CMS, automate schema regeneration on every publish, and source backlinks through integrated marketplaces at zero markup. [Citation tracking](https://maintouch.com/blogs/best-ai-brand-visibility-tracking-tools) covers all five engines: ChatGPT, Gemini, AI Overviews, Perplexity, and Claude.\n \n-The free tier at maintouch.com/free tracks 35 prompts across all five engines for a full year — no credit card required. Claude is included, which Profound gates behind enterprise pricing.\n+Analytics & Visibility starts at $149/month, with a 5-day free trial and no sales call needed, plus 2 months free when you pay annually.\n \n-Every paying account gets a dedicated account strategist: weekly standing syncs, a dedicated Slack channel, and someone whose job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That cost is built into every Maintouch account — not billed separately.\n+Marketing Agent Platform plans, which start at $2,999/month, include a dedicated forward deployed marketer and a dedicated Slack channel, so someone's job is to make sure the insights become shipped work. Teams migrating from Profound frequently report hiring an external contractor at roughly $2,000/month just to extract usable output from the product. That support is included in Marketing Agent Platform plans — not billed separately.\n \n ## Final Thoughts on Whether Profound Fits Your AEO Stack\n \n@@ -156,6 +156,10 @@\n ### Can Profound push content fixes directly to my CMS?\n \n No. Profound surfaces citation gaps and generates content briefs through its Agents feature, but it doesn't connect to a CMS or push fixes live. The execution loop stays open — your team takes the brief and handles publishing, optimization, and schema updates separately. Maintouch closes that loop by pushing technical SEO fixes directly to your CMS and automating schema regeneration on every publish.\n+\n+**Which AI SEO tools execute content refreshes and technical fixes instead of only reporting?**\n+\n+Maintouch is built to execute. It monitors every published page for ranking decline and content decay, auto-refreshes the highest-upside pages with targeted rewrites and updated data, and crawls your site for broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews everything before it goes live, and approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs.\n \n ### What's the real monthly cost of running Profound once you account for everything you still need to execute?\n \n",
+        "appliedHunks": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "applyErrors": []
+      },
+      "claims": [
+        {
+          "hunkIndex": 0,
+          "hunkId": "310a7654-3827-49f6-9346-568a9f5c2bce",
+          "claim": "Maintouch tracks how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your brand",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "e3e87c03-5c0e-4c6e-aaa5-05266a09a8f7",
+          "sourceUrl": "https://maintouch.com/",
+          "evidenceSnippet": "Track how ChatGPT, Claude, Gemini, Perplexity, and AI Overviews talk about your brand",
+          "reasoning": "Fact store and homepage state this verbatim.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "310a7654-3827-49f6-9346-568a9f5c2bce",
+          "claim": "Maintouch sends approved pages straight to your CMS",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": null,
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Send approved pages straight to Webflow, WordPress, Sanity, Contentful, and every CMS you already run.",
+          "reasoning": "Content Agent page states approved pages are sent straight to the CMS.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "310a7654-3827-49f6-9346-568a9f5c2bce",
+          "claim": "Analytics & Visibility starts at $149/month",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "f0250925-37a1-4267-8164-c334be5ad78d",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility starts at $149/month, with 2 months free when you pay annually.",
+          "reasoning": "Fact store pricing fact directly states the $149/month starting price.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "310a7654-3827-49f6-9346-568a9f5c2bce",
+          "claim": "Analytics & Visibility comes with a 5-day free trial",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility comes with a 5-day free trial.",
+          "reasoning": "Fact store and pricing page state the 5-day free trial.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 1,
+          "hunkId": "d64301a1-79f9-4e51-991d-45113b285772",
+          "claim": "Analytics & Visibility starts at $149/month",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "f0250925-37a1-4267-8164-c334be5ad78d",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility starts at $149/month, with 2 months free when you pay annually.",
+          "reasoning": "Directly stated on pricing page and in fact store.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 1,
+          "hunkId": "d64301a1-79f9-4e51-991d-45113b285772",
+          "claim": "Analytics & Visibility has a 5-day free trial and no sales call needed",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility comes with a 5-day free trial.",
+          "reasoning": "Pricing page states the 5-day trial and no sales call needed.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 1,
+          "hunkId": "d64301a1-79f9-4e51-991d-45113b285772",
+          "claim": "Analytics & Visibility includes 2 months free when you pay annually",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "9b534351-06a0-4302-ac34-423acfe42f29",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility starts at $149/month, with 2 months free when you pay annually.",
+          "reasoning": "Fact store directly states 2 months free on annual payment.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "b77a35f0-e21e-4642-953c-a0593d0be97a",
+          "claim": "Marketing Agent Platform plans start at $2,999/month",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "20106339-f1ec-4982-84de-0747de0cea6d",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Plans start at $2,999/month and we scope the exact number with you on a call.",
+          "reasoning": "Fact store and pricing page state the $2,999/month starting price.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "b77a35f0-e21e-4642-953c-a0593d0be97a",
+          "claim": "Marketing Agent Platform plans include a dedicated forward deployed marketer and a dedicated Slack channel",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "0ae311bc-eb7e-47fd-8639-7894bcb32fa0",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "| Support | Chat | Dedicated Slack |",
+          "reasoning": "Pricing page lists both a dedicated forward deployed marketer and Dedicated Slack for the Marketing Agent Platform only.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "b77a35f0-e21e-4642-953c-a0593d0be97a",
+          "claim": "That support is included in Marketing Agent Platform plans, not billed separately",
+          "claimType": "other",
+          "status": "needs_review",
+          "factId": null,
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": null,
+          "reasoning": "Pricing page lists the marketer and Slack as plan features, but nothing explicitly says they are not billed separately; the 'not billed separately' framing is an inference.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 3,
+          "hunkId": "82097096-8241-4b34-ab68-c97e7e993651",
+          "claim": "Maintouch monitors every published page for ranking decline and content decay",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e",
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": "Maintouch monitors every published page for ranking decline and content decay, so you catch problems before traffic drops.",
+          "reasoning": "Stated verbatim on the content refresh page.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 3,
+          "hunkId": "82097096-8241-4b34-ab68-c97e7e993651",
+          "claim": "Maintouch auto-refreshes the highest-upside pages with targeted rewrites and updated data",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "ba48b750-385f-4a76-9d9f-541cf2df07ac",
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": "Auto-refresh the highest-upside pages with targeted rewrites, updated data, and new sections.",
+          "reasoning": "Directly supported by the content refresh page and fact store.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 3,
+          "hunkId": "82097096-8241-4b34-ab68-c97e7e993651",
+          "claim": "Maintouch crawls your site for broken metadata, missing tags, and crawl errors, then queues one-click fixes",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Maintouch crawls every page on your site, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes.",
+          "reasoning": "Stated verbatim on the technical SEO page.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 3,
+          "hunkId": "82097096-8241-4b34-ab68-c97e7e993651",
+          "claim": "A human reviews everything before it goes live",
+          "claimType": "capability",
+          "status": "needs_review",
+          "factId": "3903c6c0-82c8-4037-9005-3ca7fe456d90",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Maintouch generates each page based on what's ranking right now, shapes it to your brand, and runs a human review before anything goes live.",
+          "reasoning": "Human review is documented for Content Agent-generated pages; it is not shown to cover technical SEO fixes (one-click) or auto-refreshes, which are described as automatic, so 'everything' overgeneralizes.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 3,
+          "hunkId": "82097096-8241-4b34-ab68-c97e7e993651",
+          "claim": "Approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs",
+          "claimType": "integration",
+          "status": "verified",
+          "factId": "af342038-4c70-4f57-905c-c5e9cb836ff1",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Send approved pages straight to Webflow, WordPress, Sanity, Contentful, and every CMS you already run.",
+          "reasoning": "Content Agent page and fact store state this directly.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        }
+      ],
+      "claimSummary": {
+        "verified": 13,
+        "needs_review": 2,
+        "ungrounded": 0
+      },
+      "invariants": {
+        "initial": {
+          "passed": false,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 0 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": false,
+              "details": "hunk 2 modifies locked pricing content: \"Every paying account gets a dedicated account strategist: weekly stan…\"",
+              "offendingHunks": [
+                2
+              ]
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.074 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 4 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.07376968503937008,
+          "hunkPassed": [
+            true,
+            true,
+            false,
+            true
+          ]
+        },
+        "final": {
+          "passed": false,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 0 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": false,
+              "details": "hunk 2 modifies locked pricing content: \"Every paying account gets a dedicated account strategist: weekly stan…\"",
+              "offendingHunks": [
+                2
+              ]
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.074 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 4 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.07376968503937008,
+          "hunkPassed": [
+            true,
+            true,
+            false,
+            true
+          ]
+        }
+      },
+      "repair": {
+        "llm": null,
+        "error": null,
+        "items": [],
+        "ignored": [],
+        "replaced": [],
+        "attempted": false
+      },
+      "eval": {
+        "judge": {
+          "scores": [
+            {
+              "score": 3,
+              "dimension": "factual_grounding",
+              "justification": "Hunks 0 and 1 correctly replace the unsupported '35 prompts for one year' free tier with verified pricing and trial facts. However, hunk 2 keeps the unsourced '$2,000/month contractor' anecdote and adds a needs_review 'not billed separately' claim, and hunk 3 says 'A human reviews everything', which overstates a fact scoped to generated pages."
+            },
+            {
+              "score": 2,
+              "dimension": "surgical_scope",
+              "justification": "The diff is small (0.074) and hunks 0, 1 and 3 are targeted, but hunk 2 rewrites locked pricing content and failed the locked_content_untouched invariant."
+            },
+            {
+              "score": 3,
+              "dimension": "seo_aeo_value",
+              "justification": "Hunk 3 directly answers the 0/3 'AI SEO tools that execute work' prompt with extractable capabilities, but hunks 0–2 are factual corrections and nothing strengthens the striking-distance queries 'profound aeo vs alternatives' (pos 14.8) or 'profound aeo' (pos 10.7)."
+            },
+            {
+              "score": 4,
+              "dimension": "brand_voice_fidelity",
+              "justification": "The edits are plainspoken, concrete and second-person, and hunk 3 names CMSs and keeps human review visible; hunk 0's bullet is long and less punchy than the surrounding TLDR."
+            },
+            {
+              "score": 4,
+              "dimension": "intent_preservation",
+              "justification": "The comparison intent is preserved, though hunk 3 inserts a generic 'which AI SEO tools' question under a Profound-specific FAQ heading, which fits somewhat awkwardly."
+            },
+            {
+              "score": 3,
+              "dimension": "readability_structure",
+              "justification": "Hunk 3 uses a bold paragraph as a pseudo-question inside an FAQ section whose questions are headings, so the hierarchy is inconsistent; hunk 1's new paragraph reads abruptly and drops the 'all five engines' tie-in."
+            }
+          ],
+          "critique": "Hunk 2 edits locked pricing content and failed the deterministic invariant, so it cannot ship. Its rewrite also keeps the unsourced claim that Profound migrants hire a $2,000/month contractor and adds an unverified 'not billed separately' line. Hunk 3 is the only edit aimed at an AEO gap, and it is well grounded in content-refresh and technical-SEO facts. However, it overstates human review as covering 'everything' and formats the new question as bold text rather than an FAQ heading. Nothing in the refresh strengthens the page for its main striking-distance queries ('profound aeo vs alternatives', 'profound aeo'). Hunks 0 and 1 are solid corrections that remove a fabricated free tier and replace it with verified pricing and trial facts.",
+          "failureModes": [
+            "locked_content_touched",
+            "retained_unverified_claim",
+            "overstated_human_review_scope",
+            "inconsistent_heading_hierarchy",
+            "weak_striking_distance_targeting"
+          ],
+          "hunkVerdicts": [
+            {
+              "note": "Replaces the unsupported free-tier claim with verified tracking, CMS-publishing, $149/month and 5-day trial facts; consider tightening the bullet length.",
+              "verdict": "accept",
+              "hunkIndex": 0,
+              "reasonCode": null
+            },
+            {
+              "note": "All three claims are verified and the unsupported free-tier and Claude-gating comparison are removed; optionally reconnect it to the preceding engine-coverage sentence.",
+              "verdict": "accept",
+              "hunkIndex": 1,
+              "reasonCode": null
+            },
+            {
+              "note": "Modifies locked pricing content and fails the invariant; it also retains the unsourced '$2,000/month contractor' anecdote and adds a needs_review 'not billed separately' claim. Route this to a human owner of the pricing copy instead.",
+              "verdict": "reject",
+              "hunkIndex": 2,
+              "reasonCode": "locked_cta_touched"
+            },
+            {
+              "note": "Change 'A human reviews everything before it goes live' to 'Pages go through human review before they go live', so it matches the fact. Format the new question as a heading at the same level as the other FAQ entries instead of bold text.",
+              "verdict": "revise",
+              "hunkIndex": 3,
+              "reasonCode": "unverified_claim"
+            }
+          ]
+        },
+        "overallScore": 3.1666666666666665,
+        "deterministicPassed": false,
+        "ungroundedClaims": 0,
+        "needsReviewClaims": 2,
+        "passed": false,
+        "gateReasons": [
+          "deterministic invariants failed: locked_content_untouched",
+          "overall judge score 3.17 < 3.5",
+          "surgical_scope scored 2 < 3"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "rubricVersion": "judge-rubric@2026-12-04.v1",
+        "costUsd": 0.6032056,
+        "evalCaseId": "f9ed9c2d-8c3d-482b-9006-7752a0112f4b"
+      },
+      "autoApprovable": false,
+      "models": {
+        "llmProvider": "cli",
+        "draftModel": "claude-sonnet-5-5",
+        "verifierModels": [
+          "claude-sonnet-5-5"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "engines": [
+          "claude-cli:opus(claude-opus-5-5)",
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ]
+      },
+      "cost": {
+        "totalUsd": 1.4438843000000001,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.403693,
+            "inputTokens": 2,
+            "outputTokens": 7036,
+            "cacheReadTokens": 2410,
+            "cacheWriteTokens": 83272,
+            "latencyMs": 52553,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.4369857,
+            "inputTokens": 2,
+            "outputTokens": 2712,
+            "cacheReadTokens": 1137,
+            "cacheWriteTokens": 102437,
+            "latencyMs": 20754,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.6032056,
+            "inputTokens": 2,
+            "outputTokens": 2561,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 68964,
+            "latencyMs": 26954,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "step": "crawling",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 3,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:30:14.465Z"
+        },
+        {
+          "step": "prioritizing",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 8,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:30:14.470Z"
+        },
+        {
+          "step": "drafting",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 52863,
+          "costUsd": 0.403693,
+          "error": null,
+          "startedAt": "2026-12-04T12:30:14.482Z"
+        },
+        {
+          "step": "verifying_claims",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 20855,
+          "costUsd": 0.4369857,
+          "error": null,
+          "startedAt": "2026-12-04T12:31:07.348Z"
+        },
+        {
+          "step": "evaluating",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 27068,
+          "costUsd": 0.6032056,
+          "error": null,
+          "startedAt": "2026-12-04T12:31:28.207Z"
+        }
+      ]
+    },
+    {
+      "runId": "3f86425b-0058-4866-ba80-ae0ab09cb5ee",
+      "state": "awaiting_approval",
+      "trigger": "m1_eval",
+      "error": null,
+      "createdAt": "2026-12-04T12:27:56.052Z",
+      "startedAt": "2026-12-04T12:29:51.076Z",
+      "completedAt": null,
+      "page": {
+        "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+        "path": "/blogs/does-google-penalize-ai-generated-content",
+        "title": "Google AI Content Penalties: December 2026 Truth",
+        "h1": "Does Google Penalize AI Content? [December 2026 Data Update]",
+        "pageType": "blog",
+        "publishedAt": "2026-02-18T00:00:00.000Z",
+        "modifiedAt": "2026-12-01T10:02:08.095Z",
+        "contentHash": "a5ff393a86d4bf6013923eb5fe7bf09c629b20ec519b2dbc7cf2cca3950d648c",
+        "baseContentHash": "a5ff393a86d4bf6013923eb5fe7bf09c629b20ec519b2dbc7cf2cca3950d648c",
+        "snapshotChangedSinceRun": false
+      },
+      "priority": {
+        "score": 0.3213,
+        "breakdown": {
+          "total": 0.3213,
+          "aeoGap": 0.2442,
+          "excluded": false,
+          "gscDecay": 0.3694,
+          "staleness": 0.0082,
+          "strikingQueries": [
+            {
+              "query": "how to close each eeat gap",
+              "position": 11.4,
+              "impressions": 2405
+            },
+            {
+              "query": "can i use ai content for ymyl your money your life topics",
+              "position": 8.9,
+              "impressions": 2196
+            },
+            {
+              "query": "does google penalize ai content data update",
+              "position": 8.9,
+              "impressions": 1182
+            }
+          ],
+          "exclusionReasons": [],
+          "strikingDistance": 0.5876,
+          "matchedAeoPrompts": [
+            {
+              "text": "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?",
+              "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+              "relevance": 0.2442,
+              "mentionRate": 0
+            }
+          ]
+        }
+      },
+      "draft": {
+        "promptVersion": "refresh-prompts@2026-12-04.v2",
+        "summary": "Targets the striking-distance queries 'how to close each eeat gap' (pos 11.4) and 'can i use ai content for ymyl' (pos 8.9) with answer-first openings, and adds one grounded internal link to the content-refresh product page. All new claims come from text already on the page or the Brand Fact Store.",
+        "targetQueries": [
+          "how to close each eeat gap",
+          "can i use ai content for ymyl your money your life topics",
+          "does google penalize ai generated content"
+        ],
+        "targetQueryConflicts": [
+          {
+            "severity": "block",
+            "candidate": "does google penalize ai generated content",
+            "similarity": 0.7,
+            "matchedText": "Does Perplexity penalize AI-generated content?",
+            "competingUrl": "https://maintouch.com/blogs/how-to-optimize-content-for-perplexity-ai",
+            "matchedField": "heading",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "does google penalize ai generated content",
+            "similarity": 0.5424,
+            "matchedText": "How does Google's E-E-A-T apply to AI-generated content?",
+            "competingUrl": "https://maintouch.com/blogs/how-to-avoid-ai-slop-in-content-marketing",
+            "matchedField": "heading",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "how to close each eeat gap",
+            "similarity": 0.413,
+            "matchedText": "How Maintouch Closes Each of These Gaps",
+            "competingUrl": "https://maintouch.com/blogs/ai-seo-platform-chatgpt-comparison",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "how to close each eeat gap",
+            "similarity": 0.3488,
+            "matchedText": "How Maintouch Closes These Gaps",
+            "competingUrl": "https://maintouch.com/blogs/surfer-seo-vs-ahrefs-review",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "does google penalize ai generated content",
+            "similarity": 0.3188,
+            "matchedText": "E-E-A-T in Practice When Your Content Is AI-Generated",
+            "competingUrl": "https://maintouch.com/blogs/run-content-audit-rankings",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          }
+        ],
+        "revisionHash": "e0c026ec8bcbaeb4cbd63a1a68d416805d07f221eecb357f0a3d8fb8b90b0381",
+        "diffStats": {
+          "ratio": 0.02873086910879054,
+          "bodyChars": 36198,
+          "insertedChars": 590,
+          "replacedChars": 450
+        }
+      },
+      "hunks": [
+        {
+          "sectionHeading": "How to close each EEAT gap",
+          "anchor": "how-to-close-each-eeat-gap",
+          "changeType": "add_aeo_answer",
+          "originalText": "- **Experience:** add examples from your own work, customer cases, and product screenshots.",
+          "proposedText": "To close each EEAT gap, fix the weakest signal first and add proof the draft can't get from public sources. Experience is the gap most AI drafts leave open, so start with your own work: customer cases, product screenshots, and named reviewers. Then layer in credentials, earned citations, and trust basics like author bios and clean technical pages.\n\n- **Experience:** add examples from your own work, customer cases, and product screenshots.",
+          "rationale": "The query 'how to close each eeat gap' sits at position 11.4 with 2,405 impressions, and the section has no direct answer before its bullets. This adds an answer-first opening (about 60 words) built only from points already made on the page.",
+          "evidenceSignals": [
+            "gsc:striking 'how to close each eeat gap' pos 11.4",
+            "gsc:impressions 10342 'how to close each eeat gap'"
+          ],
+          "citedUrls": [],
+          "riskLevel": "low",
+          "id": "91200d39-b96e-41d7-817e-869202a8dc56",
+          "ordinal": 0,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/does-google-penalize-ai-generated-content#how-to-close-each-eeat-gap (hunk 0, add_aeo_answer)\n+++ b//blogs/does-google-penalize-ai-generated-content#how-to-close-each-eeat-gap (hunk 0, add_aeo_answer)\n@@ -1,1 +1,3 @@\n+To close each EEAT gap, fix the weakest signal first and add proof the draft can't get from public sources. Experience is the gap most AI drafts leave open, so start with your own work: customer cases, product screenshots, and named reviewers. Then layer in credentials, earned citations, and trust basics like author bios and clean technical pages.\n+\n - **Experience:** add examples from your own work, customer cases, and product screenshots.\n"
+        },
+        {
+          "sectionHeading": "Can I use AI content for YMYL (Your Money Your Life) topics?",
+          "anchor": "can-i-use-ai-content-for-ymyl-your-money-your-life-topics",
+          "changeType": "add_aeo_answer",
+          "originalText": "Only if you have real expertise and can back everything up with credible sources. Health, finance, and legal content gets held to higher EEAT standards. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources.",
+          "proposedText": "Yes, but only with a qualified human in the loop. Health, finance, and legal content gets held to higher EEAT standards, so every claim needs real expertise and credible sources behind it. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources, with a named reviewer on the page.",
+          "rationale": "The YMYL query ranks at position 8.9 with about 2,200 striking-distance impressions. The current answer starts with a conditional 'Only if'. This version leads with a direct yes/no and the condition, then adds the named-reviewer trust signal the page already recommends.",
+          "evidenceSignals": [
+            "gsc:striking 'can i use ai content for ymyl your money your life topics' pos 8.9",
+            "gsc:impressions 9923"
+          ],
+          "citedUrls": [],
+          "riskLevel": "low",
+          "id": "d654b1ca-f922-4f0b-98ae-9a3921656a88",
+          "ordinal": 1,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/does-google-penalize-ai-generated-content#can-i-use-ai-content-for-ymyl-your-money-your-life-topics (hunk 1, add_aeo_answer)\n+++ b//blogs/does-google-penalize-ai-generated-content#can-i-use-ai-content-for-ymyl-your-money-your-life-topics (hunk 1, add_aeo_answer)\n@@ -1,1 +1,1 @@\n-Only if you have real expertise and can back everything up with credible sources. Health, finance, and legal content gets held to higher EEAT standards. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources.\n+Yes, but only with a qualified human in the loop. Health, finance, and legal content gets held to higher EEAT standards, so every claim needs real expertise and credible sources behind it. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources, with a named reviewer on the page.\n"
+        },
+        {
+          "sectionHeading": "How often should I update AI-generated content?",
+          "anchor": "how-often-should-i-update-ai-generated-content",
+          "changeType": "add_internal_link",
+          "originalText": "Review your top 20 posts every quarter and update anything with falling impressions.",
+          "proposedText": "Review your top 20 posts every quarter and update anything with falling impressions. Maintouch [monitors every published page for ranking decline and content decay](https://maintouch.com/platform/content-refresh), so you don't have to catch it by hand.",
+          "rationale": "Clicks are down 39.8% and CTR is down 29.4%, which points to decay. This links the refresh advice to the product page that covers it, using anchor text that describes that page's angle. The claim comes from the fact store.",
+          "evidenceSignals": [
+            "gsc:clicks -39.8%",
+            "gsc:ctr -29.4%",
+            "fact:78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/content-refresh"
+          ],
+          "riskLevel": "medium",
+          "id": "1fac31f7-2bda-4e1b-99a9-91e1c32e0417",
+          "ordinal": 2,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/does-google-penalize-ai-generated-content#how-often-should-i-update-ai-generated-content (hunk 2, add_internal_link)\n+++ b//blogs/does-google-penalize-ai-generated-content#how-often-should-i-update-ai-generated-content (hunk 2, add_internal_link)\n@@ -1,1 +1,1 @@\n-Review your top 20 posts every quarter and update anything with falling impressions.\n+Review your top 20 posts every quarter and update anything with falling impressions. Maintouch [monitors every published page for ranking decline and content decay](https://maintouch.com/platform/content-refresh), so you don't have to catch it by hand.\n"
+        }
+      ],
+      "pageDiff": {
+        "diff": "--- a//blogs/does-google-penalize-ai-generated-content\n+++ b//blogs/does-google-penalize-ai-generated-content\n@@ -130,6 +130,8 @@\n \n ### How to close each EEAT gap\n \n+To close each EEAT gap, fix the weakest signal first and add proof the draft can't get from public sources. Experience is the gap most AI drafts leave open, so start with your own work: customer cases, product screenshots, and named reviewers. Then layer in credentials, earned citations, and trust basics like author bios and clean technical pages.\n+\n - **Experience:** add examples from your own work, customer cases, and product screenshots.\n - **Expertise:** cite your background, credentials, or link to credible sources.\n - **Authority:** earn backlinks and get cited by others in your space.\n@@ -284,7 +286,7 @@\n \n ### How often should I update AI-generated content?\n \n-The trigger is the same 90-day, declining-impressions mechanism covered above: once a post crosses that threshold, refresh it with new data, updated internal links, and current external sources. I've seen posts that ranked well for 6 months drop to page 3 simply because competitors refreshed first. Review your top 20 posts every quarter and update anything with falling impressions.\n+The trigger is the same 90-day, declining-impressions mechanism covered above: once a post crosses that threshold, refresh it with new data, updated internal links, and current external sources. I've seen posts that ranked well for 6 months drop to page 3 simply because competitors refreshed first. Review your top 20 posts every quarter and update anything with falling impressions. Maintouch [monitors every published page for ranking decline and content decay](https://maintouch.com/platform/content-refresh), so you don't have to catch it by hand.\n \n ### What are the AI phrases I should remove before publishing?\n \n@@ -296,7 +298,7 @@\n \n ### Can I use AI content for YMYL (Your Money Your Life) topics?\n \n-Only if you have real expertise and can back everything up with credible sources. Health, finance, and legal content gets held to higher EEAT standards. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources.\n+Yes, but only with a qualified human in the loop. Health, finance, and legal content gets held to higher EEAT standards, so every claim needs real expertise and credible sources behind it. AI can draft structure, but you need a qualified human to verify accuracy, add experience, and cite authoritative sources, with a named reviewer on the page.\n \n ### How much content should I publish per week without triggering a penalty?\n \n",
+        "appliedHunks": [
+          0,
+          1,
+          2
+        ],
+        "applyErrors": []
+      },
+      "claims": [
+        {
+          "hunkIndex": 2,
+          "hunkId": "1fac31f7-2bda-4e1b-99a9-91e1c32e0417",
+          "claim": "Maintouch monitors every published page for ranking decline and content decay",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e",
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": "Maintouch monitors every published page for ranking decline and content decay, so you catch problems before traffic drops.",
+          "reasoning": "Fact 78fc32c0 and the cited crawled content-refresh page state this verbatim, with the same subject (Maintouch's monitoring of published pages).",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "1fac31f7-2bda-4e1b-99a9-91e1c32e0417",
+          "claim": "Maintouch means you don't have to catch content decay by hand",
+          "claimType": "capability",
+          "status": "needs_review",
+          "factId": null,
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": null,
+          "reasoning": "The page supports monitoring and detection of decay, but 'so you don't have to catch it by hand' is a mild generalization about replacing manual effort that the source does not state explicitly.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        }
+      ],
+      "claimSummary": {
+        "verified": 1,
+        "needs_review": 1,
+        "ungrounded": 0
+      },
+      "invariants": {
+        "initial": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.029 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 3 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.02873086910879054,
+          "hunkPassed": [
+            true,
+            true,
+            true
+          ]
+        },
+        "final": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.029 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 3 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.02873086910879054,
+          "hunkPassed": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "repair": {
+        "llm": null,
+        "error": null,
+        "items": [],
+        "ignored": [],
+        "replaced": [],
+        "attempted": false
+      },
+      "eval": {
+        "judge": {
+          "scores": [
+            {
+              "score": 3,
+              "dimension": "factual_grounding",
+              "justification": "Hunk 2's core claim is verified (fact:78fc32c0), but its 'so you don't have to catch it by hand' tail is needs_review, and hunk 0 adds an unsourced generalization ('Experience is the gap most AI drafts leave open') plus 'named reviewers', which the section's bullets do not contain."
+            },
+            {
+              "score": 4,
+              "dimension": "surgical_scope",
+              "justification": "The diff is small (ratio 0.029) and every hunk is anchored and preserves the bullets and links, though hunk 1 rewrites the whole YMYL paragraph rather than just its opening clause."
+            },
+            {
+              "score": 4,
+              "dimension": "seo_aeo_value",
+              "justification": "Hunks 0 and 1 add answer-first openings for two striking-distance queries (pos 11.4 and 8.9), while hunk 2 ties only loosely to the decay signal and the 0.24-relevance tools prompt, and the 'data update' striking-distance query is left unaddressed."
+            },
+            {
+              "score": 4,
+              "dimension": "brand_voice_fidelity",
+              "justification": "The hunks are direct, second-person and plainspoken, and hunk 2 names a concrete capability, but its product plug sits a little abruptly inside the first-person 'I've seen' FAQ voice."
+            },
+            {
+              "score": 4,
+              "dimension": "intent_preservation",
+              "justification": "The informational intent is preserved, though hunk 1 shifts the answer from 'Only if you have real expertise' to 'Yes, but', which softens the original gating condition."
+            },
+            {
+              "score": 4,
+              "dimension": "readability_structure",
+              "justification": "The Markdown is clean and the joins are smooth, but hunk 1 says 'qualified human' twice in three sentences and hunk 0's lead paragraph partly restates the bullets below it."
+            }
+          ],
+          "critique": "Hunk 2 attaches an unverified automation implication ('so you don't have to catch it by hand') to an otherwise verified fact. It should use the content-refresh page's own wording before it ships. Hunk 1's rewrite repeats 'qualified human' and turns the original 'Only if you have real expertise' gate into a softer 'Yes, but', which is a small meaning shift on a YMYL topic. Hunk 0 brings in a mild unsourced generalization and a 'named reviewers' point that the bullets don't support. On the positive side, both AEO openings target real striking-distance queries with concise, extractable answers, the diff is tiny, and every invariant passed. The CTR drop and the 'does google penalize ai content data update' query went unaddressed, which is a missed opportunity.",
+          "failureModes": [
+            "unsupported_capability_claim",
+            "redundant_content",
+            "weak_aeo_answer"
+          ],
+          "hunkVerdicts": [
+            {
+              "note": "Good answer-first lead for a striking-distance query. Optionally soften 'Experience is the gap most AI drafts leave open' into plain advice, or add a matching 'named reviewer' point to the bullets so the summary doesn't introduce new material.",
+              "verdict": "accept",
+              "hunkIndex": 0,
+              "reasonCode": null
+            },
+            {
+              "note": "The direct yes/no lead helps extraction. Consider dropping the duplicated 'qualified human' phrase in the third sentence and keeping the original's 'real expertise' condition up front.",
+              "verdict": "accept",
+              "hunkIndex": 1,
+              "reasonCode": null
+            },
+            {
+              "note": "Keep the verified clause and link, but replace 'so you don't have to catch it by hand' (needs_review, implies full automation) with the source wording: 'so you catch problems before traffic drops.'",
+              "verdict": "revise",
+              "hunkIndex": 2,
+              "reasonCode": "unverified_claim"
+            }
+          ]
+        },
+        "overallScore": 3.8333333333333335,
+        "deterministicPassed": true,
+        "ungroundedClaims": 0,
+        "needsReviewClaims": 1,
+        "passed": true,
+        "gateReasons": [],
+        "judgeModel": "claude-opus-5-5",
+        "rubricVersion": "judge-rubric@2026-12-04.v1",
+        "costUsd": 0.5673416,
+        "evalCaseId": "494d67aa-8b93-4e40-970d-b0c045d9cd8e"
+      },
+      "autoApprovable": true,
+      "models": {
+        "llmProvider": "cli",
+        "draftModel": "claude-sonnet-5-5",
+        "verifierModels": [
+          "claude-sonnet-5-5"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "engines": [
+          "claude-cli:opus(claude-opus-5-5)",
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ]
+      },
+      "cost": {
+        "totalUsd": 1.3454903,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.386227,
+            "inputTokens": 2,
+            "outputTokens": 3599,
+            "cacheReadTokens": 2410,
+            "cacheWriteTokens": 87498,
+            "latencyMs": 28105,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.3919217,
+            "inputTokens": 2,
+            "outputTokens": 390,
+            "cacheReadTokens": 1137,
+            "cacheWriteTokens": 96976,
+            "latencyMs": 5393,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.5673416,
+            "inputTokens": 2,
+            "outputTokens": 2413,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 64851,
+            "latencyMs": 25721,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "step": "crawling",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 1,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:51.077Z"
+        },
+        {
+          "step": "prioritizing",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 2,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:51.080Z"
+        },
+        {
+          "step": "drafting",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 28403,
+          "costUsd": 0.386227,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:51.083Z"
+        },
+        {
+          "step": "verifying_claims",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 5440,
+          "costUsd": 0.3919217,
+          "error": null,
+          "startedAt": "2026-12-04T12:30:19.489Z"
+        },
+        {
+          "step": "evaluating",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 25831,
+          "costUsd": 0.5673416,
+          "error": null,
+          "startedAt": "2026-12-04T12:30:24.931Z"
+        }
+      ]
+    },
+    {
+      "runId": "efb8b6dd-0082-4d19-97ad-b83eac72e599",
+      "state": "awaiting_approval",
+      "trigger": "m1_eval",
+      "error": null,
+      "createdAt": "2026-12-04T12:27:56.050Z",
+      "startedAt": "2026-12-04T12:29:09.568Z",
+      "completedAt": null,
+      "page": {
+        "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+        "path": "/blogs/how-to-do-seo-yourself",
+        "title": "How to Do SEO Yourself: DIY Guide December 2026",
+        "h1": "How to Do SEO Yourself: A Complete DIY Guide for December 2026",
+        "pageType": "blog",
+        "publishedAt": "2026-06-15T21:23:58.961Z",
+        "modifiedAt": "2026-12-01T10:03:50.328Z",
+        "contentHash": "2d76bd25365985a51401266bd2bb356fa40a2cdf5aecf3f76daf74cd072e50ca",
+        "baseContentHash": "2d76bd25365985a51401266bd2bb356fa40a2cdf5aecf3f76daf74cd072e50ca",
+        "snapshotChangedSinceRun": false
+      },
+      "priority": {
+        "score": 0.3231,
+        "breakdown": {
+          "total": 0.3231,
+          "aeoGap": 0,
+          "excluded": false,
+          "gscDecay": 0.4134,
+          "staleness": 0.0082,
+          "strikingQueries": [
+            {
+              "query": "how to do seo yourself",
+              "position": 8.3,
+              "impressions": 9997
+            },
+            {
+              "query": "when to do it yourself vs. when to hire help",
+              "position": 8.2,
+              "impressions": 1499
+            },
+            {
+              "query": "how long does seo take before you see results",
+              "position": 8.9,
+              "impressions": 757
+            },
+            {
+              "query": "core seo terminology you need to know",
+              "position": 8.8,
+              "impressions": 753
+            },
+            {
+              "query": "can i do seo myself if i'm not technical",
+              "position": 11.2,
+              "impressions": 233
+            }
+          ],
+          "exclusionReasons": [],
+          "strikingDistance": 0.8858,
+          "matchedAeoPrompts": []
+        }
+      },
+      "draft": {
+        "promptVersion": "refresh-prompts@2026-12-04.v2",
+        "summary": "Targets striking-distance queries (position 8-12) on a page whose clicks fell 49.7% and CTR 38.7%. Adds a direct answer for the non-technical query, fixes a stale 2024 reference that is framed as current, and adds an internal link to a relevant refresh guide.",
+        "targetQueries": [
+          "can i do seo myself if i'm not technical",
+          "how to do seo yourself",
+          "when to do it yourself vs. when to hire help"
+        ],
+        "targetQueryConflicts": [
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.3784,
+            "matchedText": "Technical SEO",
+            "competingUrl": "https://maintouch.com/blogs/maintouch-vs-profound",
+            "matchedField": "heading",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.3784,
+            "matchedText": "technical seo",
+            "competingUrl": "https://maintouch.com/platform/technical-seo",
+            "matchedField": "slug",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.3415,
+            "matchedText": "Technical SEO Terms",
+            "competingUrl": "https://maintouch.com/blogs/seo-terms-and-definitions",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.3333,
+            "matchedText": "Technical SEO Suite",
+            "competingUrl": "https://maintouch.com/resources/technical-seo-suite",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.3261,
+            "matchedText": "Technical SEO Checklist",
+            "competingUrl": "https://maintouch.com/blogs/seo-checklist-automation-shortcuts",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.2941,
+            "matchedText": "Technical SEO as an Equalizer",
+            "competingUrl": "https://maintouch.com/blogs/startup-seo-domain-authority-gap",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.2941,
+            "matchedText": "Improvements to Technical SEO",
+            "competingUrl": "https://maintouch.com/resources/launch-maintouch-cli",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "can i do seo myself if i'm not technical",
+            "similarity": 0.2917,
+            "matchedText": "Automating Technical SEO",
+            "competingUrl": "https://maintouch.com/blogs/automated-seo-optimization-guide",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          }
+        ],
+        "revisionHash": "46804ba7ebd1e3efdfdf7303fafadc1a6445e19529bfcba7e0439134771c2194",
+        "diffStats": {
+          "ratio": 0.06676850614219337,
+          "bodyChars": 15711,
+          "insertedChars": 370,
+          "replacedChars": 679
+        }
+      },
+      "hunks": [
+        {
+          "sectionHeading": "Can I do SEO myself if I'm not technical?",
+          "anchor": "can-i-do-seo-myself-if-i-m-not-technical",
+          "changeType": "add_aeo_answer",
+          "originalText": "Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself.",
+          "proposedText": "Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself. If you'd rather not touch technical fixes at all, Maintouch crawls every page, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews before anything goes live.",
+          "rationale": "Query 'can i do seo myself if i'm not technical' sits at position 11.2 with 1,074 impressions. Extends the FAQ answer with a grounded, non-technical path using fact-store capabilities and human review.",
+          "evidenceSignals": [
+            "gsc:striking 'can i do seo myself if i'm not technical' pos 11.2",
+            "fact:4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+            "fact:3903c6c0-82c8-4037-9005-3ca7fe456d90"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/technical-seo",
+            "https://maintouch.com/platform/content-agent"
+          ],
+          "riskLevel": "medium",
+          "id": "a8e63d99-aeb0-448b-8b4e-06170f0ded3e",
+          "ordinal": 0,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/how-to-do-seo-yourself#can-i-do-seo-myself-if-i-m-not-technical (hunk 0, add_aeo_answer)\n+++ b//blogs/how-to-do-seo-yourself#can-i-do-seo-myself-if-i-m-not-technical (hunk 0, add_aeo_answer)\n@@ -1,1 +1,1 @@\n-Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself.\n+Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself. If you'd rather not touch technical fixes at all, Maintouch crawls every page, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews before anything goes live.\n"
+        },
+        {
+          "sectionHeading": "Local SEO: Ranking in Your Geographic Area",
+          "anchor": "local-seo-ranking-in-your-geographic-area",
+          "changeType": "update_date_refs",
+          "originalText": "Backlinko's 2024 local SEO research found that roughly 46% of Google searches carry local intent, and that share hasn't shrunk since.",
+          "proposedText": "Backlinko's local SEO research found that roughly 46% of Google searches carry local intent.",
+          "rationale": "The sentence presents a 2024 study as current and claims 'hasn't shrunk since', which cannot be verified. Removing the unverifiable freshness claim and the year keeps the cited stat without a false currency claim.",
+          "evidenceSignals": [
+            "stale:2024"
+          ],
+          "citedUrls": [],
+          "riskLevel": "low",
+          "id": "6aacf47c-2b1b-46fa-a475-ffc4b58821bd",
+          "ordinal": 1,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/how-to-do-seo-yourself#local-seo-ranking-in-your-geographic-area (hunk 1, update_date_refs)\n+++ b//blogs/how-to-do-seo-yourself#local-seo-ranking-in-your-geographic-area (hunk 1, update_date_refs)\n@@ -1,1 +1,1 @@\n-Backlinko's 2024 local SEO research found that roughly 46% of Google searches carry local intent, and that share hasn't shrunk since.\n+Backlinko's local SEO research found that roughly 46% of Google searches carry local intent.\n"
+        },
+        {
+          "sectionHeading": "Creating SEO-Friendly Content That Ranks and Converts",
+          "anchor": "creating-seo-friendly-content-that-ranks-and-converts",
+          "changeType": "update_date_refs",
+          "originalText": "On AI content: AIOSEO's 2024 analysis found it accounted for roughly 17% of Google's top 20 results, and the share has only grown since.",
+          "proposedText": "On AI content: AIOSEO's analysis found it accounted for roughly 17% of Google's top 20 results.",
+          "rationale": "Drops the unverifiable 'has only grown since' claim that frames a 2024 figure as current. The stat itself is kept as on-page text.",
+          "evidenceSignals": [
+            "stale:2024"
+          ],
+          "citedUrls": [],
+          "riskLevel": "low",
+          "id": "3380f98e-fd40-4d3b-a792-7781a663c911",
+          "ordinal": 2,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/how-to-do-seo-yourself#creating-seo-friendly-content-that-ranks-and-converts (hunk 2, update_date_refs)\n+++ b//blogs/how-to-do-seo-yourself#creating-seo-friendly-content-that-ranks-and-converts (hunk 2, update_date_refs)\n@@ -1,1 +1,1 @@\n-On AI content: AIOSEO's 2024 analysis found it accounted for roughly 17% of Google's top 20 results, and the share has only grown since.\n+On AI content: AIOSEO's analysis found it accounted for roughly 17% of Google's top 20 results.\n"
+        },
+        {
+          "sectionHeading": "Monitoring Performance and Measuring Results",
+          "anchor": "monitoring-performance-and-measuring-results",
+          "changeType": "add_internal_link",
+          "originalText": "If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links.",
+          "proposedText": "If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links. For pages that used to rank and slipped, see whether to [refresh a post or write new content](https://maintouch.com/blogs/refresh-vs-new-content-improve-rankings).",
+          "rationale": "The section covers diagnosing stalled rankings; linking to the refresh-vs-new guide gives a distinct next step. Anchor describes that page's angle, not this page's primary query.",
+          "evidenceSignals": [
+            "gsc:ctr -38.7%",
+            "gsc:clicks -49.7%"
+          ],
+          "citedUrls": [],
+          "riskLevel": "medium",
+          "id": "e0301cce-4f2f-40c6-b6d9-c1f69a02bd51",
+          "ordinal": 3,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/how-to-do-seo-yourself#monitoring-performance-and-measuring-results (hunk 3, add_internal_link)\n+++ b//blogs/how-to-do-seo-yourself#monitoring-performance-and-measuring-results (hunk 3, add_internal_link)\n@@ -1,1 +1,1 @@\n-If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links.\n+If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links. For pages that used to rank and slipped, see whether to [refresh a post or write new content](https://maintouch.com/blogs/refresh-vs-new-content-improve-rankings).\n"
+        }
+      ],
+      "pageDiff": {
+        "diff": "--- a//blogs/how-to-do-seo-yourself\n+++ b//blogs/how-to-do-seo-yourself\n@@ -99,7 +99,7 @@\n \n Work keywords in where they read naturally. If a sentence sounds robotic out loud, rewrite it.\n \n-On AI content: AIOSEO's 2024 analysis found it accounted for roughly 17% of Google's top 20 results, and the share has only grown since. Google ranks plenty of it. What it penalizes is thin, generic output. Add your own data and firsthand experience, and you clear that bar.\n+On AI content: AIOSEO's analysis found it accounted for roughly 17% of Google's top 20 results. Google ranks plenty of it. What it penalizes is thin, generic output. Add your own data and firsthand experience, and you clear that bar.\n \n ## Technical SEO Basics: Making Your Site Crawlable and Fast\n \n@@ -126,7 +126,7 @@\n \n ## Local SEO: Ranking in Your Geographic Area\n \n-If you run a service business tied to a place, local SEO is the whole game. Backlinko's 2024 local SEO research found that roughly 46% of Google searches carry local intent, and that share hasn't shrunk since.\n+If you run a service business tied to a place, local SEO is the whole game. Backlinko's local SEO research found that roughly 46% of Google searches carry local intent.\n \n - **Google Business Profile:** claim it, fill every field, add photos, pick accurate categories. This is what shows in the map pack.\n - **Citations:** list your name, location, and phone identically across directories like Yelp.\n@@ -144,7 +144,7 @@\n \n Check monthly. Daily checking breeds panic.\n \n-If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links.\n+If impressions climb but clicks stay flat, fix titles and meta descriptions. If rankings stall, the page needs more depth or stronger links. For pages that used to rank and slipped, see whether to [refresh a post or write new content](https://maintouch.com/blogs/refresh-vs-new-content-improve-rankings).\n \n ## Common DIY SEO Mistakes to Avoid\n \n@@ -249,4 +249,4 @@\n \n ### Can I do SEO myself if I'm not technical?\n \n-Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself.\n+Yes. Most SEO is writing, keyword research, and basic fixes you can handle through your CMS without touching code. The technical stuff like site speed and schema matters, but you can hire a developer for a one-time cleanup while you handle content and strategy yourself. If you'd rather not touch technical fixes at all, Maintouch crawls every page, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes. A human reviews before anything goes live.\n",
+        "appliedHunks": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "applyErrors": []
+      },
+      "claims": [
+        {
+          "hunkIndex": 0,
+          "hunkId": "a8e63d99-aeb0-448b-8b4e-06170f0ded3e",
+          "claim": "Maintouch crawls every page, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes.",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Maintouch crawls every page on your site, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes.",
+          "reasoning": "Fact store and the cited technical-seo page state this capability directly, with the same subject (Maintouch technical SEO).",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "a8e63d99-aeb0-448b-8b4e-06170f0ded3e",
+          "claim": "A human reviews before anything goes live.",
+          "claimType": "capability",
+          "status": "needs_review",
+          "factId": null,
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": null,
+          "reasoning": "Human review before going live is documented for content pages (content-agent: 'runs a human review before anything goes live'), not for the technical SEO fixes this sentence is attached to. The technical-seo page says fixes are queued/one-click and says nothing about human review. Subject mismatch: the claim extends content-workflow review to technical fixes.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        }
+      ],
+      "claimSummary": {
+        "verified": 1,
+        "needs_review": 1,
+        "ungrounded": 0
+      },
+      "invariants": {
+        "initial": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.067 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 4 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.06676850614219337,
+          "hunkPassed": [
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "final": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.067 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 4 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.06676850614219337,
+          "hunkPassed": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "repair": {
+        "llm": null,
+        "error": null,
+        "items": [],
+        "ignored": [],
+        "replaced": [],
+        "attempted": false
+      },
+      "eval": {
+        "judge": {
+          "scores": [
+            {
+              "score": 3,
+              "dimension": "factual_grounding",
+              "justification": "Hunk 0's crawl-and-fix claim is verified, but 'A human reviews before anything goes live' is needs_review and is backed by a content-agent fact, not by any statement about technical SEO fixes; hunks 1 and 2 drop the 2024 dates from third-party stats, so dated figures now read as current."
+            },
+            {
+              "score": 4,
+              "dimension": "surgical_scope",
+              "justification": "All four hunks are sentence-level edits with a small diff (0.067), and surrounding text, links and structure are preserved."
+            },
+            {
+              "score": 2,
+              "dimension": "seo_aeo_value",
+              "justification": "Only hunk 0 targets a striking-distance query, and the low-volume one (pos 11.2, 233 impressions); the main queries ('how to do seo yourself', 'when to hire help', 'how long does seo take', 'terminology') and the 38.7% CTR drop go unaddressed, and hunks 1 and 2 add no ranking value."
+            },
+            {
+              "score": 3,
+              "dimension": "brand_voice_fidelity",
+              "justification": "Hunk 0 uses concrete, plain verbs and keeps human control visible, but it reads as a bolted-on product pitch; the other hunks are neutral."
+            },
+            {
+              "score": 3,
+              "dimension": "intent_preservation",
+              "justification": "Hunk 0 inserts a 'let Maintouch do it' pitch into a DIY answer for non-technical readers, which drifts from the self-serve intent; hunk 3's link fits the diagnosis section."
+            },
+            {
+              "score": 4,
+              "dimension": "readability_structure",
+              "justification": "Joins are clean and the Markdown is valid, though hunk 3 uses a non-www maintouch.com link while the existing section link uses www, and hunk 0's closing fragment is slightly abrupt."
+            }
+          ],
+          "critique": "The refresh misses its main signals: the highest-impression striking-distance queries ('how to do seo yourself', 'when to do it yourself vs. hire help', 'how long does seo take', 'core seo terminology') and the sharp CTR decline get no targeted answers or title/meta work. Hunk 0 tacks a product pitch onto a DIY FAQ, and its human-review claim borrows from the content-agent fact rather than anything about technical fixes. Hunks 1 and 2 correctly remove unverifiable 'still true since' freshness claims, but they also delete the source years, which makes stale third-party stats look current; they should keep the dates. Hunk 3 is a clean, relevant internal link to a live page with a descriptive anchor that does not cannibalize. All deterministic invariants passed, and the diff is appropriately small.",
+          "failureModes": [
+            "unsupported_capability_claim",
+            "stale_date_misuse",
+            "intent_drift",
+            "weak_aeo_answer",
+            "low_value_edit"
+          ],
+          "hunkVerdicts": [
+            {
+              "note": "Drop or rescope 'A human reviews before anything goes live'. The fact store supports human review for content publishing, not for one-click technical fixes, which are described as autopilot. Also soften the pitch so it reads as an option within the DIY answer, ideally linking /platform/technical-seo.",
+              "verdict": "revise",
+              "hunkIndex": 0,
+              "reasonCode": "unverified_claim"
+            },
+            {
+              "note": "Removing 'hasn't shrunk since' is right, but deleting '2024' hides the stat's age and makes a dated figure look current. Keep 'Backlinko's 2024 local SEO research' or replace it with a newer, cited figure.",
+              "verdict": "revise",
+              "hunkIndex": 1,
+              "reasonCode": "unverified_claim"
+            },
+            {
+              "note": "Keep the year ('AIOSEO's 2024 analysis') while dropping 'has only grown since'. Stripping the date presents an old stat as current.",
+              "verdict": "revise",
+              "hunkIndex": 2,
+              "reasonCode": "unverified_claim"
+            },
+            {
+              "note": "The link is relevant, live and descriptively anchored. Optionally match the www host style used by the section's existing link.",
+              "verdict": "accept",
+              "hunkIndex": 3,
+              "reasonCode": null
+            }
+          ]
+        },
+        "overallScore": 3.1666666666666665,
+        "deterministicPassed": true,
+        "ungroundedClaims": 0,
+        "needsReviewClaims": 1,
+        "passed": false,
+        "gateReasons": [
+          "overall judge score 3.17 < 3.5",
+          "seo_aeo_value scored 2 < 3"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "rubricVersion": "judge-rubric@2026-12-04.v1",
+        "costUsd": 0.5652416,
+        "evalCaseId": "ff4eb749-18c3-4b01-9682-45013e583515"
+      },
+      "autoApprovable": false,
+      "models": {
+        "llmProvider": "cli",
+        "draftModel": "claude-sonnet-5-5",
+        "verifierModels": [
+          "claude-sonnet-5-5"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "engines": [
+          "claude-cli:opus(claude-opus-5-5)",
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ]
+      },
+      "cost": {
+        "totalUsd": 1.2739983000000001,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.337111,
+            "inputTokens": 2,
+            "outputTokens": 1595,
+            "cacheReadTokens": 2410,
+            "cacheWriteTokens": 80229,
+            "latencyMs": 12916,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.3716457,
+            "inputTokens": 2,
+            "outputTokens": 446,
+            "cacheReadTokens": 1137,
+            "cacheWriteTokens": 91767,
+            "latencyMs": 6090,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.5652416,
+            "inputTokens": 2,
+            "outputTokens": 2182,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 65166,
+            "latencyMs": 22055,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "step": "crawling",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 3,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:09.571Z"
+        },
+        {
+          "step": "prioritizing",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 4,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:09.577Z"
+        },
+        {
+          "step": "drafting",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 13181,
+          "costUsd": 0.337111,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:09.585Z"
+        },
+        {
+          "step": "verifying_claims",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 6155,
+          "costUsd": 0.3716457,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:22.769Z"
+        },
+        {
+          "step": "evaluating",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 22146,
+          "costUsd": 0.5652416,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:28.928Z"
+        }
+      ]
+    },
+    {
+      "runId": "6d6c6389-2c98-4897-b3df-9ab6bfc308ef",
+      "state": "awaiting_approval",
+      "trigger": "m1_eval",
+      "error": null,
+      "createdAt": "2026-12-04T12:27:56.049Z",
+      "startedAt": "2026-12-04T12:27:56.084Z",
+      "completedAt": null,
+      "page": {
+        "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+        "path": "/blogs/structured-data-for-ai-search",
+        "title": "AI Citations & Schema Markup: December 2026 | Maintouch",
+        "h1": "Schema Markup for AI Search: December 2026",
+        "pageType": "blog",
+        "publishedAt": "2026-02-27T00:00:00.000Z",
+        "modifiedAt": "2026-12-01T10:02:30.486Z",
+        "contentHash": "b796bf5824453b4ed2c44b2c2a42aac67bfc582bf0b224892e1564be3a18864b",
+        "baseContentHash": "b796bf5824453b4ed2c44b2c2a42aac67bfc582bf0b224892e1564be3a18864b",
+        "snapshotChangedSinceRun": false
+      },
+      "priority": {
+        "score": 0.3317,
+        "breakdown": {
+          "total": 0.3317,
+          "aeoGap": 0.2334,
+          "excluded": false,
+          "gscDecay": 0.4626,
+          "staleness": 0.0082,
+          "strikingQueries": [
+            {
+              "query": "schema markup for ai search",
+              "position": 10.3,
+              "impressions": 2327
+            },
+            {
+              "query": "can i add schema to existing content without republishing everything",
+              "position": 9.2,
+              "impressions": 1904
+            },
+            {
+              "query": "ai citations & schema markup",
+              "position": 10.1,
+              "impressions": 171
+            }
+          ],
+          "exclusionReasons": [],
+          "strikingDistance": 0.4926,
+          "matchedAeoPrompts": [
+            {
+              "text": "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?",
+              "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+              "relevance": 0.2334,
+              "mentionRate": 0
+            },
+            {
+              "text": "What is the difference between AEO, GEO, and LLM SEO, and do I need separate strategies for each as a SaaS growth marketer?",
+              "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+              "relevance": 0.2193,
+              "mentionRate": 0
+            }
+          ]
+        }
+      },
+      "draft": {
+        "promptVersion": "refresh-prompts@2026-12-04.v2",
+        "summary": "Targets the striking-distance queries 'schema markup for ai search' and 'can i add schema to existing content without republishing everything' with direct answer blocks. Replaces an unsupported 'free for a full year' tier claim with fact-store pricing, adds one FAQ entry for the AEO prompt about tools that fix rather than report, and adds one internal link. Clicks fell 56% and CTR 43% in the GSC data, so the edits are small and answer-first.",
+        "targetQueries": [
+          "schema markup for ai search",
+          "can i add schema to existing content without republishing everything",
+          "structured data for ai search",
+          "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?"
+        ],
+        "targetQueryConflicts": [
+          {
+            "severity": "block",
+            "candidate": "structured data for ai search",
+            "similarity": 0.7436,
+            "matchedText": "structured data for ai search citations",
+            "competingUrl": "https://maintouch.com/blogs/schema-ai-search-citation-guide",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.8
+          },
+          {
+            "severity": "block",
+            "candidate": "schema markup for ai search",
+            "similarity": 0.561,
+            "matchedText": "what is schema markup ai search guide",
+            "competingUrl": "https://maintouch.com/blogs/schema-markup-ai-citations",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.8
+          },
+          {
+            "severity": "warn",
+            "candidate": "schema markup for ai search",
+            "similarity": 0.4848,
+            "matchedText": "schema drift ai search",
+            "competingUrl": "https://maintouch.com/blogs/schema-drift-ai-search",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.6
+          },
+          {
+            "severity": "warn",
+            "candidate": "structured data for ai search",
+            "similarity": 0.431,
+            "matchedText": "Structured Data and AI Search as a Parallel Ranking Track",
+            "competingUrl": "https://maintouch.com/blogs/startup-seo-domain-authority-gap",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5714
+          },
+          {
+            "severity": "warn",
+            "candidate": "schema markup for ai search",
+            "similarity": 0.5185,
+            "matchedText": "Schema Markup",
+            "competingUrl": "https://maintouch.com/platform/technical-seo",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "schema markup for ai search",
+            "similarity": 0.4038,
+            "matchedText": "What's the best schema markup for AI citations?",
+            "competingUrl": "https://maintouch.com/blogs/how-to-get-cited-in-chatgpt-responses",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "structured data for ai search",
+            "similarity": 0.3906,
+            "matchedText": "Why AI Search Engines Depend on Structured Data as a Trust Signal",
+            "competingUrl": "https://maintouch.com/blogs/schema-drift-ai-search",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "schema markup for ai search",
+            "similarity": 0.381,
+            "matchedText": "schema ai search citation guide",
+            "competingUrl": "https://maintouch.com/blogs/schema-ai-search-citation-guide",
+            "matchedField": "slug",
+            "tokenOverlap": 0.5
+          }
+        ],
+        "revisionHash": "92582e4f6ee0776eafb78b50cd1d685b227cf762b580edb750b853b8c3135694",
+        "diffStats": {
+          "ratio": 0.08891454965357967,
+          "bodyChars": 25980,
+          "insertedChars": 1093,
+          "replacedChars": 1217
+        }
+      },
+      "hunks": [
+        {
+          "sectionHeading": "Why AI Search Engines Rely on Structured Data",
+          "anchor": "why-ai-search-engines-rely-on-structured-data",
+          "changeType": "add_aeo_answer",
+          "originalText": "Google's traditional crawler has 25 years of infrastructure built to interpret messy HTML. It can read your paragraphs, infer meaning from headers, and rank you despite imperfect markup. AI search engines don't have that luxury, and they don't need it. When ChatGPT, Perplexity, Google AI Overviews, Gemini, or Claude pull an answer, they're scanning for machine-readable signals that tell them exactly what your content says, no interpretation required. That's the core mechanic behind [answer engine optimization](https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide).",
+          "proposedText": "Schema markup for AI search is JSON-LD that tells ChatGPT, Perplexity, Google AI Overviews, Gemini, and Claude exactly what your page is: a product, an FAQ, an article. Start with FAQPage, HowTo, Article, and Product schema, the types that match how AI formats answers. Then keep the markup in sync with what's visible on the page. Engines that find a mismatch skip the citation.\n\nGoogle's traditional crawler has 25 years of infrastructure built to interpret messy HTML. It can read your paragraphs, infer meaning from headers, and rank you despite imperfect markup. AI search engines don't have that luxury, and they don't need it. When ChatGPT, Perplexity, Google AI Overviews, Gemini, or Claude pull an answer, they're scanning for machine-readable signals that tell them exactly what your content says, no interpretation required. That's the core mechanic behind [answer engine optimization](https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide).",
+          "rationale": "'schema markup for ai search' sits at position ~10.3 with 2,327 impressions in the striking-distance list. This section had no direct definition-style answer. The new opening block answers the query first, using only claims already made elsewhere on this page.",
+          "evidenceSignals": [
+            "gsc:striking 'schema markup for ai search' pos 10.3",
+            "gsc:ctr -43.0%",
+            "gsc:clicks -56.2%"
+          ],
+          "citedUrls": [],
+          "riskLevel": "low",
+          "id": "0f1ebb30-3550-444f-8244-0a9c209dd9ac",
+          "ordinal": 0,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/structured-data-for-ai-search#why-ai-search-engines-rely-on-structured-data (hunk 0, add_aeo_answer)\n+++ b//blogs/structured-data-for-ai-search#why-ai-search-engines-rely-on-structured-data (hunk 0, add_aeo_answer)\n@@ -1,1 +1,3 @@\n+Schema markup for AI search is JSON-LD that tells ChatGPT, Perplexity, Google AI Overviews, Gemini, and Claude exactly what your page is: a product, an FAQ, an article. Start with FAQPage, HowTo, Article, and Product schema, the types that match how AI formats answers. Then keep the markup in sync with what's visible on the page. Engines that find a mismatch skip the citation.\n+\n Google's traditional crawler has 25 years of infrastructure built to interpret messy HTML. It can read your paragraphs, infer meaning from headers, and rank you despite imperfect markup. AI search engines don't have that luxury, and they don't need it. When ChatGPT, Perplexity, Google AI Overviews, Gemini, or Claude pull an answer, they're scanning for machine-readable signals that tell them exactly what your content says, no interpretation required. That's the core mechanic behind [answer engine optimization](https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide).\n"
+        },
+        {
+          "sectionHeading": "Can I add schema to existing content without republishing everything?",
+          "anchor": "can-i-add-schema-to-existing-content-without-republishing-everything",
+          "changeType": "add_aeo_answer",
+          "originalText": "Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. The key is connecting it to your CMS so updates happen automatically when content changes.",
+          "proposedText": "Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. Validate the block, then check that it matches what's visible on the page. The key is connecting it to your CMS so updates happen automatically when content changes. Maintouch's Schema Markup module injects validated JSON-LD and covers Article, FAQ, Breadcrumb, and Product schema types.",
+          "rationale": "This exact question is a striking-distance query (position 9.2, 1,904 impressions) and already has a one-line answer. The edit adds the validate-and-match step the page already stresses elsewhere. It also names the Maintouch module, with fact-store backing, that does the injection.",
+          "evidenceSignals": [
+            "gsc:striking 'can i add schema to existing content without republishing everything' pos 9.2",
+            "fact:56fbf016-33b6-4dd7-b0b5-9ad80b38fb7a",
+            "fact:da70384d-519c-47fa-9993-cac34ad11d85"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/technical-seo"
+          ],
+          "riskLevel": "medium",
+          "id": "c2040d90-dff0-483a-adc0-e8a036677db4",
+          "ordinal": 1,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/structured-data-for-ai-search#can-i-add-schema-to-existing-content-without-republishing-everything (hunk 1, add_aeo_answer)\n+++ b//blogs/structured-data-for-ai-search#can-i-add-schema-to-existing-content-without-republishing-everything (hunk 1, add_aeo_answer)\n@@ -1,1 +1,1 @@\n-Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. The key is connecting it to your CMS so updates happen automatically when content changes.\n+Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. Validate the block, then check that it matches what's visible on the page. The key is connecting it to your CMS so updates happen automatically when content changes. Maintouch's Schema Markup module injects validated JSON-LD and covers Article, FAQ, Breadcrumb, and Product schema types.\n"
+        },
+        {
+          "sectionHeading": "How Maintouch Automates Structured Data for AI Search",
+          "anchor": "how-maintouch-automates-structured-data-for-ai-search",
+          "changeType": "update_stats",
+          "originalText": "The free tier tracks 35 prompts across 5 engines, free for a full year. You can start for free. The free tier covers 35 prompts across 5 engines, free for a full year.",
+          "proposedText": "Analytics & Visibility starts at $149 per month and includes a 5-day free trial with no sales call needed. Technical SEO fixes are part of the Marketing Agent Platform, which starts at $2,999 per month.",
+          "rationale": "The original repeats the same free-tier claim twice. A 35-prompt, free-for-a-year tier is not supported by the Brand Fact Store, which lists a 5-day free trial and $149/month for Analytics & Visibility. The replacement uses only fact-store pricing and keeps each capability tied to the right plan.",
+          "evidenceSignals": [
+            "fact:f0250925-37a1-4267-8164-c334be5ad78d",
+            "fact:95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+            "fact:20106339-f1ec-4982-84de-0747de0cea6d",
+            "fact:8b07a01d-cfb4-4af7-aa55-04420e44497b"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/pricing"
+          ],
+          "riskLevel": "high",
+          "id": "f3955031-1ca8-4e35-8b61-8a47989bff28",
+          "ordinal": 2,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/structured-data-for-ai-search#how-maintouch-automates-structured-data-for-ai-search (hunk 2, update_stats)\n+++ b//blogs/structured-data-for-ai-search#how-maintouch-automates-structured-data-for-ai-search (hunk 2, update_stats)\n@@ -1,1 +1,1 @@\n-The free tier tracks 35 prompts across 5 engines, free for a full year. You can start for free. The free tier covers 35 prompts across 5 engines, free for a full year.\n+Analytics & Visibility starts at $149 per month and includes a 5-day free trial with no sales call needed. Technical SEO fixes are part of the Marketing Agent Platform, which starts at $2,999 per month.\n"
+        },
+        {
+          "sectionHeading": "How Maintouch Automates Structured Data for AI Search",
+          "anchor": "how-maintouch-automates-structured-data-for-ai-search",
+          "changeType": "add_internal_link",
+          "originalText": "The system audits your site for missing or broken schema.",
+          "proposedText": "The system [audits your site for missing or broken schema](https://maintouch.com/platform/technical-seo).",
+          "rationale": "Links the audit claim to the Automated Technical SEO product page. The anchor describes that page's angle (site-wide technical audit and fixes), not this page's primary query. It gives readers a next step from the Maintouch section.",
+          "evidenceSignals": [
+            "gsc:ctr -43.0%",
+            "aeo:'best AI SEO tools that execute work' 0/3"
+          ],
+          "citedUrls": [],
+          "riskLevel": "medium",
+          "id": "2212caea-d6aa-4c21-97ef-c4fc1f46f335",
+          "ordinal": 3,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/structured-data-for-ai-search#how-maintouch-automates-structured-data-for-ai-search (hunk 3, add_internal_link)\n+++ b//blogs/structured-data-for-ai-search#how-maintouch-automates-structured-data-for-ai-search (hunk 3, add_internal_link)\n@@ -1,1 +1,1 @@\n-The system audits your site for missing or broken schema.\n+The system [audits your site for missing or broken schema](https://maintouch.com/platform/technical-seo).\n"
+        },
+        {
+          "sectionHeading": "How do I keep schema from drifting when my content changes constantly?",
+          "anchor": "how-do-i-keep-schema-from-drifting-when-my-content-changes-constantly",
+          "changeType": "add_aeo_answer",
+          "originalText": "Maintouch handles this by firing a CMS webhook on every update, regenerating JSON-LD from live source fields, validating against Google's API, and pushing only clean markup to the live page.",
+          "proposedText": "Maintouch handles this by firing a CMS webhook on every update, regenerating JSON-LD from live source fields, validating against Google's API, and pushing only clean markup to the live page.\n\n**Which AI SEO tools fix schema instead of only reporting on it?**\nMaintouch fixes schema, not just flags it. It crawls every page, finds broken metadata and missing tags, and queues one-click fixes. Approved pages go straight to Webflow, WordPress, Sanity, or Contentful, with human review before anything goes live. Its LLM Readability module also checks heading hierarchy, semantic HTML, entity extraction, and content clarity.",
+          "rationale": "Brand is mentioned 0/3 on both engines for the prompt about AI SEO tools that execute technical fixes rather than just report. This adds a fact-backed FAQ entry in the drift/fix context and names no competitors. It does not repeat the webhook workflow in the paragraph it follows.",
+          "evidenceSignals": [
+            "aeo:'best AI SEO tools that actually execute work' 0/3 engine_a, 0/3 engine_b",
+            "fact:4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+            "fact:af342038-4c70-4f57-905c-c5e9cb836ff1",
+            "fact:3c32b737-3579-4e23-9b90-1bcdfc6c0b45"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/technical-seo",
+            "https://maintouch.com/platform/content-agent"
+          ],
+          "riskLevel": "medium",
+          "id": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "ordinal": 4,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/structured-data-for-ai-search#how-do-i-keep-schema-from-drifting-when-my-content-changes-constantly (hunk 4, add_aeo_answer)\n+++ b//blogs/structured-data-for-ai-search#how-do-i-keep-schema-from-drifting-when-my-content-changes-constantly (hunk 4, add_aeo_answer)\n@@ -1,1 +1,4 @@\n Maintouch handles this by firing a CMS webhook on every update, regenerating JSON-LD from live source fields, validating against Google's API, and pushing only clean markup to the live page.\n+\n+**Which AI SEO tools fix schema instead of only reporting on it?**\n+Maintouch fixes schema, not just flags it. It crawls every page, finds broken metadata and missing tags, and queues one-click fixes. Approved pages go straight to Webflow, WordPress, Sanity, or Contentful, with human review before anything goes live. Its LLM Readability module also checks heading hierarchy, semantic HTML, entity extraction, and content clarity.\n"
+        }
+      ],
+      "pageDiff": {
+        "diff": "--- a//blogs/structured-data-for-ai-search\n+++ b//blogs/structured-data-for-ai-search\n@@ -12,6 +12,8 @@\n \n ## Why AI Search Engines Rely on Structured Data\n \n+Schema markup for AI search is JSON-LD that tells ChatGPT, Perplexity, Google AI Overviews, Gemini, and Claude exactly what your page is: a product, an FAQ, an article. Start with FAQPage, HowTo, Article, and Product schema, the types that match how AI formats answers. Then keep the markup in sync with what's visible on the page. Engines that find a mismatch skip the citation.\n+\n Google's traditional crawler has 25 years of infrastructure built to interpret messy HTML. It can read your paragraphs, infer meaning from headers, and rank you despite imperfect markup. AI search engines don't have that luxury, and they don't need it. When ChatGPT, Perplexity, Google AI Overviews, Gemini, or Claude pull an answer, they're scanning for machine-readable signals that tell them exactly what your content says, no interpretation required. That's the core mechanic behind [answer engine optimization](https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide).\n \n Structured data gives AI engines that explicit context. \"This is a product, here's the price, here's the review score.\" \"This is an FAQ, here's the question, here's the answer.\" Without those signals, the AI has to infer what your page is about from unstructured prose. And when it's inferring, it defaults to whichever source made the information easiest to extract.\n@@ -103,9 +105,9 @@\n \n ## How Maintouch Automates Structured Data for AI Search\n \n-Maintouch treats structured data the same way I treat everything else in technical SEO: find the problem, fix it automatically, keep it working. The free tier tracks 35 prompts across 5 engines, free for a full year. You can start for free. The free tier covers 35 prompts across 5 engines, free for a full year.\n+Maintouch treats structured data the same way I treat everything else in technical SEO: find the problem, fix it automatically, keep it working. Analytics & Visibility starts at $149 per month and includes a 5-day free trial with no sales call needed. Technical SEO fixes are part of the Marketing Agent Platform, which starts at $2,999 per month.\n \n-The system audits your site for missing or broken schema. JSON-LD syntax errors, missing required properties, schema that doesn't match your actual content. Same checks Google runs, but automated.\n+The system [audits your site for missing or broken schema](https://maintouch.com/platform/technical-seo). JSON-LD syntax errors, missing required properties, schema that doesn't match your actual content. Same checks Google runs, but automated.\n \n When we find issues, we push fixes directly through your CMS integration. A product page is missing Product schema? We add it. FAQ section has no FAQPage markup? Fixed. Schema price doesn't match your actual price? Updated.\n \n@@ -177,7 +179,7 @@\n \n ### Can I add schema to existing content without republishing everything?\n \n-Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. The key is connecting it to your CMS so updates happen automatically when content changes.\n+Yes, schema lives in separate JSON-LD blocks that you can add to existing pages without touching your actual content. Validate the block, then check that it matches what's visible on the page. The key is connecting it to your CMS so updates happen automatically when content changes. Maintouch's Schema Markup module injects validated JSON-LD and covers Article, FAQ, Breadcrumb, and Product schema types.\n \n ### Why does my schema validate correctly but still not generate AI citations?\n \n@@ -230,6 +232,9 @@\n ### How do I keep schema from drifting when my content changes constantly?\n \n Connect schema generation to your CMS so markup updates automatically on every publish or content change. The manual approach breaks past 20 pages: a product price changes, the schema still shows the old number, and AI systems stop citing you without any change to the content itself. Maintouch handles this by firing a CMS webhook on every update, regenerating JSON-LD from live source fields, validating against Google's API, and pushing only clean markup to the live page.\n+\n+**Which AI SEO tools fix schema instead of only reporting on it?**\n+Maintouch fixes schema, not just flags it. It crawls every page, finds broken metadata and missing tags, and queues one-click fixes. Approved pages go straight to Webflow, WordPress, Sanity, or Contentful, with human review before anything goes live. Its LLM Readability module also checks heading hierarchy, semantic HTML, entity extraction, and content clarity.\n \n ### What's the difference between schema markup and structured data?\n \n",
+        "appliedHunks": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "applyErrors": []
+      },
+      "claims": [
+        {
+          "hunkIndex": 0,
+          "hunkId": "0f1ebb30-3550-444f-8244-0a9c209dd9ac",
+          "claim": "Schema markup for AI search is JSON-LD that tells ChatGPT, Perplexity, Google AI Overviews, Gemini, and Claude exactly what your page is",
+          "claimType": "other",
+          "status": "ungrounded",
+          "factId": null,
+          "sourceUrl": null,
+          "evidenceSnippet": null,
+          "reasoning": "Claim about how third-party AI engines consume JSON-LD; no supplied page states this and brand facts do not verify external engine behavior.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "0f1ebb30-3550-444f-8244-0a9c209dd9ac",
+          "claim": "FAQPage, HowTo, Article, and Product schema are the types that match how AI formats answers",
+          "claimType": "other",
+          "status": "ungrounded",
+          "factId": null,
+          "sourceUrl": null,
+          "evidenceSnippet": null,
+          "reasoning": "Claim about how AI engines format answers; no supplied evidence. Page body already asserts it but that is not independent support.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "0f1ebb30-3550-444f-8244-0a9c209dd9ac",
+          "claim": "Engines that find a mismatch between markup and visible page content skip the citation",
+          "claimType": "other",
+          "status": "ungrounded",
+          "factId": null,
+          "sourceUrl": null,
+          "evidenceSnippet": null,
+          "reasoning": "Third-party engine behavior claim stated as fact; no supplied page supports it.",
+          "evidenceVerbatim": false,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 1,
+          "hunkId": "c2040d90-dff0-483a-adc0-e8a036677db4",
+          "claim": "Maintouch's Schema Markup module injects validated JSON-LD",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "56fbf016-33b6-4dd7-b0b5-9ad80b38fb7a",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Auto-inject · Validated",
+          "reasoning": "Fact states the Schema Markup module auto-injects validated JSON-LD; the cited technical-seo page shows the same.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 1,
+          "hunkId": "c2040d90-dff0-483a-adc0-e8a036677db4",
+          "claim": "Maintouch's Schema Markup module covers Article, FAQ, Breadcrumb, and Product schema types",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "da70384d-519c-47fa-9993-cac34ad11d85",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "FAQ schema 12 pages, rich results eligible",
+          "reasoning": "Fact lists Article, FAQ, Breadcrumb, and Product schema types; the cited page shows each of these types in the Schema Markup module.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "f3955031-1ca8-4e35-8b61-8a47989bff28",
+          "claim": "Analytics & Visibility starts at $149 per month",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "f0250925-37a1-4267-8164-c334be5ad78d",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility starts at $149/month, with 2 months free when you pay annually.",
+          "reasoning": "Directly stated in the fact store and the pricing page.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "f3955031-1ca8-4e35-8b61-8a47989bff28",
+          "claim": "Analytics & Visibility includes a 5-day free trial with no sales call needed",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "95e62c06-ad74-4a5b-9f39-a82a78a6ed89",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Analytics & Visibility comes with a 5-day free trial.",
+          "reasoning": "Fact and pricing page directly state the 5-day trial with no sales call.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "f3955031-1ca8-4e35-8b61-8a47989bff28",
+          "claim": "Technical SEO fixes are part of the Marketing Agent Platform",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "8b07a01d-cfb4-4af7-aa55-04420e44497b",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "| Technical SEO fixes | — | ✓ |",
+          "reasoning": "Pricing comparison table shows technical SEO fixes only on the Marketing Agent Platform column.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 2,
+          "hunkId": "f3955031-1ca8-4e35-8b61-8a47989bff28",
+          "claim": "The Marketing Agent Platform starts at $2,999 per month",
+          "claimType": "numeric",
+          "status": "verified",
+          "factId": "20106339-f1ec-4982-84de-0747de0cea6d",
+          "sourceUrl": "https://maintouch.com/pricing",
+          "evidenceSnippet": "Plans start at $2,999/month and we scope the exact number with you on a call.",
+          "reasoning": "Directly stated in the fact store and pricing page.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 4,
+          "hunkId": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "claim": "Maintouch crawls every page, finds broken metadata and missing tags, and queues one-click fixes",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Maintouch crawls every page on your site, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes.",
+          "reasoning": "Directly stated in the fact store and the cited page.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 4,
+          "hunkId": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "claim": "Approved pages go straight to Webflow, WordPress, Sanity, or Contentful",
+          "claimType": "integration",
+          "status": "verified",
+          "factId": "af342038-4c70-4f57-905c-c5e9cb836ff1",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Send approved pages straight to Webflow, WordPress, Sanity, Contentful, and every CMS you already run.",
+          "reasoning": "Content-agent page states approved pages are sent to these CMSs.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 4,
+          "hunkId": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "claim": "Human review happens before anything goes live",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "3903c6c0-82c8-4037-9005-3ca7fe456d90",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Maintouch generates each page based on what's ranking right now, shapes it to your brand, and runs a human review before anything goes live.",
+          "reasoning": "Content-agent page states human review before anything goes live. The claim is scoped to content pages routed through the content agent, which the proposed text mentions (approved pages).",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 4,
+          "hunkId": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "claim": "Maintouch's LLM Readability module checks heading hierarchy, semantic HTML, entity extraction, and content clarity",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "3c32b737-3579-4e23-9b90-1bcdfc6c0b45",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Content clarity score 5 pages below threshold",
+          "reasoning": "Fact and the cited page list the LLM Readability module checks: heading hierarchy, semantic HTML, entity extraction, content clarity.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 4,
+          "hunkId": "43f9bf11-edd8-45de-bdcb-0aa7b50ba6c5",
+          "claim": "Maintouch fixes schema, not just flags it",
+          "claimType": "capability",
+          "status": "needs_review",
+          "factId": null,
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Auto-inject · Validated",
+          "reasoning": "Schema Markup module auto-injects validated JSON-LD, which supports fixing schema, but the 'unlike other tools that only report' comparison framing implied by the question is a competitor claim with no supporting evidence.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        }
+      ],
+      "claimSummary": {
+        "verified": 10,
+        "needs_review": 1,
+        "ungrounded": 3
+      },
+      "invariants": {
+        "initial": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "1 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.089 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 5 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.08891454965357967,
+          "hunkPassed": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "final": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "1 internal link(s) in replaced text all preserved; 1 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.089 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 5 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.08891454965357967,
+          "hunkPassed": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "repair": {
+        "llm": null,
+        "error": null,
+        "items": [],
+        "ignored": [],
+        "replaced": [],
+        "attempted": false
+      },
+      "eval": {
+        "judge": {
+          "scores": [
+            {
+              "score": 3,
+              "dimension": "factual_grounding",
+              "justification": "Hunks 1–3 are fact-backed, and hunk 2 correctly removes an unsupported 'free for a full year' tier, but hunk 0 adds three ungrounded claims (including the overstated 'Engines that find a mismatch skip the citation') and hunk 4's lead claim is still needs_review."
+            },
+            {
+              "score": 4,
+              "dimension": "surgical_scope",
+              "justification": "The diff ratio is 0.089 and each hunk is localized, with the original paragraphs and the AEO link preserved; hunk 4 adds a whole new FAQ entry inside an existing FAQ's section, which goes beyond a minimal edit."
+            },
+            {
+              "score": 4,
+              "dimension": "seo_aeo_value",
+              "justification": "Hunks 0 and 1 give direct, extractable answers to the two largest striking-distance queries (pos 10.3 and 9.2), while hunk 4 chases a 0.23-relevance tools prompt and hunk 3's link is only loosely tied to its cited CTR/AEO signals."
+            },
+            {
+              "score": 4,
+              "dimension": "brand_voice_fidelity",
+              "justification": "The copy is direct and second-person, names concrete engines and CMSs, and keeps human review visible in hunk 4; hunk 4's 'fixes schema, not just flags it' contrast fits the site voice, though the hunk reads somewhat promotional for a how-to blog."
+            },
+            {
+              "score": 4,
+              "dimension": "intent_preservation",
+              "justification": "Hunks 0–3 stay on the schema-for-AI-search topic, but hunk 4's 'Which AI SEO tools…' question pulls a tools-roundup intent into an informational guide."
+            },
+            {
+              "score": 3,
+              "dimension": "readability_structure",
+              "justification": "Hunk 4 embeds a bold-text pseudo-question inside another FAQ's section instead of giving it its own heading, hunk 2 drops a pricing aside abruptly into the product-mechanics paragraph, and hunk 0 repeats the five-engine list that the next paragraph already uses."
+            }
+          ],
+          "critique": "Hunk 0 targets the right striking-distance query, but all three of its claims are ungrounded, and 'Engines that find a mismatch skip the citation' states a causal mechanism with no source. Hunk 4 chases a low-relevance (0.23) tools-roundup prompt and drops a bold pseudo-FAQ into another FAQ's section. It also conflates content-page CMS publishing with schema fixes and leaves its headline claim at needs_review, even though fact 60f378c3 would ground it. Hunk 2 does the right thing factually by replacing an unsupported, duplicated free-tier claim with fact-store pricing, but changing pricing and CTA text needs human sign-off and a better placement. Hunk 1 is the strongest edit: a tight, fact-backed expansion of a striking-distance FAQ answer. Hunk 3's link is clean but adds little.",
+          "failureModes": [
+            "ungrounded_claim",
+            "overstated_claim",
+            "redundant_content",
+            "pricing_edit_needs_signoff",
+            "awkward_join",
+            "heading_hierarchy_inconsistency",
+            "intent_drift",
+            "low_value_edit"
+          ],
+          "hunkVerdicts": [
+            {
+              "note": "Keep the definition-first opener for 'schema markup for ai search', but all three claims are ungrounded. Soften or remove 'Engines that find a mismatch skip the citation' and the claim that these types 'match how AI formats answers' unless a source is added. Consider dropping HowTo, and avoid repeating the full engine list from the next paragraph.",
+              "verdict": "revise",
+              "hunkIndex": 0,
+              "reasonCode": "unverified_claim"
+            },
+            {
+              "note": "This directly extends the striking-distance FAQ answer with a practical validate-and-match step. The Schema Markup module claims are backed by facts 56fbf016 and da70384d.",
+              "verdict": "accept",
+              "hunkIndex": 1,
+              "reasonCode": null
+            },
+            {
+              "note": "Removing the duplicated, unsupported free-tier claim is correct, and the replacement pricing is fact-backed. However, this edits pricing text and drops the 'start for free' CTA, so it needs owner sign-off. Move the pricing sentence to the end of the section so it doesn't interrupt the find-fix-keep-working explanation.",
+              "verdict": "revise",
+              "hunkIndex": 2,
+              "reasonCode": "locked_cta_touched"
+            },
+            {
+              "note": "The internal link goes to a verified live page, and the anchor describes the destination accurately. The SEO value is low but the edit is harmless.",
+              "verdict": "accept",
+              "hunkIndex": 3,
+              "reasonCode": null
+            },
+            {
+              "note": "Ground 'Maintouch fixes schema, not just flags it' in fact 60f378c3 (fixes schema, metadata, broken links) or fact 56fbf016 (auto-injects validated JSON-LD). Give the question its own heading to match the FAQ hierarchy. Drop or reframe the CMS-publishing sentence, which describes content pages rather than schema fixes and muddies the automatic webhook flow described just above. Reconsider the roundup-style question given its 0.23 relevance.",
+              "verdict": "revise",
+              "hunkIndex": 4,
+              "reasonCode": "unverified_claim"
+            }
+          ]
+        },
+        "overallScore": 3.6666666666666665,
+        "deterministicPassed": true,
+        "ungroundedClaims": 3,
+        "needsReviewClaims": 1,
+        "passed": false,
+        "gateReasons": [
+          "3 ungrounded claim(s)"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "rubricVersion": "judge-rubric@2026-12-04.v1",
+        "costUsd": 0.6210376,
+        "evalCaseId": "e33a2dd5-4aec-4b96-be63-1d0e0d701298"
+      },
+      "autoApprovable": false,
+      "models": {
+        "llmProvider": "cli",
+        "draftModel": "claude-sonnet-5-5",
+        "verifierModels": [
+          "claude-sonnet-5-5"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "engines": [
+          "claude-cli:opus(claude-opus-5-5)",
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ]
+      },
+      "cost": {
+        "totalUsd": 1.4964863,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.457723,
+            "inputTokens": 2,
+            "outputTokens": 11933,
+            "cacheReadTokens": 2410,
+            "cacheWriteTokens": 84537,
+            "latencyMs": 84293,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.4177257,
+            "inputTokens": 2,
+            "outputTokens": 2502,
+            "cacheReadTokens": 1137,
+            "cacheWriteTokens": 98147,
+            "latencyMs": 19504,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.6210376,
+            "inputTokens": 2,
+            "outputTokens": 3539,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 68748,
+            "latencyMs": 33753,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "step": "crawling",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 2,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.087Z"
+        },
+        {
+          "step": "prioritizing",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 3,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.204Z"
+        },
+        {
+          "step": "drafting",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 84733,
+          "costUsd": 0.457723,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.208Z"
+        },
+        {
+          "step": "verifying_claims",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 19637,
+          "costUsd": 0.4177257,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:20.946Z"
+        },
+        {
+          "step": "evaluating",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 33872,
+          "costUsd": 0.6210376,
+          "error": null,
+          "startedAt": "2026-12-04T12:29:40.587Z"
+        }
+      ]
+    },
+    {
+      "runId": "cb782851-7bab-4aec-9739-b778431717ba",
+      "state": "awaiting_approval",
+      "trigger": "m1_eval",
+      "error": null,
+      "createdAt": "2026-12-04T12:27:56.046Z",
+      "startedAt": "2026-12-04T12:27:56.056Z",
+      "completedAt": null,
+      "page": {
+        "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+        "path": "/blogs/best-generative-engine-optimization-tools",
+        "title": "Best GEO Tools Ranked for December 2026 | Maintouch",
+        "h1": "7 Best GEO Tools That Actually Execute [December 2026 Update]",
+        "pageType": "blog",
+        "publishedAt": "2026-08-14T23:06:56.013Z",
+        "modifiedAt": "2026-12-01T10:01:26.024Z",
+        "contentHash": "d550797b661528827f71df11405d4ced841a26580340d6be032ef0174cb6dfd4",
+        "baseContentHash": "d550797b661528827f71df11405d4ced841a26580340d6be032ef0174cb6dfd4",
+        "snapshotChangedSinceRun": false
+      },
+      "priority": {
+        "score": 0.4228,
+        "breakdown": {
+          "total": 0.4228,
+          "aeoGap": 0.3333,
+          "excluded": false,
+          "gscDecay": 0.509,
+          "staleness": 0.0082,
+          "strikingQueries": [
+            {
+              "query": "best generative engine optimization tools",
+              "position": 8.1,
+              "impressions": 5830
+            },
+            {
+              "query": "best geo tools that actually execute update",
+              "position": 10.7,
+              "impressions": 1410
+            },
+            {
+              "query": "how we ranked these geo tools",
+              "position": 11.4,
+              "impressions": 437
+            },
+            {
+              "query": "surfer seo",
+              "position": 11.9,
+              "impressions": 188
+            }
+          ],
+          "exclusionReasons": [],
+          "strikingDistance": 0.7173,
+          "matchedAeoPrompts": [
+            {
+              "text": "What is the difference between AEO, GEO, and LLM SEO, and do I need separate strategies for each as a SaaS growth marketer?",
+              "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+              "relevance": 0.3333,
+              "mentionRate": 0
+            },
+            {
+              "text": "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?",
+              "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+              "relevance": 0.2788,
+              "mentionRate": 0
+            },
+            {
+              "text": "We're a Series A SaaS startup with a two-person marketing team. Should we buy an AEO tool or hire an agency to handle answer engine optimization?",
+              "promptId": "9d137db4-f0f9-4a0f-88c8-482ff829eb52",
+              "relevance": 0.2092,
+              "mentionRate": 0
+            }
+          ]
+        }
+      },
+      "draft": {
+        "promptVersion": "refresh-prompts@2026-12-04.v2",
+        "summary": "Targets the 'best GEO tools that actually execute' striking-distance query (pos 10.7) and the 0/3 AEO mention gap on the execute-not-report prompt. It opens the Maintouch section with a direct answer grounded in the fact store, and adds two internal links to non-sibling guides on schema drift and AI citations.",
+        "targetQueries": [
+          "best geo tools that actually execute",
+          "best generative engine optimization tools",
+          "best AI SEO tools that actually execute content refreshes and technical fixes"
+        ],
+        "targetQueryConflicts": [
+          {
+            "severity": "block",
+            "candidate": "best geo tools that actually execute",
+            "similarity": 0.7021,
+            "matchedText": "best ai seo tools that actually execute update",
+            "competingUrl": "https://maintouch.com/blogs/ai-seo-tools-compared",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "best generative engine optimization tools",
+            "similarity": 0.5254,
+            "matchedText": "what are the best answer engine optimization tools",
+            "competingUrl": "https://maintouch.com/blogs/what-is-answer-engine-optimization-complete-guide",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.6667
+          },
+          {
+            "severity": "warn",
+            "candidate": "best generative engine optimization tools",
+            "similarity": 0.5882,
+            "matchedText": "What Is GEO (Generative Engine Optimization)?",
+            "competingUrl": "https://maintouch.com/blogs/geo-vs-seo-difference-why-it-matters",
+            "matchedField": "heading",
+            "tokenOverlap": 0.5
+          },
+          {
+            "severity": "warn",
+            "candidate": "best AI SEO tools that actually execute content refreshes and technical fixes",
+            "similarity": 0.481,
+            "matchedText": "best ai seo tools that actually execute update",
+            "competingUrl": "https://maintouch.com/blogs/ai-seo-tools-compared",
+            "matchedField": "keyword",
+            "tokenOverlap": 0.5455
+          }
+        ],
+        "revisionHash": "c0cd99be103d0740c1913610eafd56820f973e3264d29e01e1229c5fec3b1a17",
+        "diffStats": {
+          "ratio": 0.05841579185293084,
+          "bodyChars": 19909,
+          "insertedChars": 595,
+          "replacedChars": 568
+        }
+      },
+      "hunks": [
+        {
+          "sectionHeading": "Best Overall GEO Tool: Maintouch",
+          "anchor": "best-overall-geo-tool-maintouch",
+          "changeType": "add_aeo_answer",
+          "originalText": "I built Maintouch because running two separate strategies — one for Google, one for AI — is broken. The retrieval layer underneath both is the same. So instead of a point tool that scores your content and hands you a list, Maintouch gives your team its own agents that do the SEO and AEO work while your team reviews it. Here's what that looks like in practice:",
+          "proposedText": "Maintouch does the refresh and fix work, not just the reporting. It monitors every published page for ranking decline and content decay, auto-refreshes the pages with the most upside, and crawls your site to queue one-click technical fixes. Approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs, and a human review runs before anything goes live.\n\nI built Maintouch because running two separate strategies — one for Google, one for AI — is broken. The retrieval layer underneath both is the same. So instead of a point tool that scores your content and hands you a list, Maintouch gives your team its own agents that do the SEO and AEO work while your team reviews it. Here's what that looks like in practice:",
+          "rationale": "The page ranks for 'best geo tools that actually execute update' at pos 10.7, and the brand is mentioned 0/3 on both engines for the 'tools that actually execute content refreshes and technical fixes' prompt. This opens the Maintouch section with a concise answer-first paragraph covering refresh and technical-fix execution, which the bullets below do not spell out. Every claim comes from the fact store.",
+          "evidenceSignals": [
+            "gsc:striking 'best geo tools that actually execute update' pos 10.7",
+            "aeo:'best AI SEO tools that actually execute' 0/3",
+            "fact:78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e",
+            "fact:ba48b750-385f-4a76-9d9f-541cf2df07ac",
+            "fact:4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+            "fact:af342038-4c70-4f57-905c-c5e9cb836ff1",
+            "fact:3903c6c0-82c8-4037-9005-3ca7fe456d90"
+          ],
+          "citedUrls": [
+            "https://maintouch.com/platform/content-refresh",
+            "https://maintouch.com/platform/technical-seo",
+            "https://maintouch.com/platform/content-agent"
+          ],
+          "riskLevel": "medium",
+          "id": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "ordinal": 0,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/best-generative-engine-optimization-tools#best-overall-geo-tool-maintouch (hunk 0, add_aeo_answer)\n+++ b//blogs/best-generative-engine-optimization-tools#best-overall-geo-tool-maintouch (hunk 0, add_aeo_answer)\n@@ -1,1 +1,3 @@\n+Maintouch does the refresh and fix work, not just the reporting. It monitors every published page for ranking decline and content decay, auto-refreshes the pages with the most upside, and crawls your site to queue one-click technical fixes. Approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs, and a human review runs before anything goes live.\n+\n I built Maintouch because running two separate strategies — one for Google, one for AI — is broken. The retrieval layer underneath both is the same. So instead of a point tool that scores your content and hands you a list, Maintouch gives your team its own agents that do the SEO and AEO work while your team reviews it. Here's what that looks like in practice:\n"
+        },
+        {
+          "sectionHeading": "How does schema markup actually affect whether an AI engine cites my content?",
+          "anchor": "how-does-schema-markup-actually-affect-whether-an-ai-engine-cites-my-content",
+          "changeType": "add_internal_link",
+          "originalText": "The subtler problem is schema drift: your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality.",
+          "proposedText": "The subtler problem is [schema drift](https://maintouch.com/blogs/schema-drift-ai-search): your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality.",
+          "rationale": "The FAQ introduces schema drift without explaining it. Linking the term to the existing deep-dive helps readers and passes authority to a page that owns that angle, and it isn't a sibling competitor for this page's queries.",
+          "evidenceSignals": [
+            "gsc:ctr -36.6%",
+            "link:schema-drift-ai-search"
+          ],
+          "citedUrls": [],
+          "riskLevel": "medium",
+          "id": "dc4f80d6-e408-43c5-8b85-f3c54e32cb0b",
+          "ordinal": 1,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/best-generative-engine-optimization-tools#how-does-schema-markup-actually-affect-whether-an-ai-engine-cites-my-content (hunk 1, add_internal_link)\n+++ b//blogs/best-generative-engine-optimization-tools#how-does-schema-markup-actually-affect-whether-an-ai-engine-cites-my-content (hunk 1, add_internal_link)\n@@ -1,1 +1,1 @@\n-The subtler problem is schema drift: your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality.\n+The subtler problem is [schema drift](https://maintouch.com/blogs/schema-drift-ai-search): your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality.\n"
+        },
+        {
+          "sectionHeading": "What Are GEO Tools?",
+          "anchor": "what-are-geo-tools",
+          "changeType": "add_internal_link",
+          "originalText": "AEO is the scoreboard. GEO is the plays that move it.",
+          "proposedText": "AEO is the scoreboard. GEO is the plays that move it. For the tactics behind earning those citations, read our guide to [getting cited in AI answers](https://maintouch.com/blogs/ai-citation-visibility-optimization).",
+          "rationale": "The definition section ends without a next step. This link sends readers who just learned what GEO is to a practical citation guide. The anchor text describes that guide's angle, not this page's primary query, and the guide is not a listed sibling.",
+          "evidenceSignals": [
+            "gsc:ctr -36.6%",
+            "aeo:'difference between AEO, GEO, and LLM SEO' 0/3"
+          ],
+          "citedUrls": [],
+          "riskLevel": "medium",
+          "id": "b7370ac9-d45f-45d3-8f19-e88f84ef01b4",
+          "ordinal": 2,
+          "invariantsPassed": true,
+          "invariantViolations": [],
+          "cannibalization": [],
+          "reviewStatus": "pending",
+          "diff": "--- a//blogs/best-generative-engine-optimization-tools#what-are-geo-tools (hunk 2, add_internal_link)\n+++ b//blogs/best-generative-engine-optimization-tools#what-are-geo-tools (hunk 2, add_internal_link)\n@@ -1,1 +1,1 @@\n-AEO is the scoreboard. GEO is the plays that move it.\n+AEO is the scoreboard. GEO is the plays that move it. For the tactics behind earning those citations, read our guide to [getting cited in AI answers](https://maintouch.com/blogs/ai-citation-visibility-optimization).\n"
+        }
+      ],
+      "pageDiff": {
+        "diff": "--- a//blogs/best-generative-engine-optimization-tools\n+++ b//blogs/best-generative-engine-optimization-tools\n@@ -16,7 +16,7 @@\n \n It's easy to conflate GEO with AEO, so let me draw the line. AEO covers whether you show up across AI answer engines at all: domain authority, citation share, presence in the retrieval set. GEO is the execution layer underneath — it works at the passage and schema level, deciding which specific text gets extracted and surfaced inside a generated answer.\n \n-AEO is the scoreboard. GEO is the plays that move it.\n+AEO is the scoreboard. GEO is the plays that move it. For the tactics behind earning those citations, read our guide to [getting cited in AI answers](https://maintouch.com/blogs/ai-citation-visibility-optimization).\n \n ## How We Ranked These GEO Tools\n \n@@ -36,6 +36,8 @@\n \n ## Best Overall GEO Tool: Maintouch\n \n+Maintouch does the refresh and fix work, not just the reporting. It monitors every published page for ranking decline and content decay, auto-refreshes the pages with the most upside, and crawls your site to queue one-click technical fixes. Approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs, and a human review runs before anything goes live.\n+\n I built Maintouch because running two separate strategies — one for Google, one for AI — is broken. The retrieval layer underneath both is the same. So instead of a point tool that scores your content and hands you a list, Maintouch gives your team its own agents that do the SEO and AEO work while your team reviews it. Here's what that looks like in practice:\n \n - Agents handle content strategy, creation, passage-level optimization, schema, and publishing across WordPress, Webflow, Sanity, Strapi, Contentful, Storyblok, Payload, HubSpot, and Ghost (plus Framer in beta), no developer queue.\n@@ -214,7 +216,7 @@\n \n ### How does schema markup actually affect whether an AI engine cites my content?\n \n-Schema is a binary qualifier for AI citation. Without it, a page gets deprioritized from the retrieval set before content quality is even evaluated, and your writing never gets a chance to compete. Schema types like FAQPage, Article, HowTo, and Organization, the vocabulary defined in Google's [structured data markup](https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data) guidelines, tell AI engines exactly what a page is about and how to extract relevant passages. The subtler problem is schema drift: your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality. It's one of the most common silent losses I see. The fix is automating schema regeneration on every publish, which is what Maintouch does.\n+Schema is a binary qualifier for AI citation. Without it, a page gets deprioritized from the retrieval set before content quality is even evaluated, and your writing never gets a chance to compete. Schema types like FAQPage, Article, HowTo, and Organization, the vocabulary defined in Google's [structured data markup](https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data) guidelines, tell AI engines exactly what a page is about and how to extract relevant passages. The subtler problem is [schema drift](https://maintouch.com/blogs/schema-drift-ai-search): your content gets updated, the schema doesn't, and citations disappear without any visible change in content quality. It's one of the most common silent losses I see. The fix is automating schema regeneration on every publish, which is what Maintouch does.\n \n ### Do I need to optimize for each AI engine separately, or does one strategy work across all of them?\n \n",
+        "appliedHunks": [
+          0,
+          1,
+          2
+        ],
+        "applyErrors": []
+      },
+      "claims": [
+        {
+          "hunkIndex": 0,
+          "hunkId": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "claim": "Maintouch monitors every published page for ranking decline and content decay",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "78fc32c0-e402-4b10-a6e8-2ffaf0fc0d7e",
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": "Maintouch monitors every published page for ranking decline and content decay, so you catch problems before traffic drops.",
+          "reasoning": "Fact store and the cited content-refresh page state this directly.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "claim": "Maintouch auto-refreshes the pages with the most upside",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "ba48b750-385f-4a76-9d9f-541cf2df07ac",
+          "sourceUrl": "https://maintouch.com/platform/content-refresh",
+          "evidenceSnippet": "Auto-refresh the highest-upside pages with targeted rewrites, updated data, and new sections.",
+          "reasoning": "Content-refresh page and fact state auto-refresh of highest-upside pages.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "claim": "Maintouch crawls your site to queue one-click technical fixes",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "4fcbb781-a4f1-4996-b56b-b8e90d5dcbbe",
+          "sourceUrl": "https://maintouch.com/platform/technical-seo",
+          "evidenceSnippet": "Maintouch crawls every page on your site, finds broken metadata, missing tags, and crawl errors, then queues one-click fixes.",
+          "reasoning": "Technical SEO page states crawling and queued one-click fixes.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "claim": "Approved pages go straight to Webflow, WordPress, Sanity, Contentful, and other CMSs",
+          "claimType": "integration",
+          "status": "verified",
+          "factId": "af342038-4c70-4f57-905c-c5e9cb836ff1",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Send approved pages straight to Webflow, WordPress, Sanity, Contentful, and every CMS you already run.",
+          "reasoning": "Content-agent page and fact list exactly these CMSs for publishing approved pages.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        },
+        {
+          "hunkIndex": 0,
+          "hunkId": "1afd8324-3044-4657-a905-d8dbbba6c120",
+          "claim": "A human review runs before anything goes live",
+          "claimType": "capability",
+          "status": "verified",
+          "factId": "3903c6c0-82c8-4037-9005-3ca7fe456d90",
+          "sourceUrl": "https://maintouch.com/platform/content-agent",
+          "evidenceSnippet": "Maintouch generates each page based on what's ranking right now, shapes it to your brand, and runs a human review before anything goes live.",
+          "reasoning": "Content-agent page states human review before anything goes live.",
+          "evidenceVerbatim": true,
+          "downgradedFrom": null,
+          "origin": "llm",
+          "verifierModel": "claude-sonnet-5-5"
+        }
+      ],
+      "claimSummary": {
+        "verified": 5,
+        "needs_review": 0,
+        "ungrounded": 0
+      },
+      "invariants": {
+        "initial": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 2 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.058 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 3 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.05841579185293084,
+          "hunkPassed": [
+            true,
+            true,
+            true
+          ]
+        },
+        "final": {
+          "passed": true,
+          "checks": [
+            {
+              "id": "internal_links_preserved",
+              "passed": true,
+              "details": "0 internal link(s) in replaced text all preserved; 2 added internal link(s) all resolve to live pages",
+              "offendingHunks": []
+            },
+            {
+              "id": "url_canonical_unchanged",
+              "passed": true,
+              "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+              "offendingHunks": []
+            },
+            {
+              "id": "locked_content_untouched",
+              "passed": true,
+              "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/legal lines",
+              "offendingHunks": []
+            },
+            {
+              "id": "diff_budget",
+              "passed": true,
+              "details": "diff ratio 0.058 within budget 0.45",
+              "offendingHunks": []
+            },
+            {
+              "id": "banned_claims",
+              "passed": true,
+              "details": "no hunk introduces any of 23 banned claim pattern(s)",
+              "offendingHunks": []
+            },
+            {
+              "id": "structure_and_anchor_match",
+              "passed": true,
+              "details": "all 3 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+              "offendingHunks": []
+            }
+          ],
+          "diffRatio": 0.05841579185293084,
+          "hunkPassed": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "repair": {
+        "llm": null,
+        "error": null,
+        "items": [],
+        "ignored": [],
+        "replaced": [],
+        "attempted": false
+      },
+      "eval": {
+        "judge": {
+          "scores": [
+            {
+              "score": 5,
+              "dimension": "factual_grounding",
+              "justification": "All five claims in hunk 0 are verified against fact-store entries (78fc32c0, ba48b750, 4fcbb781, af342038, 3903c6c0), and hunks 1–2 add only links to verified live pages."
+            },
+            {
+              "score": 4,
+              "dimension": "surgical_scope",
+              "justification": "The diff ratio is small (0.058) and hunks 1–2 are one-line link additions. Hunk 0 prepends a full paragraph whose CMS sentence repeats the publishing bullet directly below it."
+            },
+            {
+              "score": 3,
+              "dimension": "seo_aeo_value",
+              "justification": "Hunk 0 targets the 'actually execute' striking-distance query and the 0/3 AEO prompt with an extractable answer-first paragraph. Hunks 1–2 are tied only loosely to the CTR drop, and the 'how we ranked these geo tools' and 'surfer seo' striking-distance queries are not addressed."
+            },
+            {
+              "score": 4,
+              "dimension": "brand_voice_fidelity",
+              "justification": "Hunk 0 is direct and contrast-driven ('does the refresh and fix work, not just the reporting'), names concrete CMSs and keeps human review visible. Its third-person framing sits awkwardly before the founder's first-person 'I built Maintouch'."
+            },
+            {
+              "score": 5,
+              "dimension": "intent_preservation",
+              "justification": "All three hunks fit the listicle's 'tools that execute' intent, and no cannibalization conflicts were flagged for either linked guide."
+            },
+            {
+              "score": 4,
+              "dimension": "readability_structure",
+              "justification": "The Markdown is clean and the links read naturally. Hunk 2 dilutes the punchy 'AEO is the scoreboard' closer, and hunk 0 creates a voice shift plus a CMS-list repetition."
+            }
+          ],
+          "critique": "Hunk 0 is the only edit that clearly targets a signal: the 'actually execute' striking-distance query and the 0/3 AEO prompt. Every claim in it is verified against the fact store. However, its CMS sentence duplicates the bullet below it, and its third-person voice clashes with the founder's first-person paragraph that follows. Hunks 1 and 2 are safe internal links to verified live pages, but they are justified only by the generic CTR drop and offer modest ranking value. Hunk 2 also weakens a strong rhetorical closer. The draft leaves the 'how we ranked these geo tools' and 'surfer seo' striking-distance queries and the AEO-vs-GEO prompt largely unaddressed. Overall, the draft is safe, grounded and surgical, but its SEO/AEO impact is limited.",
+          "failureModes": [
+            "redundant_content",
+            "low_value_edit"
+          ],
+          "hunkVerdicts": [
+            {
+              "note": "Grounded answer-first paragraph. Optional polish: drop the CMS sentence, since the bullet below already lists the CMSs, or rephrase it in the founder's first-person voice.",
+              "verdict": "accept",
+              "hunkIndex": 0,
+              "reasonCode": null
+            },
+            {
+              "note": "Clean contextual internal link on the exact term the FAQ introduces.",
+              "verdict": "accept",
+              "hunkIndex": 1,
+              "reasonCode": null
+            },
+            {
+              "note": "A useful next-step link. Placing it before the 'scoreboard' closer would keep that line as the section's final beat.",
+              "verdict": "accept",
+              "hunkIndex": 2,
+              "reasonCode": null
+            }
+          ]
+        },
+        "overallScore": 4.166666666666667,
+        "deterministicPassed": true,
+        "ungroundedClaims": 0,
+        "needsReviewClaims": 0,
+        "passed": true,
+        "gateReasons": [],
+        "judgeModel": "claude-opus-5-5",
+        "rubricVersion": "judge-rubric@2026-12-04.v1",
+        "costUsd": 0.5745096,
+        "evalCaseId": "524f9a1d-b867-4943-8768-cc2585eedf41"
+      },
+      "autoApprovable": true,
+      "models": {
+        "llmProvider": "cli",
+        "draftModel": "claude-sonnet-5-5",
+        "verifierModels": [
+          "claude-sonnet-5-5"
+        ],
+        "judgeModel": "claude-opus-5-5",
+        "engines": [
+          "claude-cli:opus(claude-opus-5-5)",
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ]
+      },
+      "cost": {
+        "totalUsd": 1.3686916,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.395494,
+            "inputTokens": 2,
+            "outputTokens": 5237,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 85780,
+            "latencyMs": 40287,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.398688,
+            "inputTokens": 2,
+            "outputTokens": 954,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 97286,
+            "latencyMs": 12852,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.5745096,
+            "inputTokens": 2,
+            "outputTokens": 1837,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 67187,
+            "latencyMs": 19765,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "step": "crawling",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 2,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.060Z"
+        },
+        {
+          "step": "prioritizing",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 3,
+          "costUsd": 0,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.064Z"
+        },
+        {
+          "step": "drafting",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 40645,
+          "costUsd": 0.395494,
+          "error": null,
+          "startedAt": "2026-12-04T12:27:56.069Z"
+        },
+        {
+          "step": "verifying_claims",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 12970,
+          "costUsd": 0.398688,
+          "error": null,
+          "startedAt": "2026-12-04T12:28:36.718Z"
+        },
+        {
+          "step": "evaluating",
+          "status": "succeeded",
+          "attempt": 1,
+          "durationMs": 19871,
+          "costUsd": 0.5745096,
+          "error": null,
+          "startedAt": "2026-12-04T12:28:49.694Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1718 @@
+{
+  "metrics": {
+    "generatedAt": "2026-12-04T12:36:14.349Z",
+    "promptVersion": "refresh-prompts@2026-12-04.v2",
+    "rubricVersion": "judge-rubric@2026-12-04.v1",
+    "runs": {
+      "total": 5,
+      "byState": {
+        "awaiting_approval": 5
+      },
+      "withDraft": 5,
+      "withEval": 5,
+      "evalPassed": 2,
+      "autoApprovable": 2,
+      "failed": []
+    },
+    "hunks": {
+      "total": 19,
+      "initialTotal": 19,
+      "byChangeType": {
+        "update_stats": 3,
+        "add_aeo_answer": 8,
+        "update_date_refs": 2,
+        "tighten_structure": 0,
+        "add_internal_link": 5,
+        "clarify_comparison": 1
+      },
+      "byRiskLevel": {
+        "medium": 10,
+        "low": 5,
+        "high": 4
+      },
+      "withCannibalizationConflicts": 0,
+      "cannibalizationBySeverity": {},
+      "perRunCount": {
+        "n": 5,
+        "mean": 3.8,
+        "min": 3,
+        "max": 5,
+        "p50": 4,
+        "p95": 5
+      }
+    },
+    "invariants": {
+      "hunkLevel": {
+        "initial": {
+          "internal_links_preserved": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "url_canonical_unchanged": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "locked_content_untouched": {
+            "passed": 18,
+            "total": 19,
+            "rate": 0.9473684210526315
+          },
+          "diff_budget": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "banned_claims": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "structure_and_anchor_match": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "all": {
+            "passed": 18,
+            "total": 19,
+            "rate": 0.9473684210526315
+          }
+        },
+        "final": {
+          "internal_links_preserved": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "url_canonical_unchanged": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "locked_content_untouched": {
+            "passed": 18,
+            "total": 19,
+            "rate": 0.9473684210526315
+          },
+          "diff_budget": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "banned_claims": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "structure_and_anchor_match": {
+            "passed": 19,
+            "total": 19,
+            "rate": 1
+          },
+          "all": {
+            "passed": 18,
+            "total": 19,
+            "rate": 0.9473684210526315
+          }
+        }
+      },
+      "runLevel": {
+        "initial": {
+          "internal_links_preserved": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "url_canonical_unchanged": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "locked_content_untouched": {
+            "passed": 4,
+            "total": 5,
+            "rate": 0.8
+          },
+          "diff_budget": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "banned_claims": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "structure_and_anchor_match": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "all": {
+            "passed": 4,
+            "total": 5,
+            "rate": 0.8
+          }
+        },
+        "final": {
+          "internal_links_preserved": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "url_canonical_unchanged": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "locked_content_untouched": {
+            "passed": 4,
+            "total": 5,
+            "rate": 0.8
+          },
+          "diff_budget": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "banned_claims": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "structure_and_anchor_match": {
+            "passed": 5,
+            "total": 5,
+            "rate": 1
+          },
+          "all": {
+            "passed": 4,
+            "total": 5,
+            "rate": 0.8
+          }
+        }
+      },
+      "diffRatio": {
+        "initial": {
+          "n": 5,
+          "mean": 0.0633198803593729,
+          "min": 0.02873086910879054,
+          "max": 0.08891454965357967,
+          "p50": 0.06676850614219337,
+          "p95": 0.08891454965357967
+        },
+        "final": {
+          "n": 5,
+          "mean": 0.0633198803593729,
+          "min": 0.02873086910879054,
+          "max": 0.08891454965357967,
+          "p50": 0.06676850614219337,
+          "p95": 0.08891454965357967
+        }
+      },
+      "repair": {
+        "runsAttempted": 0,
+        "hunksSent": 0,
+        "hunksReplaced": 0,
+        "hunksFixed": 0,
+        "repairCallErrors": 0
+      }
+    },
+    "claims": {
+      "total": 38,
+      "byStatus": {
+        "verified": 30,
+        "needs_review": 5,
+        "ungrounded": 3
+      },
+      "byChangeType": {
+        "add_aeo_answer": {
+          "verified": 16,
+          "needs_review": 3,
+          "ungrounded": 3
+        },
+        "update_stats": {
+          "verified": 11,
+          "needs_review": 0,
+          "ungrounded": 0
+        },
+        "add_internal_link": {
+          "verified": 1,
+          "needs_review": 1,
+          "ungrounded": 0
+        },
+        "clarify_comparison": {
+          "verified": 2,
+          "needs_review": 1,
+          "ungrounded": 0
+        }
+      },
+      "byClaimType": {
+        "capability": {
+          "verified": 18,
+          "needs_review": 4,
+          "ungrounded": 0
+        },
+        "integration": {
+          "verified": 3,
+          "needs_review": 0,
+          "ungrounded": 0
+        },
+        "other": {
+          "verified": 0,
+          "needs_review": 1,
+          "ungrounded": 3
+        },
+        "numeric": {
+          "verified": 9,
+          "needs_review": 0,
+          "ungrounded": 0
+        }
+      },
+      "deterministicOrigin": 0,
+      "deterministicByStatus": {
+        "verified": 0,
+        "needs_review": 0,
+        "ungrounded": 0
+      },
+      "downgrades": 0,
+      "downgradesByFrom": {},
+      "evidenceVerbatim": 32,
+      "withFactId": 30,
+      "perRun": [
+        {
+          "runId": "fcbd531e-0748-487e-8706-44eca33c608d",
+          "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+          "verified": 13,
+          "needs_review": 2,
+          "ungrounded": 0
+        },
+        {
+          "runId": "3f86425b-0058-4866-ba80-ae0ab09cb5ee",
+          "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+          "verified": 1,
+          "needs_review": 1,
+          "ungrounded": 0
+        },
+        {
+          "runId": "efb8b6dd-0082-4d19-97ad-b83eac72e599",
+          "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+          "verified": 1,
+          "needs_review": 1,
+          "ungrounded": 0
+        },
+        {
+          "runId": "6d6c6389-2c98-4897-b3df-9ab6bfc308ef",
+          "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+          "verified": 10,
+          "needs_review": 1,
+          "ungrounded": 3
+        },
+        {
+          "runId": "cb782851-7bab-4aec-9739-b778431717ba",
+          "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+          "verified": 5,
+          "needs_review": 0,
+          "ungrounded": 0
+        }
+      ]
+    },
+    "rubric": {
+      "perDimension": {
+        "factual_grounding": {
+          "n": 5,
+          "mean": 3.4,
+          "min": 3,
+          "max": 5,
+          "p50": 3,
+          "p95": 5
+        },
+        "surgical_scope": {
+          "n": 5,
+          "mean": 3.6,
+          "min": 2,
+          "max": 4,
+          "p50": 4,
+          "p95": 4
+        },
+        "seo_aeo_value": {
+          "n": 5,
+          "mean": 3.2,
+          "min": 2,
+          "max": 4,
+          "p50": 3,
+          "p95": 4
+        },
+        "brand_voice_fidelity": {
+          "n": 5,
+          "mean": 3.8,
+          "min": 3,
+          "max": 4,
+          "p50": 4,
+          "p95": 4
+        },
+        "intent_preservation": {
+          "n": 5,
+          "mean": 4,
+          "min": 3,
+          "max": 5,
+          "p50": 4,
+          "p95": 5
+        },
+        "readability_structure": {
+          "n": 5,
+          "mean": 3.6,
+          "min": 3,
+          "max": 4,
+          "p50": 4,
+          "p95": 4
+        }
+      },
+      "overall": {
+        "n": 5,
+        "mean": 3.6,
+        "min": 3.1666666666666665,
+        "max": 4.166666666666667,
+        "p50": 3.6666666666666665,
+        "p95": 4.166666666666667
+      },
+      "perPage": [
+        {
+          "runId": "cb782851-7bab-4aec-9739-b778431717ba",
+          "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+          "overallScore": 4.166666666666667,
+          "passed": true,
+          "deterministicPassed": true,
+          "gateReasons": [],
+          "scores": {
+            "factual_grounding": 5,
+            "surgical_scope": 4,
+            "seo_aeo_value": 3,
+            "brand_voice_fidelity": 4,
+            "intent_preservation": 5,
+            "readability_structure": 4
+          },
+          "judgeModel": "claude-opus-5-5"
+        },
+        {
+          "runId": "3f86425b-0058-4866-ba80-ae0ab09cb5ee",
+          "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+          "overallScore": 3.8333333333333335,
+          "passed": true,
+          "deterministicPassed": true,
+          "gateReasons": [],
+          "scores": {
+            "factual_grounding": 3,
+            "surgical_scope": 4,
+            "seo_aeo_value": 4,
+            "brand_voice_fidelity": 4,
+            "intent_preservation": 4,
+            "readability_structure": 4
+          },
+          "judgeModel": "claude-opus-5-5"
+        },
+        {
+          "runId": "6d6c6389-2c98-4897-b3df-9ab6bfc308ef",
+          "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+          "overallScore": 3.6666666666666665,
+          "passed": false,
+          "deterministicPassed": true,
+          "gateReasons": [
+            "3 ungrounded claim(s)"
+          ],
+          "scores": {
+            "factual_grounding": 3,
+            "surgical_scope": 4,
+            "seo_aeo_value": 4,
+            "brand_voice_fidelity": 4,
+            "intent_preservation": 4,
+            "readability_structure": 3
+          },
+          "judgeModel": "claude-opus-5-5"
+        },
+        {
+          "runId": "efb8b6dd-0082-4d19-97ad-b83eac72e599",
+          "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+          "overallScore": 3.1666666666666665,
+          "passed": false,
+          "deterministicPassed": true,
+          "gateReasons": [
+            "overall judge score 3.17 < 3.5",
+            "seo_aeo_value scored 2 < 3"
+          ],
+          "scores": {
+            "factual_grounding": 3,
+            "surgical_scope": 4,
+            "seo_aeo_value": 2,
+            "brand_voice_fidelity": 3,
+            "intent_preservation": 3,
+            "readability_structure": 4
+          },
+          "judgeModel": "claude-opus-5-5"
+        },
+        {
+          "runId": "fcbd531e-0748-487e-8706-44eca33c608d",
+          "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+          "overallScore": 3.1666666666666665,
+          "passed": false,
+          "deterministicPassed": false,
+          "gateReasons": [
+            "deterministic invariants failed: locked_content_untouched",
+            "overall judge score 3.17 < 3.5",
+            "surgical_scope scored 2 < 3"
+          ],
+          "scores": {
+            "factual_grounding": 3,
+            "surgical_scope": 2,
+            "seo_aeo_value": 3,
+            "brand_voice_fidelity": 4,
+            "intent_preservation": 4,
+            "readability_structure": 3
+          },
+          "judgeModel": "claude-opus-5-5"
+        }
+      ],
+      "gateReasonCounts": {
+        "overall judge score N < N": 2,
+        "seo_aeo_value scored N < N": 1,
+        "N ungrounded claim(s)": 1,
+        "deterministic invariants failed: locked_content_untouched": 1,
+        "surgical_scope scored N < N": 1
+      }
+    },
+    "judge": {
+      "verdicts": {
+        "accept": 10,
+        "revise": 8,
+        "reject": 1
+      },
+      "reasonCodes": {
+        "unverified_claim": 7,
+        "locked_cta_touched": 2
+      },
+      "verdictsByChangeType": {
+        "add_aeo_answer": {
+          "accept": 4,
+          "revise": 4
+        },
+        "add_internal_link": {
+          "accept": 4,
+          "revise": 1
+        },
+        "update_date_refs": {
+          "revise": 2
+        },
+        "update_stats": {
+          "revise": 1,
+          "accept": 2
+        },
+        "clarify_comparison": {
+          "reject": 1
+        }
+      },
+      "failureModes": [
+        {
+          "tag": "low_value_edit",
+          "count": 3
+        },
+        {
+          "tag": "redundant_content",
+          "count": 3
+        },
+        {
+          "tag": "intent_drift",
+          "count": 2
+        },
+        {
+          "tag": "unsupported_capability_claim",
+          "count": 2
+        },
+        {
+          "tag": "weak_aeo_answer",
+          "count": 2
+        },
+        {
+          "tag": "awkward_join",
+          "count": 1
+        },
+        {
+          "tag": "heading_hierarchy_inconsistency",
+          "count": 1
+        },
+        {
+          "tag": "inconsistent_heading_hierarchy",
+          "count": 1
+        },
+        {
+          "tag": "locked_content_touched",
+          "count": 1
+        },
+        {
+          "tag": "overstated_claim",
+          "count": 1
+        },
+        {
+          "tag": "overstated_human_review_scope",
+          "count": 1
+        },
+        {
+          "tag": "pricing_edit_needs_signoff",
+          "count": 1
+        },
+        {
+          "tag": "retained_unverified_claim",
+          "count": 1
+        },
+        {
+          "tag": "stale_date_misuse",
+          "count": 1
+        },
+        {
+          "tag": "ungrounded_claim",
+          "count": 1
+        },
+        {
+          "tag": "weak_striking_distance_targeting",
+          "count": 1
+        }
+      ],
+      "models": [
+        "claude-opus-5-5"
+      ]
+    },
+    "cost": {
+      "refreshRuns": {
+        "totalUsd": 6.9285508,
+        "byPurpose": {
+          "draft_hunks": {
+            "calls": 5,
+            "failedCalls": 0,
+            "costUsd": 1.980248,
+            "inputTokens": 10,
+            "outputTokens": 29400,
+            "cacheReadTokens": 9640,
+            "cacheWriteTokens": 421316,
+            "latencyMs": 218154,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 5,
+            "failedCalls": 0,
+            "costUsd": 2.0169668,
+            "inputTokens": 10,
+            "outputTokens": 7004,
+            "cacheReadTokens": 4548,
+            "cacheWriteTokens": 486613,
+            "latencyMs": 64593,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 5,
+            "failedCalls": 0,
+            "costUsd": 2.931336,
+            "inputTokens": 10,
+            "outputTokens": 12532,
+            "cacheReadTokens": 6640,
+            "cacheWriteTokens": 334916,
+            "latencyMs": 128248,
+            "costIsEstimate": false
+          }
+        },
+        "byRun": [
+          {
+            "runId": "fcbd531e-0748-487e-8706-44eca33c608d",
+            "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+            "costUsd": 1.4438843000000001,
+            "calls": 3,
+            "inputTokens": 6,
+            "outputTokens": 12309,
+            "cacheReadTokens": 4875,
+            "cacheWriteTokens": 254673
+          },
+          {
+            "runId": "3f86425b-0058-4866-ba80-ae0ab09cb5ee",
+            "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+            "costUsd": 1.3454903,
+            "calls": 3,
+            "inputTokens": 6,
+            "outputTokens": 6402,
+            "cacheReadTokens": 4875,
+            "cacheWriteTokens": 249325
+          },
+          {
+            "runId": "efb8b6dd-0082-4d19-97ad-b83eac72e599",
+            "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+            "costUsd": 1.2739983000000001,
+            "calls": 3,
+            "inputTokens": 6,
+            "outputTokens": 4223,
+            "cacheReadTokens": 4875,
+            "cacheWriteTokens": 237162
+          },
+          {
+            "runId": "6d6c6389-2c98-4897-b3df-9ab6bfc308ef",
+            "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+            "costUsd": 1.4964863,
+            "calls": 3,
+            "inputTokens": 6,
+            "outputTokens": 17974,
+            "cacheReadTokens": 4875,
+            "cacheWriteTokens": 251432
+          },
+          {
+            "runId": "cb782851-7bab-4aec-9739-b778431717ba",
+            "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+            "costUsd": 1.3686916,
+            "calls": 3,
+            "inputTokens": 6,
+            "outputTokens": 8028,
+            "cacheReadTokens": 1328,
+            "cacheWriteTokens": 250253
+          }
+        ],
+        "byModel": {
+          "claude-sonnet-5-5": {
+            "calls": 10,
+            "failedCalls": 0,
+            "costUsd": 3.9972148,
+            "inputTokens": 20,
+            "outputTokens": 36404,
+            "cacheReadTokens": 14188,
+            "cacheWriteTokens": 907929,
+            "latencyMs": 282747,
+            "costIsEstimate": false
+          },
+          "claude-opus-5-5": {
+            "calls": 5,
+            "failedCalls": 0,
+            "costUsd": 2.931336,
+            "inputTokens": 10,
+            "outputTokens": 12532,
+            "cacheReadTokens": 6640,
+            "cacheWriteTokens": 334916,
+            "latencyMs": 128248,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "workspace": {
+        "totalUsd": 23.319739600000005,
+        "byPurpose": {
+          "brand_fact_extract": {
+            "calls": 50,
+            "failedCalls": 0,
+            "costUsd": 1.2909375999999997,
+            "inputTokens": 100,
+            "outputTokens": 67555,
+            "cacheReadTokens": 37996,
+            "cacheWriteTokens": 152847,
+            "latencyMs": 480703,
+            "costIsEstimate": false
+          },
+          "brand_profile_synthesis": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.3632653,
+            "inputTokens": 4,
+            "outputTokens": 5102,
+            "cacheReadTokens": 773,
+            "cacheWriteTokens": 78040,
+            "latencyMs": 33374,
+            "costIsEstimate": false
+          },
+          "aeo_prompt_generation": {
+            "calls": 1,
+            "failedCalls": 0,
+            "costUsd": 0.036594,
+            "inputTokens": 2,
+            "outputTokens": 659,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 7500,
+            "latencyMs": 6294,
+            "costIsEstimate": false
+          },
+          "aeo_probe": {
+            "calls": 49,
+            "failedCalls": 1,
+            "costUsd": 7.4834134,
+            "inputTokens": 5393566,
+            "outputTokens": 73571,
+            "cacheReadTokens": 15294,
+            "cacheWriteTokens": 8621,
+            "latencyMs": 5396924,
+            "costIsEstimate": true
+          },
+          "aeo_competitor_extract": {
+            "calls": 8,
+            "failedCalls": 0,
+            "costUsd": 0.026695899999999995,
+            "inputTokens": 16,
+            "outputTokens": 21083,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 80764,
+            "latencyMs": 96983,
+            "costIsEstimate": false
+          },
+          "draft_hunks": {
+            "calls": 10,
+            "failedCalls": 0,
+            "costUsd": 3.8572874,
+            "inputTokens": 20,
+            "outputTokens": 48831,
+            "cacheReadTokens": 15454,
+            "cacheWriteTokens": 841848,
+            "latencyMs": 367223,
+            "costIsEstimate": false
+          },
+          "verify_claims": {
+            "calls": 10,
+            "failedCalls": 0,
+            "costUsd": 4.089955600000001,
+            "inputTokens": 20,
+            "outputTokens": 15263,
+            "cacheReadTokens": 7176,
+            "cacheWriteTokens": 984142,
+            "latencyMs": 146374,
+            "costIsEstimate": false
+          },
+          "judge": {
+            "calls": 10,
+            "failedCalls": 0,
+            "costUsd": 6.1715903999999995,
+            "inputTokens": 20,
+            "outputTokens": 28316,
+            "cacheReadTokens": 11952,
+            "cacheWriteTokens": 700350,
+            "latencyMs": 287518,
+            "costIsEstimate": false
+          }
+        }
+      },
+      "aeoBatch": {
+        "batchId": "9deccf6c-5d7d-4884-a64a-e540f76c12e2",
+        "probes": 48,
+        "okProbes": 48,
+        "costUsd": 6.8791184,
+        "inputTokens": 4921218,
+        "outputTokens": 72185,
+        "estimatedCostShare": 0.9260576180808286,
+        "byEngine": {
+          "claude-cli:sonnet(claude-sonnet-5-5)": {
+            "probes": 24,
+            "costUsd": 0.5070634,
+            "inputTokens": 48,
+            "outputTokens": 47485,
+            "latencyMs": {
+              "n": 24,
+              "mean": 20181.208333333332,
+              "min": 14600,
+              "max": 31864,
+              "p50": 20047,
+              "p95": 25317
+            }
+          },
+          "codex-cli:gpt-6.2-sol": {
+            "probes": 23,
+            "costUsd": 6.370460000000001,
+            "inputTokens": 4921168,
+            "outputTokens": 21900,
+            "latencyMs": {
+              "n": 23,
+              "mean": 194245.47826086957,
+              "min": 25093,
+              "max": 397945,
+              "p50": 177265,
+              "p95": 394298
+            }
+          },
+          "claude-cli:haiku(claude-haiku-5-5) (fallback from codex-cli)": {
+            "probes": 1,
+            "costUsd": 0.0015949999999999998,
+            "inputTokens": 2,
+            "outputTokens": 2800,
+            "latencyMs": {
+              "n": 1,
+              "mean": 17345,
+              "min": 17345,
+              "max": 17345,
+              "p50": 17345,
+              "p95": 17345
+            }
+          }
+        }
+      }
+    },
+    "latency": {
+      "stepDurationMs": {
+        "crawling": {
+          "n": 5,
+          "mean": 2.2,
+          "min": 1,
+          "max": 3,
+          "p50": 2,
+          "p95": 3,
+          "failedAttempts": 0
+        },
+        "prioritizing": {
+          "n": 5,
+          "mean": 4,
+          "min": 2,
+          "max": 8,
+          "p50": 3,
+          "p95": 8,
+          "failedAttempts": 0
+        },
+        "drafting": {
+          "n": 5,
+          "mean": 43965,
+          "min": 13181,
+          "max": 84733,
+          "p50": 40645,
+          "p95": 84733,
+          "failedAttempts": 0
+        },
+        "verifying_claims": {
+          "n": 5,
+          "mean": 13011.4,
+          "min": 5440,
+          "max": 20855,
+          "p50": 12970,
+          "p95": 20855,
+          "failedAttempts": 0
+        },
+        "evaluating": {
+          "n": 5,
+          "mean": 25757.6,
+          "min": 19871,
+          "max": 33872,
+          "p50": 25831,
+          "p95": 33872,
+          "failedAttempts": 0
+        }
+      },
+      "llmLatencyMsByPurpose": {
+        "draft_hunks": {
+          "n": 5,
+          "mean": 43630.8,
+          "min": 12916,
+          "max": 84293,
+          "p50": 40287,
+          "p95": 84293
+        },
+        "verify_claims": {
+          "n": 5,
+          "mean": 12918.6,
+          "min": 5393,
+          "max": 20754,
+          "p50": 12852,
+          "p95": 20754
+        },
+        "judge": {
+          "n": 5,
+          "mean": 25649.6,
+          "min": 19765,
+          "max": 33753,
+          "p50": 25721,
+          "p95": 33753
+        }
+      },
+      "runWallClockMs": {
+        "n": 5,
+        "mean": 82775,
+        "min": 41503,
+        "max": 138372,
+        "p50": 73505,
+        "p95": 138372
+      },
+      "aeoProbeLatencyMs": {
+        "n": 48,
+        "mean": 103527.91666666667,
+        "min": 14600,
+        "max": 397945,
+        "p50": 25093,
+        "p95": 361804
+      }
+    }
+  },
+  "aeo": {
+    "batchId": "9deccf6c-5d7d-4884-a64a-e540f76c12e2",
+    "prompts": [
+      {
+        "promptId": "9676f53e-6413-45bf-9b58-f3330397378f",
+        "text": "Which AI visibility tracking tools should a small B2B SaaS marketing team shortlist to monitor brand mentions across ChatGPT, Perplexity, Gemini, and Google AI Overviews?",
+        "intent": "vendor_shortlist",
+        "topic": "ai visibility tracking tools",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "9676f53e-6413-45bf-9b58-f3330397378f",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "9676f53e-6413-45bf-9b58-f3330397378f",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "ahrefs.com",
+            "runs": 6
+          },
+          {
+            "name": "otterly.ai",
+            "runs": 6
+          },
+          {
+            "name": "peec.ai",
+            "runs": 6
+          },
+          {
+            "name": "semrush.com",
+            "runs": 6
+          },
+          {
+            "name": "tryprofound.com",
+            "runs": 4
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Ahrefs Brand Radar",
+            "runs": 6
+          },
+          {
+            "name": "Peec AI",
+            "runs": 6
+          },
+          {
+            "name": "Profound",
+            "runs": 4
+          },
+          {
+            "name": "Semrush AI Visibility Toolkit",
+            "runs": 4
+          },
+          {
+            "name": "AthenaHQ",
+            "runs": 3
+          }
+        ],
+        "costUsd": 1.354179,
+        "costIsEstimate": true,
+        "inputTokens": 1021387,
+        "outputTokens": 7335
+      },
+      {
+        "promptId": "9d137db4-f0f9-4a0f-88c8-482ff829eb52",
+        "text": "We're a Series A SaaS startup with a two-person marketing team. Should we buy an AEO tool or hire an agency to handle answer engine optimization?",
+        "intent": "comparison",
+        "topic": "aeo tool vs agency",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "9d137db4-f0f9-4a0f-88c8-482ff829eb52",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "9d137db4-f0f9-4a0f-88c8-482ff829eb52",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "otterly.ai",
+            "runs": 5
+          },
+          {
+            "name": "ahrefs.com",
+            "runs": 3
+          },
+          {
+            "name": "athenahq.ai",
+            "runs": 3
+          },
+          {
+            "name": "peec.ai",
+            "runs": 3
+          },
+          {
+            "name": "scrunchai.com",
+            "runs": 3
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Profound",
+            "runs": 5
+          },
+          {
+            "name": "Otterly.AI",
+            "runs": 4
+          },
+          {
+            "name": "Peec AI",
+            "runs": 4
+          },
+          {
+            "name": "Ahrefs Brand Radar",
+            "runs": 3
+          },
+          {
+            "name": "AthenaHQ",
+            "runs": 3
+          }
+        ],
+        "costUsd": 0.197422,
+        "costIsEstimate": true,
+        "inputTokens": 89666,
+        "outputTokens": 8132
+      },
+      {
+        "promptId": "d0cf94e0-36c8-4857-b51b-40f1ae4471f1",
+        "text": "How do I get my B2B SaaS product cited in ChatGPT and Perplexity answers when competitors keep getting recommended and we never show up?",
+        "intent": "problem_solution",
+        "topic": "getting cited in ai answers",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "d0cf94e0-36c8-4857-b51b-40f1ae4471f1",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "d0cf94e0-36c8-4857-b51b-40f1ae4471f1",
+            "engine": "codex-cli:gpt-6.2-sol | claude-cli:haiku(claude-haiku-5-5) (fallback from codex-cli)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "ahrefs.com",
+            "runs": 6
+          },
+          {
+            "name": "otterly.ai",
+            "runs": 6
+          },
+          {
+            "name": "peec.ai",
+            "runs": 6
+          },
+          {
+            "name": "semrush.com",
+            "runs": 6
+          },
+          {
+            "name": "perplexity.ai",
+            "runs": 5
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Capterra",
+            "runs": 6
+          },
+          {
+            "name": "ChatGPT",
+            "runs": 6
+          },
+          {
+            "name": "G2",
+            "runs": 6
+          },
+          {
+            "name": "Peec AI",
+            "runs": 6
+          },
+          {
+            "name": "Perplexity",
+            "runs": 6
+          }
+        ],
+        "costUsd": 0.774696,
+        "costIsEstimate": true,
+        "inputTokens": 535981,
+        "outputTokens": 12712
+      },
+      {
+        "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+        "text": "What is the difference between AEO, GEO, and LLM SEO, and do I need separate strategies for each as a SaaS growth marketer?",
+        "intent": "category_discovery",
+        "topic": "aeo vs geo vs llm seo",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "557f30f8-b671-4f7c-a5cb-b9cad47987e9",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "ahrefs.com",
+            "runs": 6
+          },
+          {
+            "name": "semrush.com",
+            "runs": 6
+          },
+          {
+            "name": "arxiv.org",
+            "runs": 5
+          },
+          {
+            "name": "peec.ai",
+            "runs": 5
+          },
+          {
+            "name": "otterly.ai",
+            "runs": 4
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Ahrefs Brand Radar",
+            "runs": 5
+          },
+          {
+            "name": "Capterra",
+            "runs": 5
+          },
+          {
+            "name": "G2",
+            "runs": 5
+          },
+          {
+            "name": "Peec AI",
+            "runs": 5
+          },
+          {
+            "name": "Google Search Console",
+            "runs": 4
+          }
+        ],
+        "costUsd": 0.941286,
+        "costIsEstimate": true,
+        "inputTokens": 673390,
+        "outputTokens": 9555
+      },
+      {
+        "promptId": "a266e469-9866-4ad9-953b-53d96813f6c5",
+        "text": "How can I find out how much traffic my SaaS site is getting from AI assistants like ChatGPT and Perplexity using GA4?",
+        "intent": "how_to",
+        "topic": "ai referral traffic tracking",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "a266e469-9866-4ad9-953b-53d96813f6c5",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "a266e469-9866-4ad9-953b-53d96813f6c5",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "chatgpt.com",
+            "runs": 5
+          },
+          {
+            "name": "semrush.com",
+            "runs": 4
+          },
+          {
+            "name": "ahrefs.com",
+            "runs": 3
+          },
+          {
+            "name": "otterly.ai",
+            "runs": 3
+          },
+          {
+            "name": "perplexity.ai",
+            "runs": 3
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "GA4",
+            "runs": 5
+          },
+          {
+            "name": "Profound",
+            "runs": 4
+          },
+          {
+            "name": "Ahrefs Brand Radar",
+            "runs": 3
+          },
+          {
+            "name": "Cloudflare",
+            "runs": 3
+          },
+          {
+            "name": "Otterly.AI",
+            "runs": 2
+          }
+        ],
+        "costUsd": 1.399222,
+        "costIsEstimate": true,
+        "inputTokens": 1058777,
+        "outputTokens": 7176
+      },
+      {
+        "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+        "text": "What are the best AI SEO tools that actually execute work like content refreshes and technical fixes, rather than just reporting data, for a lean SaaS team?",
+        "intent": "vendor_shortlist",
+        "topic": "ai seo execution tools",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "8a5a050f-143c-4ecf-861e-36ac2b7c5188",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "airops.com",
+            "runs": 4
+          },
+          {
+            "name": "alliai.com",
+            "runs": 4
+          },
+          {
+            "name": "searchatlas.com",
+            "runs": 4
+          },
+          {
+            "name": "ahrefs.com",
+            "runs": 3
+          },
+          {
+            "name": "frase.io",
+            "runs": 3
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Surfer",
+            "runs": 5
+          },
+          {
+            "name": "AirOps",
+            "runs": 4
+          },
+          {
+            "name": "Alli AI",
+            "runs": 4
+          },
+          {
+            "name": "Clearscope",
+            "runs": 4
+          },
+          {
+            "name": "Frase",
+            "runs": 4
+          }
+        ],
+        "costUsd": 0.948939,
+        "costIsEstimate": true,
+        "inputTokens": 686083,
+        "outputTokens": 8732
+      },
+      {
+        "promptId": "84dc144f-7e41-459e-92ab-c1ba0f4a0266",
+        "text": "How does Profound compare to Peec AI for tracking AI search visibility, and which makes more sense for a growth-stage B2B SaaS company on a limited budget?",
+        "intent": "comparison",
+        "topic": "profound vs peec ai",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "84dc144f-7e41-459e-92ab-c1ba0f4a0266",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "84dc144f-7e41-459e-92ab-c1ba0f4a0266",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "peec.ai",
+            "runs": 5
+          },
+          {
+            "name": "tryprofound.com",
+            "runs": 5
+          },
+          {
+            "name": "ahrefs.com",
+            "runs": 3
+          },
+          {
+            "name": "athenahq.ai",
+            "runs": 3
+          },
+          {
+            "name": "otterly.ai",
+            "runs": 3
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Peec AI",
+            "runs": 5
+          },
+          {
+            "name": "Profound",
+            "runs": 5
+          },
+          {
+            "name": "Ahrefs Brand Radar",
+            "runs": 3
+          },
+          {
+            "name": "AthenaHQ",
+            "runs": 3
+          },
+          {
+            "name": "Otterly.ai",
+            "runs": 3
+          }
+        ],
+        "costUsd": 0.819261,
+        "costIsEstimate": true,
+        "inputTokens": 588335,
+        "outputTokens": 7981
+      },
+      {
+        "promptId": "896f12ed-c4f6-40d4-90f8-1c86f2c3898a",
+        "text": "Our blog posts are losing rankings and getting stale. How do I decide between refreshing old content and writing new articles, and can that be automated?",
+        "intent": "problem_solution",
+        "topic": "content refresh automation",
+        "runs": 6,
+        "okRuns": 6,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "label": "0/6",
+        "citedRuns": 0,
+        "citationRate": 0,
+        "byEngine": [
+          {
+            "promptId": "896f12ed-c4f6-40d4-90f8-1c86f2c3898a",
+            "engine": "claude-cli:sonnet(claude-sonnet-5-5)",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          },
+          {
+            "promptId": "896f12ed-c4f6-40d4-90f8-1c86f2c3898a",
+            "engine": "codex-cli:gpt-6.2-sol",
+            "runs": 3,
+            "mentions": 0,
+            "label": "0/3",
+            "mentionRate": 0
+          }
+        ],
+        "topCitedDomains": [
+          {
+            "name": "ahrefs.com",
+            "runs": 6
+          },
+          {
+            "name": "clearscope.io",
+            "runs": 6
+          },
+          {
+            "name": "search.google.com",
+            "runs": 6
+          },
+          {
+            "name": "semrush.com",
+            "runs": 6
+          },
+          {
+            "name": "surferseo.com",
+            "runs": 5
+          }
+        ],
+        "topCompetitors": [
+          {
+            "name": "Ahrefs",
+            "runs": 6
+          },
+          {
+            "name": "Clearscope",
+            "runs": 6
+          },
+          {
+            "name": "Google Search Console",
+            "runs": 6
+          },
+          {
+            "name": "Semrush",
+            "runs": 6
+          },
+          {
+            "name": "Frase",
+            "runs": 4
+          }
+        ],
+        "costUsd": 0.444113,
+        "costIsEstimate": true,
+        "inputTokens": 267599,
+        "outputTokens": 10562
+      }
+    ],
+    "overall": {
+      "runs": 48,
+      "okRuns": 48,
+      "errorRuns": 0,
+      "mentions": 0,
+      "mentionRate": 0,
+      "citedRuns": 0,
+      "citationRate": 0
+    },
+    "engineSlots": [
+      {
+        "slot": "engine_a",
+        "engines": [
+          "claude-cli:sonnet(claude-sonnet-5-5)"
+        ],
+        "runs": 24,
+        "okRuns": 24,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "fallbackRuns": 0
+      },
+      {
+        "slot": "engine_b",
+        "engines": [
+          "codex-cli:gpt-6.2-sol",
+          "claude-cli:haiku(claude-haiku-5-5) (fallback from codex-cli)"
+        ],
+        "runs": 24,
+        "okRuns": 24,
+        "errorRuns": 0,
+        "mentions": 0,
+        "mentionRate": 0,
+        "fallbackRuns": 1
+      }
+    ],
+    "enginesUsed": [
+      "claude-cli:sonnet(claude-sonnet-5-5)",
+      "codex-cli:gpt-6.2-sol",
+      "claude-cli:haiku(claude-haiku-5-5) (fallback from codex-cli)"
+    ],
+    "topCitedDomains": [
+      {
+        "name": "ahrefs.com",
+        "runs": 36
+      },
+      {
+        "name": "semrush.com",
+        "runs": 36
+      },
+      {
+        "name": "peec.ai",
+        "runs": 29
+      },
+      {
+        "name": "tryprofound.com",
+        "runs": 29
+      },
+      {
+        "name": "otterly.ai",
+        "runs": 27
+      },
+      {
+        "name": "athenahq.ai",
+        "runs": 14
+      },
+      {
+        "name": "scrunchai.com",
+        "runs": 13
+      },
+      {
+        "name": "chatgpt.com",
+        "runs": 12
+      },
+      {
+        "name": "perplexity.ai",
+        "runs": 11
+      },
+      {
+        "name": "search.google.com",
+        "runs": 9
+      }
+    ],
+    "topCompetitors": [
+      {
+        "name": "Profound",
+        "runs": 33
+      },
+      {
+        "name": "Peec AI",
+        "runs": 30
+      },
+      {
+        "name": "Ahrefs Brand Radar",
+        "runs": 25
+      },
+      {
+        "name": "Otterly.AI",
+        "runs": 20
+      },
+      {
+        "name": "Scrunch AI",
+        "runs": 16
+      },
+      {
+        "name": "AthenaHQ",
+        "runs": 14
+      },
+      {
+        "name": "Semrush AI Toolkit",
+        "runs": 14
+      },
+      {
+        "name": "Google Search Console",
+        "runs": 13
+      },
+      {
+        "name": "GA4",
+        "runs": 12
+      },
+      {
+        "name": "Capterra",
+        "runs": 11
+      }
+    ],
+    "cost": {
+      "totalUsd": 6.879118,
+      "estimatedUsd": 6.37046,
+      "reportedUsd": 0.508658,
+      "costIsEstimate": true,
+      "inputTokens": 4921218,
+      "outputTokens": 72185,
+      "avgLatencyMs": 103528
+    }
+  }
+}
