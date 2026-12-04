@@ -21,7 +21,7 @@
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -29,9 +29,9 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { AUTO_LOCKED_PATHS, REJECTION_REASONS, type RejectionReason } from "@maintouch/shared";
 import { DEFAULT_MIRROR_ROOT, mirrorPaths } from "../cms/github.js";
 import { closeDb, getDb, getPool } from "../db/client.js";
-import { brandFacts, brandProfiles, cmsPublications, gscMetrics, pages, refreshRuns, workspaces } from "../db/schema.js";
+import { brandProfiles, cmsPublications, pages, refreshRuns, workspaces } from "../db/schema.js";
 import { DATA_DIR } from "../lib/crypto.js";
-import { factsProfileIdOf } from "../refresh/context.js";
+import { createClone, deleteClone, SEEDED_SITE_URL, snapshot } from "./lib/workspace-clone.js";
 
 const execFileP = promisify(execFile);
 
@@ -39,7 +39,6 @@ const API_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const REPO_ROOT = path.resolve(API_DIR, "../..");
 const REPORT_PATH = path.join(REPO_ROOT, "evals", "m2-smoke-report.json");
 const SERVER_LOG = path.join(DATA_DIR, "m2-smoke-server.log");
-const SEEDED_SITE_URL = "https://maintouch.com";
 const API_BASE = (process.env.API_BASE_URL ?? "http://127.0.0.1:3001").replace(/\/+$/, "");
 const REFRESH_TIMEOUT_MS = Number(process.env.SMOKE_REFRESH_TIMEOUT_MS ?? 6 * 60_000);
 const CRAWL_TIMEOUT_MS = 3 * 60_000;
@@ -270,138 +269,6 @@ async function stopServer(child: ChildProcess | null): Promise<void> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/* ------------------------------------------------------------------ */
-/* Seeded snapshot (read-only SQL)                                     */
-/* ------------------------------------------------------------------ */
-
-async function snapshot(ws: string): Promise<Record<string, string>> {
-  const pool = getPool();
-  const q = async (name: string, text: string): Promise<[string, string]> => {
-    const { rows } = await pool.query<{ v: string | null }>(text, [ws]);
-    return [name, String(rows[0]?.v ?? "null")];
-  };
-  const entries = await Promise.all([
-    q("workspace", `select md5(row(cooldown_days, diff_budget, gsc_mode, gsc_refresh_token_enc, gsc_property_url, gsc_last_sync_at, gsc_last_error, last_crawl_at, cms_adapter, webhook_url, webhook_secret_enc, schedule_enabled, schedule_cron, schedule_max_runs, updated_at)::text) as v from workspaces where id = $1`),
-    q("pages", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', id, content_hash, last_published_at, last_crawled_at, updated_at), ',' order by id), '')) as v from pages where workspace_id = $1`),
-    q("page_versions", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', v.id, v.version, v.content_hash), ',' order by v.id), '')) as v from page_versions v join pages p on p.id = v.page_id where p.workspace_id = $1`),
-    q("refresh_runs", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', id, state, review_note, publish_adapter, updated_at), ',' order by id), '')) as v from refresh_runs where workspace_id = $1`),
-    q("refresh_runs.states", `select coalesce(string_agg(concat_ws('=', state, n), ',' order by state), '') as v from (select state::text, count(*) n from refresh_runs where workspace_id = $1 group by 1) s`),
-    q("refresh_hunks", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', h.id, h.review_status, h.edited_text, h.rejection_reason), ',' order by h.id), '')) as v from refresh_hunks h join refresh_runs r on r.id = h.refresh_run_id where r.workspace_id = $1`),
-    q("refresh_hunks.review", `select coalesce(string_agg(concat_ws('=', review_status, n), ',' order by review_status), '') as v from (select h.review_status::text, count(*) n from refresh_hunks h join refresh_runs r on r.id = h.refresh_run_id where r.workspace_id = $1 group by 1) s`),
-    q("run_steps", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', s.id, s.status, s.attempt), ',' order by s.id), '')) as v from run_steps s join refresh_runs r on r.id = s.refresh_run_id where r.workspace_id = $1`),
-    q("claim_verifications", `select count(*)::text as v from claim_verifications c join refresh_runs r on r.id = c.refresh_run_id where r.workspace_id = $1`),
-    q("eval_runs", `select count(*)::text as v from eval_runs e join refresh_runs r on r.id = e.refresh_run_id where r.workspace_id = $1`),
-    q("proposed_rules", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', id, status), ',' order by id), '')) as v from proposed_rules where workspace_id = $1`),
-    q("eval_cases", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', id, kind), ',' order by id), '')) as v from eval_cases where workspace_id = $1`),
-    q("eval_suite_runs", `select count(*)::text as v from eval_suite_runs where workspace_id = $1`),
-    q("cms_publications", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', c.id, c.status), ',' order by c.id), '')) as v from cms_publications c join refresh_runs r on r.id = c.refresh_run_id where r.workspace_id = $1`),
-    q("brand_profiles", `select count(*)::text || ':' || md5(coalesce(string_agg(concat_ws('|', id, version, active), ',' order by version), '')) as v from brand_profiles where workspace_id = $1`),
-    q("brand_facts", `select count(*)::text as v from brand_facts where workspace_id = $1`),
-    q("gsc_metrics", `select count(*)::text as v from gsc_metrics where workspace_id = $1`),
-    q("aeo_probe_runs", `select count(*)::text as v from aeo_probe_runs where workspace_id = $1`),
-    q("webhook_deliveries", `select count(*)::text as v from webhook_deliveries where workspace_id = $1`),
-    q("llm_cost_ledger", `select count(*)::text as v from llm_cost_ledger where workspace_id = $1`),
-  ]);
-  return Object.fromEntries(entries);
-}
-
-/* ------------------------------------------------------------------ */
-/* Clone workspace (SQL; reads the seeded rows, writes only new rows)  */
-/* ------------------------------------------------------------------ */
-
-async function createClone(seededId: string): Promise<{ id: string; siteUrl: string; pageIdByUrl: Map<string, string>; profileId: string; facts: number; gscRows: number }> {
-  const db = getDb();
-  const ts = Date.now();
-  const siteUrl = `${SEEDED_SITE_URL}/?m2-smoke=${ts}`;
-  return db.transaction(async (tx) => {
-    const [src] = await tx.select().from(workspaces).where(eq(workspaces.id, seededId));
-    assert(src, "seeded workspace vanished");
-    const [ws] = await tx
-      .insert(workspaces)
-      .values({
-        name: `maintouch.com (m2-smoke clone ${new Date(ts).toISOString()})`,
-        siteUrl,
-        sitemapUrl: src.sitemapUrl,
-        cooldownDays: src.cooldownDays,
-        diffBudget: src.diffBudget,
-        gscMode: "fixture_replay",
-        cmsAdapter: "github_pr",
-        scheduleEnabled: false,
-      })
-      .returning({ id: workspaces.id });
-    assert(ws, "clone insert returned no row");
-
-    const srcPages = await tx.select().from(pages).where(eq(pages.workspaceId, seededId));
-    const pageIdByOld = new Map<string, string>();
-    const pageIdByUrl = new Map<string, string>();
-    for (let i = 0; i < srcPages.length; i += 50) {
-      const chunk = srcPages.slice(i, i + 50);
-      const inserted = await tx
-        .insert(pages)
-        .values(chunk.map(({ id: _id, createdAt: _c, updatedAt: _u, workspaceId: _w, ...rest }) => ({ ...rest, workspaceId: ws.id })))
-        .returning({ id: pages.id, url: pages.url });
-      for (const r of inserted) pageIdByUrl.set(r.url, r.id);
-    }
-    for (const p of srcPages) {
-      const id = pageIdByUrl.get(p.url);
-      if (id) pageIdByOld.set(p.id, id);
-    }
-
-    const [profile] = await tx
-      .select()
-      .from(brandProfiles)
-      .where(and(eq(brandProfiles.workspaceId, seededId), eq(brandProfiles.active, true)));
-    assert(profile, "seeded workspace has no active brand profile");
-    const [newProfile] = await tx
-      .insert(brandProfiles)
-      .values({
-        workspaceId: ws.id,
-        version: 1,
-        active: true,
-        profile: profile.profile,
-        sourcePageUrls: profile.sourcePageUrls,
-        extractionModel: profile.extractionModel,
-        changeNote: `m2-smoke clone of ${SEEDED_SITE_URL} profile v${profile.version}`,
-      })
-      .returning({ id: brandProfiles.id });
-    assert(newProfile, "profile insert returned no row");
-    const srcFacts = await tx.select().from(brandFacts).where(eq(brandFacts.brandProfileId, factsProfileIdOf(profile)));
-    const factRows = srcFacts.flatMap(({ id: _id, createdAt: _c, workspaceId: _w, brandProfileId: _b, sourcePageId, ...rest }) => {
-      const mapped = pageIdByOld.get(sourcePageId);
-      return mapped ? [{ ...rest, workspaceId: ws.id, brandProfileId: newProfile.id, sourcePageId: mapped }] : [];
-    });
-    assert(factRows.length === srcFacts.length, `${srcFacts.length - factRows.length} fact(s) cite a page missing from the clone`);
-    for (let i = 0; i < factRows.length; i += 200) await tx.insert(brandFacts).values(factRows.slice(i, i + 200));
-
-    const srcGsc = await tx.select().from(gscMetrics).where(eq(gscMetrics.workspaceId, seededId));
-    let gscRows = 0;
-    for (let i = 0; i < srcGsc.length; i += 1000) {
-      const rows = srcGsc
-        .slice(i, i + 1000)
-        .flatMap(({ id: _id, workspaceId: _w, pageId, ...rest }) => {
-          const mapped = pageId ? pageIdByOld.get(pageId) : undefined;
-          return mapped ? [{ ...rest, workspaceId: ws.id, pageId: mapped }] : [];
-        });
-      if (rows.length) await tx.insert(gscMetrics).values(rows);
-      gscRows += rows.length;
-    }
-    return { id: ws.id, siteUrl, pageIdByUrl, profileId: newProfile.id, facts: srcFacts.length, gscRows };
-  });
-}
-
-async function deleteClone(cloneId: string, seededId: string): Promise<void> {
-  assert(cloneId !== seededId, "refusing to delete the seeded workspace");
-  const db = getDb();
-  const [ws] = await db.select({ siteUrl: workspaces.siteUrl }).from(workspaces).where(eq(workspaces.id, cloneId));
-  if (ws) {
-    assert(ws.siteUrl.includes("m2-smoke="), `refusing to delete non-clone workspace ${ws.siteUrl}`);
-    await db.delete(refreshRuns).where(eq(refreshRuns.workspaceId, cloneId)); // claims → facts FK has no cascade
-    await db.delete(workspaces).where(eq(workspaces.id, cloneId));
-  }
-  const base = mirrorPaths(DEFAULT_MIRROR_ROOT, cloneId).base;
-  if (path.resolve(base).startsWith(path.resolve(DEFAULT_MIRROR_ROOT) + path.sep)) await rm(base, { recursive: true, force: true });
-}
 
 /* ------------------------------------------------------------------ */
 /* Helpers for the flow                                                */
@@ -665,7 +532,7 @@ async function main(): Promise<void> {
     /* ---------------- 2. mutating flow in a disposable clone ---------------- */
     log("MUTATING flow in a disposable clone workspace");
     const F = "clone";
-    const clone = await must(F, "create clone workspace (SQL copy)", () => createClone(seededId), (c) => `${c.id} ${c.siteUrl}: ${c.pageIdByUrl.size} pages, ${c.facts} facts, ${c.gscRows} GSC rows`);
+    const clone = await must(F, "create clone workspace (SQL copy)", () => createClone(seededId, { label: "m2-smoke", withRuns: false }), (c) => `${c.id} ${c.siteUrl}: ${c.pageIdByUrl.size} pages, ${c.facts} facts, ${c.gscRows} GSC rows`);
     cloneId = clone.id;
     report.flow.cloneWorkspaceId = clone.id;
     report.flow.cloneSiteUrl = clone.siteUrl;

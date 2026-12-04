@@ -12,7 +12,7 @@ pnpm --filter @maintouch/api run dev     # http://localhost:3001 (PORT to change
 - **pg-boss:** schema `PGBOSS_SCHEMA`, default `pgboss`.
 - **CORS:** `http://localhost:5173` and `http://127.0.0.1:5173`.
 - **Engine switches:**
-  - `ENGINE_DISABLED=1` serves the API with no engine, so mutations that need the worker return 503 `worker_unavailable`.
+  - `ENGINE_DISABLED=true` serves the API with no engine, so mutations that need the worker return 503 `worker_unavailable`.
   - `WORKER_ENABLED=false` starts the engine but runs no workers.
 - **GitHub publishing:** set `GITHUB_TOKEN` and `GITHUB_REPO` for REST mode. Otherwise publishing writes to a real local git
   mirror at `.data/content-mirror/<workspaceId>`.
@@ -59,7 +59,7 @@ the Zod issues in `details`.
 | `POST /rules/:ruleId/accept`, `POST /rules/:ruleId/dismiss` | none | Accept creates a new active `brand_profiles` version |
 | `POST /workspaces/:ws/gsc/mode` | `{mode: "fixture_replay"\|"live_oauth"}` | GSC status |
 | `GET /workspaces/:ws/gsc/oauth/authorize[?redirect=1]` | none | `{url}`, or a 302 to Google |
-| `GET /gsc/oauth/callback` | none | HTML page. Stores encrypted tokens and picks the property. |
+| `GET /gsc/oauth/callback` | none | HTML page. Stores encrypted tokens and picks the property, then links back to the SPA at `#/aeo?ws=<id>&gsc=connected\|no_property\|error`. |
 | `POST /workspaces/:ws/gsc/sync` | none | 202. Live Search Analytics sync. |
 | `POST /workspaces/:ws/evals/run` | `{suites?: ("invariants"\|"negative_controls"\|"regressions"\|"golden"\|"judge")[], runIds?, judge?}` | Suite run with results. `judge` spends real LLM tokens. |
 | `POST /webhook-receiver` | Signed body | Verifies `X-Maintouch-Signature` (`sha256=` + hex HMAC-SHA256 of `timestamp.body`), `X-Maintouch-Timestamp` and `X-Maintouch-Idempotency-Key` |

@@ -1,7 +1,7 @@
 /**
  * Persisted-state loaders shared by review, rejection and the eval runner. Nothing here is cached between calls.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   CannibalizationConflictSchema,
   JudgeOutputSchema,
@@ -120,7 +120,12 @@ export async function loadReviewContext(db: DbExecutor, runId: string): Promise<
   const hunkRows = await loadHunkRows(db, runId);
   const indexById = new Map(hunkRows.map((h, i) => [h.id, i]));
   const claimsByHunkId = new Map<string, ClaimVerification[]>();
-  const claimRows = await db.select().from(claimVerifications).where(eq(claimVerifications.refreshRunId, runId));
+  const claimRows = await db
+    .select()
+    .from(claimVerifications)
+    .where(eq(claimVerifications.refreshRunId, runId))
+    // Same order as run detail, so gate reasons that list claims are deterministic.
+    .orderBy(asc(claimVerifications.createdAt), asc(claimVerifications.id));
   for (const c of claimRows) {
     const i = indexById.get(c.hunkId);
     if (i === undefined) continue;

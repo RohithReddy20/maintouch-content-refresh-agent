@@ -1,0 +1,74 @@
+/*
+ * Design tokens: "editorial ops desk". Warm paper canvas, white working surfaces, hairline structure, ink text.
+ * Colour is semantic only: green = verified/pass, amber = needs review/warn, crimson = ungrounded/blocked/reject,
+ * slate blue = primary action. Components use these variables, never raw hex.
+ */
+:root {
+  /* surfaces */
+  --canvas: #f7f6f2;
+  --card: #ffffff;
+  --hair: #e5e2da;
+  --hair-strong: #d3cfc4;
+  --wash: #f1efe9;
+  --wash-strong: #e9e6de;
+
+  /* text */
+  --ink: #141413;
+  --graphite: #5c5a54;
+  --faint: #8a877f;
+
+  /* semantic */
+  --ok: #157a54;
+  --ok-tint: #e7f2ec;
+  --ok-line: #b9d9c8;
+  --warn: #b86b00;
+  --warn-tint: #fbf0de;
+  --warn-line: #ecd0a3;
+  --bad: #c23b2b;
+  --bad-tint: #fbeae7;
+  --bad-line: #efc0b9;
+  --act: #2b4c7e;
+  --act-hover: #223d66;
+  --act-tint: #e9eef6;
+  --act-line: #bccbe0;
+
+  /* diff marks (proofreading: struck deletions, underlined insertions) */
+  --del-ink: #a2301f;
+  --del-bg: #fbe4e0;
+  --ins-ink: #0f6243;
+  --ins-bg: #ddf0e5;
+
+  /* type */
+  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --t-xs: 0.75rem; /* 12 */
+  --t-sm: 0.8125rem; /* 13 */
+  --t-md: 0.875rem; /* 14 base */
+  --t-lg: 1rem; /* 16 */
+  --t-xl: 1.25rem; /* 20 */
+  --t-2xl: 1.625rem; /* 26 display */
+
+  --lh-tight: 1.25;
+  --lh-ui: 1.45;
+  --lh-prose: 1.6;
+
+  /* space: 4px steps */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 48px;
+
+  --r-sm: 4px;
+  --r-md: 8px;
+
+  --rail-w: 208px;
+  --topbar-h: 52px;
+  --focus: 0 0 0 2px var(--card), 0 0 0 4px var(--act);
+  --lift: 0 1px 2px rgb(20 20 19 / 0.06), 0 8px 24px rgb(20 20 19 / 0.08);
+}

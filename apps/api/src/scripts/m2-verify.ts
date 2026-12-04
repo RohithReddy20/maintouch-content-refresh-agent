@@ -3,7 +3,7 @@
  *   pnpm --filter @maintouch/api run m2:verify
  * Schema (19 tables, migration 0002 applied), the seeded maintouch.com demo workspace still pristine (207 pages,
  * 607 facts, 48 ok probes, 6252 GSC rows, 5 awaiting_approval runs with 19 pending hunks, 0 publications, brand
- * profile v1 active), and no test leftovers (pgboss_test_* schemas, fixture / smoke-clone workspaces, orphaned
+ * profile v1 active), and no test leftovers (pgboss_test_* schemas, fixture / smoke / e2e-clone workspaces, orphaned
  * content mirrors). Prints a PASS/FAIL table and exits non-zero on any FAIL.
  */
 import { readdir, readFile } from "node:fs/promises";
@@ -138,10 +138,10 @@ async function main(): Promise<void> {
   const { rows: schemas } = await pool.query<{ nspname: string }>(`select nspname from pg_namespace where nspname like 'pgboss\\_test\\_%'`);
   check("leftover pgboss_test_* schemas", schemas.length, schemas.length === 0, schemas.length ? schemas.map((s) => s.nspname).join(", ") : "= 0");
   const { rows: stray } = await pool.query<{ id: string; site_url: string }>(
-    `select id, site_url from workspaces where site_url <> $1 and (site_url like 'https://test-%.invalid' or site_url like '%m2-smoke=%')`,
+    `select id, site_url from workspaces where site_url <> $1 and (site_url like 'https://test-%.invalid' or site_url like '%m2-smoke=%' or site_url like '%e2e-clone=%')`,
     [SEEDED_SITE_URL],
   );
-  check("leftover test / smoke-clone workspaces", stray.length, stray.length === 0, stray.length ? stray.map((s) => s.site_url).join(", ") : "= 0");
+  check("leftover test / smoke / e2e clones", stray.length, stray.length === 0, stray.length ? stray.map((s) => s.site_url).join(", ") : "= 0");
   const { rows: allWs } = await pool.query<{ id: string }>(`select id from workspaces`);
   info("workspaces total", allWs.length);
   const orphanDeliveries = await one(`select count(*) from webhook_deliveries where workspace_id is null`);

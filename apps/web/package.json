@@ -6,15 +6,23 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "echo \"web: no tests in M1 (UI lands in M3)\""
+    "preview": "vite preview",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p e2e/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "e2e": "tsc -p e2e/tsconfig.json --noEmit && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tsconfig/svelte": "^5.0.4",
+    "@types/node": "^24.19.4",
     "svelte": "5.60.2",
     "svelte-check": "4.7.9",
     "typescript": "5.9.3",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@maintouch/shared": "workspace:*"
   }
 }

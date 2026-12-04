@@ -1,0 +1,199 @@
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--t-md);
+  line-height: var(--lh-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#app {
+  height: 100%;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+h1.display,
+.display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-2xl);
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: var(--t-lg);
+}
+
+h3 {
+  font-size: var(--t-md);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--act);
+  text-decoration: underline;
+  text-decoration-color: var(--act-line);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  text-decoration-color: var(--act);
+}
+
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Numbers: costs, counts, scores, SHAs. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+
+.muted {
+  color: var(--graphite);
+}
+
+.faint {
+  color: var(--faint);
+}
+
+.small {
+  font-size: var(--t-sm);
+}
+
+.xsmall {
+  font-size: var(--t-xs);
+}
+
+.prose {
+  line-height: var(--lh-prose);
+  max-width: 72ch;
+}
+
+hr,
+.rule {
+  border: 0;
+  border-top: 1px solid var(--hair);
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="url"],
+input[type="number"],
+select,
+textarea {
+  background: var(--card);
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+  min-height: 32px;
+}
+
+textarea {
+  line-height: var(--lh-prose);
+  resize: vertical;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Data tables: hairline rows, no zebra cards. */
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+}
+
+table.data th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--graphite);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--hair-strong);
+  white-space: nowrap;
+}
+
+table.data td {
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--hair);
+  vertical-align: top;
+}
+
+table.data tr:last-child td {
+  border-bottom: 0;
+}
+
+table.data td.r,
+table.data th.r {
+  text-align: right;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

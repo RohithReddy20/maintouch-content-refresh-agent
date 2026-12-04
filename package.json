@@ -7,15 +7,18 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "pnpm -r --parallel --filter @maintouch/api --filter @maintouch/web run dev",
+    "dev:api": "pnpm --filter @maintouch/api run dev",
+    "dev:web": "pnpm --filter @maintouch/web run dev",
+    "build": "pnpm -r run build",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "test": "pnpm -r --workspace-concurrency=1 run test",
-    "build": "pnpm -r run build",
     "db:migrate": "pnpm --filter @maintouch/api run db:migrate",
     "m1:run": "pnpm --filter @maintouch/api run m1:run",
     "m1:verify": "pnpm --filter @maintouch/api run m1:verify",
-    "dev:api": "pnpm --filter @maintouch/api run dev",
     "m2:smoke": "pnpm --filter @maintouch/api run m2:smoke",
-    "m2:verify": "pnpm --filter @maintouch/api run m2:verify"
+    "m2:verify": "pnpm --filter @maintouch/api run m2:verify",
+    "e2e": "pnpm --filter @maintouch/web run e2e"
   },
   "devDependencies": {
     "typescript": "5.9.3"

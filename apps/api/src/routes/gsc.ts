@@ -43,11 +43,12 @@ export function gscRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db } = deps;
   const appBase = (deps.appBaseUrl ?? process.env.APP_BASE_URL ?? DEFAULT_APP_BASE_URL).replace(/\/+$/, "");
+  /** Back to the SPA's AEO & priorities view (hash routes: `#/<view>?ws=<id>`), carrying the OAuth outcome. */
   const backUrl = (workspaceId: string | null, status: string) => {
-    const u = new URL(`${appBase}/`);
-    if (workspaceId) u.searchParams.set("workspace", workspaceId);
-    u.searchParams.set("gsc", status);
-    return u.toString();
+    const q = new URLSearchParams();
+    if (workspaceId) q.set("ws", workspaceId);
+    q.set("gsc", status);
+    return `${appBase}/#/aeo?${q.toString()}`;
   };
 
   app.get("/workspaces/:ws/gsc/status", async (c) => {
