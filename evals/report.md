@@ -342,3 +342,70 @@ Ready, with these carry-overs, in priority order:
 
 The schema (17 tables), the state machine, the gates, the golden set and the negative controls are in place to measure each of
 these.
+
+## 14. Addendum (M2): M1 carry-overs applied
+
+These changes land in M2. The M1 numbers above are unchanged and were not re-run.
+
+- **CLI prompt caching.** `CliProvider` now sends `system + cachedContext` through `--system-prompt` and only the
+  call-specific prompt on stdin, so the request prefix is identical across calls.
+  - Measured with two real `claude -p` (haiku) calls sharing an 18k-token context:
+    - call 1: 18,060 cache-write tokens, $0.0036;
+    - call 2: **17,235 cache-read** and 825 cache-write tokens, **$0.00034** (about 10× cheaper).
+  - **Measured on the real M2 smoke refresh** (`/blogs/schema-ai-search-citation-guide`, 3 calls, $1.36: judge $0.58,
+    draft $0.39, verify $0.38):
+    - cache reads were 80,743 tokens against 241,732 cache-write tokens, a 25% read share;
+    - M1's 30 refresh calls (draft, verify, judge) had a 1.4% read share (34,582 read against 2,526,340 written).
+
+    This is one run, not a controlled A/B. Draft, verify and judge use different system prompts, so most of the saving
+    will come from repeated calls of the same kind across pages in a batch.
+- **AEO competitor filter.** `nonCompetitorCategory()` in `aeo/stability.ts` excludes the own brand, analytics platforms,
+  review sites, AI engines, community/media sites and infrastructure tools from `topCompetitors`.
+  - The excluded names are reported in `excludedNonCompetitors`, each with its category.
+  - Name variants now merge ("Otterly.AI", "OtterlyAI" and "Otterly.ai" → 26 runs).
+  - On batch `9deccf6c` the top competitors are now Profound 33, Peec AI 30, Otterly.AI 26, Ahrefs Brand Radar 25,
+    Scrunch AI 16 and AthenaHQ 14. Google Search Console, GA4, Capterra, G2 and ChatGPT are excluded.
+- **Prompt v3** (`refresh-prompts@2026-12-04.v3`, rubric unchanged):
+  - keep a source's original year when removing an unsupported freshness claim;
+  - pricing and offer copy is locked: contradictions go to the run summary and to the site-level finding;
+  - `add_aeo_answer` is at most 2 sentences, placed at the question.
+  - Not yet evaluated on live pages: the next eval round measures it against v2.
+
+## 15. Addendum (M2): site-level findings, measured on the seeded data (read-only)
+
+Both findings come from deterministic code (`apps/api/src/health/site-findings.ts`) with no LLM. They are served by
+`GET /api/workspaces/:id/health` and `GET /api/workspaces/:id/alerts`.
+
+- **Offer copy: 40 of 97 blog posts, down from 47 in §0.**
+  - The M1 count was a plain regex over all blog text. It also counted competitors' offers (for example "Profound has a
+    7-day trial"), generic remarks ("free tiers usually cap output") and rows of row-per-tool comparison tables.
+  - The M2 detector only counts claims it can attribute to Maintouch:
+    - the sentence names Maintouch as the holder;
+    - or it is written in the first person;
+    - or it sits in a Maintouch section;
+    - or it is a cell in Maintouch's column of a comparison table.
+
+    Questions and negated lines ("no free tier") are skipped.
+  - 45 posts contain offer language. 40 attribute it to Maintouch, and `/pricing` does not support it. The finding
+    breaks this down by class:
+    - free tier;
+    - "free for a full year";
+    - prompt quota (35 prompts on most pages);
+    - trial length (consistent: 5 days, as on `/pricing`).
+  - Policy (a) is unchanged: offer copy stays locked, and the finding goes to the pricing owner.
+- **Cannibalization: 10 clusters.**
+  - **4 clusters come from M1 run conflicts.** The 6 block-level conflicts in §6 merge into 4 URL clusters:
+    - GEO/AEO tools;
+    - Profound alternatives;
+    - schema / structured data;
+    - Google-penalty ~ Perplexity.
+  - **6 clusters come from blog title/H1 overlap,** a signal M1 did not check:
+    - brand-visibility tools;
+    - AEO vs SEO;
+    - Profound pricing;
+    - cited in AI Overviews;
+    - SEO funnel;
+    - Fable 5 ~ Codex 5.5.
+  - **Known false positive:** Fable 5 ~ Codex 5.5. These are reviews of two different products built on the same title
+    template.
+  - Treat clusters as items to decide on, not as defects. A dismiss action for findings is a natural M3 addition.

@@ -61,6 +61,13 @@ describe("buildDraftPrompt", () => {
     expect(PROMPT_VERSION).toMatch(/^refresh-prompts@/);
   });
 
+  it("carries the v3 rules from the round-2 eval (original years, locked offer copy, 2-sentence AEO answers)", () => {
+    expect(PROMPT_VERSION).toBe("refresh-prompts@2026-12-04.v3");
+    expect(DRAFTER_SYSTEM).toContain("KEEP the source's original year");
+    expect(DRAFTER_SYSTEM).toContain("Pricing and offer copy is locked");
+    expect(DRAFTER_SYSTEM).toContain("AT MOST 2 sentences");
+  });
+
   it("states the hard rules the deterministic checker enforces", () => {
     for (const rule of [
       "character-for-character",

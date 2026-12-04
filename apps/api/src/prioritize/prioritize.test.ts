@@ -74,4 +74,12 @@ describe("run lock states", () => {
       "publishing",
     ]);
   });
+
+  it("holds a cluster while one of its pages has an in-flight run (across ticks, not just within a batch)", () => {
+    const { selected, ranked: out } = selectCandidates([ranked(B, 0.9), ranked(D, 0.8)], [{ urls: [A, B] }], 5, { inFlightUrls: [A] });
+    expect(selected.map((r) => r.url)).toEqual([D]);
+    const b = out.find((r) => r.url === B)!;
+    expect(b.breakdown.excluded).toBe(true);
+    expect(b.breakdown.exclusionReasons).toContain(`cannibalization_cluster_in_flight:${A}`);
+  });
 });

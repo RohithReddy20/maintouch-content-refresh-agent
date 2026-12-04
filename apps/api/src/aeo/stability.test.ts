@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AeoProbeObservation } from "@maintouch/shared";
-import { computeStability, summarizeProbeRows, type ProbeRowLite } from "./stability.js";
+import { computeStability, nonCompetitorCategory, summarizeProbeRows, type ProbeRowLite } from "./stability.js";
 
 function obs(partial: Partial<AeoProbeObservation> = {}): AeoProbeObservation {
   return {
@@ -99,5 +99,41 @@ describe("summarizeProbeRows", () => {
     const failed = summarizeProbeRows("b", [row({ promptId: "p2", engineSlot: "engine_a", runIndex: 1, status: "error" })], prompts);
     expect(failed.prompts[0]?.mentionRate).toBeNull();
     expect(failed.overall.mentionRate).toBeNull();
+  });
+});
+
+describe("non-competitor filter (M1 eval §7)", () => {
+  it("classifies analytics, review sites, AI engines, communities and the own brand", () => {
+    expect(nonCompetitorCategory("GA4")).toBe("analytics_platform");
+    expect(nonCompetitorCategory("Google Search Console")).toBe("analytics_platform");
+    expect(nonCompetitorCategory("G2")).toBe("review_site");
+    expect(nonCompetitorCategory("Capterra")).toBe("review_site");
+    expect(nonCompetitorCategory("ChatGPT")).toBe("ai_engine");
+    expect(nonCompetitorCategory("Reddit")).toBe("community_or_media");
+    expect(nonCompetitorCategory("Maintouch", ["Maintouch", "maintouch.com"])).toBe("own_brand");
+    expect(nonCompetitorCategory("Profound")).toBeNull();
+    expect(nonCompetitorCategory("Peec AI")).toBeNull();
+    expect(nonCompetitorCategory("Ahrefs Brand Radar")).toBeNull();
+  });
+
+  it("keeps only competing vendors in topCompetitors and reports the excluded names with categories", () => {
+    const rows = [
+      row({ promptId: "p1", engineSlot: "engine_a", runIndex: 1, observation: obs({ competitorsMentioned: ["Profound", "GA4", "G2", "Otterly.AI"] }) }),
+      row({ promptId: "p1", engineSlot: "engine_a", runIndex: 2, observation: obs({ competitorsMentioned: ["OtterlyAI", "ChatGPT", "Maintouch"] }) }),
+      row({ promptId: "p1", engineSlot: "engine_b", runIndex: 1, observation: obs({ competitorsMentioned: ["Otterly.ai", "Capterra"] }) }),
+    ];
+    const s = summarizeProbeRows("b", rows, [{ id: "p1", text: "t", intent: "i", topic: "x" }], 5, { ownBrandNames: ["Maintouch"] });
+    expect(s.topCompetitors).toEqual([
+      { name: "Otterly.AI", runs: 3 },
+      { name: "Profound", runs: 1 },
+    ]);
+    expect(s.prompts[0]!.topCompetitors.map((c) => c.name)).toEqual(["Otterly.AI", "Profound"]);
+    expect(Object.fromEntries(s.excludedNonCompetitors.map((c) => [c.name, c.category]))).toEqual({
+      GA4: "analytics_platform",
+      G2: "review_site",
+      ChatGPT: "ai_engine",
+      Maintouch: "own_brand",
+      Capterra: "review_site",
+    });
   });
 });

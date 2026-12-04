@@ -33,6 +33,9 @@ import {
 /* Enums                                                               */
 /* ------------------------------------------------------------------ */
 
+export const CMS_ADAPTER_TYPES = ["github_pr", "webhook"] as const;
+export type CmsAdapterType = (typeof CMS_ADAPTER_TYPES)[number];
+
 export const runStateEnum = pgEnum("run_state", RUN_STATES);
 export const stepStatusEnum = pgEnum("step_status", ["running", "succeeded", "failed", "skipped"]);
 export const pageTypeEnum = pgEnum("page_type", PAGE_TYPES);
@@ -78,8 +81,26 @@ export const workspaces = pgTable("workspaces", {
   gscMode: gscSourceEnum("gsc_mode").notNull().default("fixture_replay"),
   /** Encrypted GSC refresh token (M2). */
   gscRefreshTokenEnc: text("gsc_refresh_token_enc"),
+  /** Encrypted short-lived GSC access token (AES-256-GCM, see lib/crypto.ts). */
+  gscAccessTokenEnc: text("gsc_access_token_enc"),
+  /** Access-token expiry. */
   gscTokenExpiresAt: timestamp("gsc_token_expires_at", { withTimezone: true }),
+  /** GSC property, e.g. "sc-domain:maintouch.com" or "https://maintouch.com/". */
+  gscPropertyUrl: text("gsc_property_url"),
+  gscLastSyncAt: timestamp("gsc_last_sync_at", { withTimezone: true }),
+  gscLastError: text("gsc_last_error"),
   lastCrawlAt: timestamp("last_crawl_at", { withTimezone: true }),
+  /** Default CMS adapter for publishes. */
+  cmsAdapter: text("cms_adapter").$type<CmsAdapterType>().notNull().default("github_pr"),
+  /** Webhook CMS endpoint; null = built-in loopback receiver (/api/webhook-receiver). */
+  webhookUrl: text("webhook_url"),
+  /** Encrypted HMAC signing secret for the webhook adapter (generated on first use). */
+  webhookSecretEnc: text("webhook_secret_enc"),
+  /** Weekly scheduled refresh (opt-in: scheduled runs spend real LLM budget). */
+  scheduleEnabled: boolean("schedule_enabled").notNull().default(false),
+  scheduleCron: text("schedule_cron").notNull().default("0 6 * * 1"),
+  /** Max refresh runs the scheduler starts per tick. */
+  scheduleMaxRuns: integer("schedule_max_runs").notNull().default(3),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -136,8 +157,10 @@ export const pageVersions = pgTable(
     version: integer("version").notNull(),
     markdown: text("markdown").notNull(),
     contentHash: text("content_hash").notNull(),
-    source: text("source").$type<"crawl" | "publish" | "rollback">().notNull(),
+    /** pre_publish = snapshot taken immediately before a publish (the rollback target). */
+    source: text("source").$type<"crawl" | "pre_publish" | "publish" | "rollback">().notNull(),
     refreshRunId: uuid("refresh_run_id"),
+    cmsPublicationId: uuid("cms_publication_id"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("page_versions_page_version_uq").on(t.pageId, t.version)],
@@ -159,6 +182,13 @@ export const brandProfiles = pgTable(
     profile: jsonb("profile").$type<BrandProfile>().notNull(),
     sourcePageUrls: jsonb("source_page_urls").$type<string[]>().notNull(),
     extractionModel: text("extraction_model").notNull(),
+    /**
+     * Profile version whose brand_facts rows this version uses. Null = this version owns its facts.
+     * Rule-accept versions inherit facts instead of copying 600+ rows (see factsProfileIdOf in refresh/context.ts).
+     */
+    factsProfileId: uuid("facts_profile_id"),
+    /** Why this version exists, e.g. "accepted proposed rule <id>: …". */
+    changeNote: text("change_note"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("brand_profiles_ws_version_uq").on(t.workspaceId, t.version)],
@@ -197,10 +227,18 @@ export const proposedRules = pgTable("proposed_rules", {
     .notNull()
     .references(() => workspaces.id, { onDelete: "cascade" }),
   sourceHunkId: uuid("source_hunk_id"),
+  sourceRunId: uuid("source_run_id"),
   reasonCode: rejectionReasonEnum("reason_code").notNull(),
   ruleType: text("rule_type").notNull(),
   ruleText: text("rule_text").notNull(),
+  /** Machine-applicable form of the rule (see ProposedRulePayload in feedback/). */
+  rulePayload: jsonb("rule_payload").$type<unknown>(),
+  reviewerNote: text("reviewer_note"),
   status: ruleStatusEnum("status").notNull().default("pending"),
+  /** brand_profiles version created when the rule was accepted. */
+  appliedProfileId: uuid("applied_profile_id"),
+  /** eval_cases row appended for the same rejection. */
+  evalCaseId: uuid("eval_case_id"),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
@@ -315,6 +353,13 @@ export const refreshRuns = pgTable(
     llmProvider: text("llm_provider"),
     draftModel: text("draft_model"),
     autoApprovable: boolean("auto_approvable"),
+    /** Explicit override of the page cooldown guard (manual trigger only). */
+    cooldownOverride: boolean("cooldown_override").notNull().default(false),
+    /** Adapter chosen when the run entered `publishing` (crash-resume reads it). */
+    publishAdapter: text("publish_adapter").$type<CmsAdapterType>(),
+    /** Reviewer note when the whole run is rejected. */
+    reviewNote: text("review_note"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     totalCostUsd: doublePrecision("total_cost_usd").notNull().default(0),
     error: text("error"),
     startedAt: timestamp("started_at", { withTimezone: true }),
@@ -464,10 +509,55 @@ export const cmsPublications = pgTable("cms_publications", {
   revisionHash: text("revision_hash").notNull(),
   status: publicationStatusEnum("status").notNull().default("pending"),
   externalRef: text("external_ref"),
+  /** Adapter reference of the rollback (revert commit SHA / revert PR URL / webhook delivery id). */
+  rollbackRef: text("rollback_ref"),
+  /** Unified diff of the published document. */
+  diff: text("diff"),
   payload: jsonb("payload").$type<unknown>(),
   error: text("error"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    cmsPublicationId: uuid("cms_publication_id").references(() => cmsPublications.id, { onDelete: "set null" }),
+    /** outbound = sent by WebhookCmsAdapter; inbound = received by the loopback receiver. */
+    direction: text("direction").$type<"outbound" | "inbound">().notNull(),
+    event: text("event").$type<"publish" | "rollback">().notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    url: text("url").notNull(),
+    attempt: integer("attempt").notNull().default(1),
+    statusCode: integer("status_code"),
+    signatureValid: boolean("signature_valid"),
+    /** Inbound only: true when this idempotency key + event was already applied (acknowledged, not re-applied). */
+    duplicate: boolean("duplicate").notNull().default(false),
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    responseBody: text("response_body"),
+    error: text("error"),
+    latencyMs: integer("latency_ms"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("webhook_deliveries_key_idx").on(t.idempotencyKey, t.direction)],
+);
+
+export const evalSuiteRuns = pgTable("eval_suite_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  trigger: text("trigger").$type<"api" | "schedule" | "test">().notNull(),
+  /** Which suites ran: invariants, negative_controls, regressions, judge. */
+  suites: jsonb("suites").$type<string[]>().notNull(),
+  passed: boolean("passed").notNull(),
+  summary: jsonb("summary").$type<unknown>().notNull(),
+  results: jsonb("results").$type<unknown>().notNull(),
+  costUsd: doublePrecision("cost_usd").notNull().default(0),
+  durationMs: integer("duration_ms").notNull(),
   createdAt: createdAt(),
 });
 

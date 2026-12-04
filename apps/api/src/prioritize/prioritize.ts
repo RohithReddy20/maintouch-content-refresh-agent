@@ -62,19 +62,43 @@ function normalizePath(p: string): string {
  * Greedy top-N selection with cannibalization dedupe. Walks `ranked` (already score-desc); skips excluded pages;
  * a page sharing a cluster with an already-selected page is skipped and annotated
  * `cannibalization_cluster_with:<selected url>` (and marked excluded) so the UI can explain why it was passed over.
+ * Pages with an in-flight run (`inFlightUrls`) hold their clusters too: a sibling is skipped with
+ * `cannibalization_cluster_in_flight:<url>` until that run is published/rejected/failed — two pages of one topic
+ * cluster are never refreshed toward the same queries at the same time, across ticks, not just within one batch.
  * Pure: returns new Ranked objects for annotated pages, inputs are not mutated.
  */
-export function selectCandidates(ranked: Ranked[], clusters: Pick<PageCluster, "urls">[], limit: number): { selected: Ranked[]; ranked: Ranked[] } {
+export function selectCandidates(
+  ranked: Ranked[],
+  clusters: Pick<PageCluster, "urls">[],
+  limit: number,
+  opts: { inFlightUrls?: Iterable<string> } = {},
+): { selected: Ranked[]; ranked: Ranked[] } {
   const clustersOf = new Map<string, number[]>();
   clusters.forEach((c, i) => {
     for (const u of c.urls) clustersOf.set(u, [...(clustersOf.get(u) ?? []), i]);
   });
   const takenCluster = new Map<number, string>(); // cluster index → selected url
+  const inFlightCluster = new Map<number, string>(); // cluster index → url of a page with an in-flight run
+  for (const u of opts.inFlightUrls ?? []) for (const ci of clustersOf.get(u) ?? []) if (!inFlightCluster.has(ci)) inFlightCluster.set(ci, u);
   const selected: Ranked[] = [];
   const out: Ranked[] = [];
   for (const r of ranked) {
     if (selected.length >= limit || r.breakdown.excluded) {
       out.push(r);
+      continue;
+    }
+    const inFlight = (clustersOf.get(r.url) ?? [])
+      .map((ci) => inFlightCluster.get(ci))
+      .find((u): u is string => u !== undefined && u !== r.url);
+    if (inFlight) {
+      out.push({
+        ...r,
+        breakdown: {
+          ...r.breakdown,
+          excluded: true,
+          exclusionReasons: [...r.breakdown.exclusionReasons, `cannibalization_cluster_in_flight:${inFlight}`],
+        },
+      });
       continue;
     }
     const conflict = (clustersOf.get(r.url) ?? []).map((ci) => takenCluster.get(ci)).find((u): u is string => u !== undefined);
@@ -197,7 +221,8 @@ export async function prioritizeCandidates(
     headings: headingsOf(p),
   }));
   const clusters = findPageClusters(corpus);
-  const result = selectCandidates(ranked, clusters, limit);
+  const inFlightUrls = allPages.filter((p) => runByPage.has(p.id)).map((p) => p.url);
+  const result = selectCandidates(ranked, clusters, limit, { inFlightUrls });
   if (result.selected.length < limit) warnings.push(`only ${result.selected.length}/${limit} eligible candidates`);
 
   return { ...result, clusters, gscSource, aeoPromptsUsed: prompts.length, warnings };

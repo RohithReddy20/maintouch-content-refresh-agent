@@ -19,7 +19,10 @@ import type { RefreshContext } from "./context.js";
 import { callInfo, type LlmCallInfo, type StepMeta } from "./drafter.js";
 import { buildJudgePrompt } from "./prompts.js";
 
-/** Gate thresholds (spec: deterministic pass AND zero ungrounded claims AND mean ≥ 3.5 AND every dimension ≥ 3). */
+/**
+ * Gate thresholds (spec: deterministic pass AND zero ungrounded claims AND zero judge "reject" verdicts AND
+ * mean ≥ 3.5 AND every dimension ≥ 3).
+ */
 export const GATE_MIN_OVERALL = 3.5;
 export const GATE_MIN_DIMENSION = 3;
 
@@ -79,6 +82,12 @@ export function computeEvalGate(
     gateReasons.push(`deterministic invariants failed: ${failed.join(", ") || "(report marked failed)"}`);
   }
   if (summary.ungrounded > 0) gateReasons.push(`${summary.ungrounded} ungrounded claim(s)`);
+  // Observer decision 2 (evals/report.md §9.3): a page cannot pass while the judge rejects any of its hunks, however
+  // high the mean score (round-1 how-to-do-seo-yourself passed at 4.0 with hunks the judge wanted changed).
+  const rejected = judge.hunkVerdicts.filter((v) => v.verdict === "reject").map((v) => v.hunkIndex);
+  if (rejected.length > 0) {
+    gateReasons.push(`judge rejected ${rejected.length} hunk(s): ${rejected.map((i) => `#${i}`).join(", ")}`);
+  }
   if (overallScore < GATE_MIN_OVERALL) {
     gateReasons.push(`overall judge score ${overallScore.toFixed(2)} < ${GATE_MIN_OVERALL}`);
   }

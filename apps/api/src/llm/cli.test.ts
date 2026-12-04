@@ -142,8 +142,9 @@ describe("CliProvider.generateText", () => {
     expect(calls).toHaveLength(1);
     const call = calls[0]!;
     expect(call.command).toBe("claude");
-    expect(call.args).toEqual([...buildClaudeCliArgs("sonnet"), "--system-prompt", "SYS"]);
-    expect(call.stdin).toBe("CTX\n\nPROMPT");
+    // cachedContext rides in the (stable, cacheable) system prompt; stdin carries only the call-specific prompt.
+    expect(call.args).toEqual([...buildClaudeCliArgs("sonnet"), "--system-prompt", "SYS\n\nCTX"]);
+    expect(call.stdin).toBe("PROMPT");
     expect(call.args.join(" ")).not.toContain("PROMPT");
     expect(call.env.CLAUDECODE).toBeUndefined();
     expect(call.timeoutMs).toBe(1_000);
@@ -285,7 +286,8 @@ describe("CliProvider.generateStructured", () => {
     expect(r.data).toEqual({ title: "Hello", score: 5 });
     expect(calls).toHaveLength(2);
     const repair = calls[1]!.stdin;
-    expect(repair.startsWith("CTX\n\nRate it.\n\nRespond with only a JSON object")).toBe(true);
+    expect(repair.startsWith("Rate it.\n\nRespond with only a JSON object")).toBe(true);
+    expect(calls[1]!.args.slice(-2)).toEqual(["--system-prompt", "CTX"]);
     expect(repair).toContain(`<previous_response>\n${bad}\n</previous_response>`);
     expect(repair).toMatch(/<validation_error>[\s\S]*title[\s\S]*score[\s\S]*<\/validation_error>/);
     expect(r.usage.costUsd).toBeCloseTo(0.0198, 9);

@@ -16,6 +16,7 @@ import {
 } from "@maintouch/shared";
 import type * as schema from "../db/schema.js";
 import { llmCostLedger, pages, refreshRuns, runSteps } from "../db/schema.js";
+import { emitEvent } from "../events/bus.js";
 
 /** Either the root db handle or a transaction — both share the query-builder surface. */
 export type DbExecutor = PgDatabase<NodePgQueryResultHKT, typeof schema>;
@@ -79,6 +80,11 @@ export function isTerminal(state: RunState): boolean {
   return TERMINAL_RUN_STATES.includes(state);
 }
 
+/** States with nothing for a worker to do: the human gate (awaiting_approval) and the terminal states. */
+export function isResting(state: RunState): boolean {
+  return state === "awaiting_approval" || isTerminal(state);
+}
+
 /* ------------------------------------------------------------------ */
 /* Run creation (with per-page run lock)                               */
 /* ------------------------------------------------------------------ */
@@ -90,11 +96,14 @@ export interface CreateRefreshRunInput {
   priorityScore?: number | null;
   priorityBreakdown?: PriorityBreakdown | null;
   brandProfileId?: string | null;
+  /** Explicitly bypass the page cooldown guard in prioritizeStep (manual trigger only). */
+  cooldownOverride?: boolean;
 }
 
 /**
  * Inserts a run in state `queued`. Refuses (RunLockError) when a non-terminal run already exists for the page.
  * The page row is locked FOR UPDATE inside the transaction, so two concurrent callers cannot both pass the check.
+ * Emits `run.created` in the same transaction (delivered on commit).
  */
 export async function createRefreshRun(db: DbExecutor, input: CreateRefreshRunInput): Promise<string> {
   return db.transaction(async (tx) => {
@@ -128,9 +137,17 @@ export async function createRefreshRun(db: DbExecutor, input: CreateRefreshRunIn
         priorityScore: input.priorityScore ?? null,
         priorityBreakdown: input.priorityBreakdown ?? null,
         brandProfileId: input.brandProfileId ?? null,
+        cooldownOverride: input.cooldownOverride ?? false,
       })
       .returning({ id: refreshRuns.id });
     if (!row) throw new Error("insert into refresh_runs returned no row");
+    await emitEvent(tx, {
+      type: "run.created",
+      workspaceId: input.workspaceId,
+      runId: row.id,
+      pageId: input.pageId,
+      trigger: input.trigger,
+    });
     return row.id;
   });
 }
@@ -149,7 +166,8 @@ export async function getRun(db: DbExecutor, runId: string): Promise<RefreshRunR
  * Moves a run `from → to`. Validates against RUN_TRANSITIONS, then
  * `UPDATE refresh_runs ... WHERE id = $run AND state = $from` — zero rows means another worker moved the run
  * (or it doesn't exist) and StaleRunStateError is thrown. Sets startedAt on first leaving `queued`,
- * completedAt on entering a terminal state, and always bumps updatedAt.
+ * completedAt on entering a terminal state, and always bumps updatedAt. Emits `run.state` on the same executor,
+ * so inside a transaction the event is delivered only if the transition commits.
  */
 export async function transition(
   db: DbExecutor,
@@ -177,6 +195,7 @@ export async function transition(
     const [current] = await db.select({ state: refreshRuns.state }).from(refreshRuns).where(eq(refreshRuns.id, runId));
     throw new StaleRunStateError(runId, from, current?.state ?? null);
   }
+  await emitEvent(db, { type: "run.state", workspaceId: row.workspaceId, runId, from, to, error: row.error });
   return row;
 }
 
@@ -226,6 +245,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * - marks `running` rows left behind by a crashed process as failed ("abandoned") before starting;
  * - inserts a `running` run_steps row per attempt and finishes it `succeeded`/`failed` with output/error,
  *   duration and cost (cost = fn's costUsd, else the llm_cost_ledger sum for that run_steps row);
+ *   every attempt emits `run.step` events (running, then succeeded/failed);
  * - retries retryable errors with exponential backoff;
  * - after the last failed attempt (or a NonRetryableError) transitions the run `step → failed` with the error
  *   text — the dead-letter record is the failed run_steps rows + refresh_runs.error — and rethrows.
@@ -266,6 +286,9 @@ export async function runStep<T>(
       .values({ refreshRunId: runId, step, status: "running", attempt, input: opts.input ?? null })
       .returning({ id: runSteps.id });
     if (!row) throw new Error("insert into run_steps returned no row");
+    const stepEvent = (status: "running" | "succeeded" | "failed") =>
+      emitEvent(db, { type: "run.step", workspaceId: run.workspaceId, runId, step, status, attempt, runStepId: row.id });
+    await stepEvent("running");
     const started = Date.now();
 
     let result: { output: T; costUsd?: number };
@@ -283,6 +306,7 @@ export async function runStep<T>(
           costUsd: await ledgerCostForStep(db, row.id),
         })
         .where(eq(runSteps.id, row.id));
+      await stepEvent("failed");
       if (!isRetryable(err) || i === maxAttempts) break;
       await sleep(baseDelayMs * 2 ** (i - 1));
       continue;
@@ -298,6 +322,7 @@ export async function runStep<T>(
         costUsd: result.costUsd ?? (await ledgerCostForStep(db, row.id)),
       })
       .where(eq(runSteps.id, row.id));
+    await stepEvent("succeeded");
     return result.output;
   }
 
@@ -314,7 +339,7 @@ export async function runStep<T>(
 }
 
 /* ------------------------------------------------------------------ */
-/* Resume map (for M2 pg-boss workers)                                 */
+/* Resume map (pg-boss workers, src/worker/engine.ts)                 */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -341,15 +366,35 @@ export function resumableNextStep(state: RunState): RefreshStepName | null {
   return NEXT_STEP_BY_STATE[state];
 }
 
-/** Runs not in a terminal state and not parked at the human gate — candidates for a resume sweep. */
-export async function findResumableRuns(db: DbExecutor, workspaceId?: string): Promise<Pick<RefreshRunRow, "id" | "state">[]> {
-  const resumable: RunState[] = ["queued", "crawling", "prioritizing", "drafting", "verifying_claims", "evaluating", "publishing"];
+export const RESUMABLE_RUN_STATES: readonly RunState[] = [
+  "queued",
+  "crawling",
+  "prioritizing",
+  "drafting",
+  "verifying_claims",
+  "evaluating",
+  "publishing",
+];
+
+/**
+ * Runs not in a terminal state and not parked at the human gate — candidates for a resume sweep.
+ * `workspaceId` scopes the sweep to one workspace or a set of workspaces (an empty array matches nothing).
+ */
+export async function findResumableRuns(
+  db: DbExecutor,
+  workspaceId?: string | readonly string[],
+): Promise<Pick<RefreshRunRow, "id" | "state" | "workspaceId">[]> {
+  const scope =
+    workspaceId === undefined
+      ? undefined
+      : typeof workspaceId === "string"
+        ? eq(refreshRuns.workspaceId, workspaceId)
+        : workspaceId.length
+          ? inArray(refreshRuns.workspaceId, [...workspaceId])
+          : sql`false`;
   return db
-    .select({ id: refreshRuns.id, state: refreshRuns.state })
+    .select({ id: refreshRuns.id, state: refreshRuns.state, workspaceId: refreshRuns.workspaceId })
     .from(refreshRuns)
-    .where(
-      workspaceId
-        ? and(inArray(refreshRuns.state, resumable), eq(refreshRuns.workspaceId, workspaceId))
-        : inArray(refreshRuns.state, resumable),
-    );
+    .where(and(inArray(refreshRuns.state, [...RESUMABLE_RUN_STATES]), scope))
+    .orderBy(refreshRuns.createdAt);
 }

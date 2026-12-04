@@ -31,6 +31,8 @@ export interface ActiveBrandProfile {
   id: string;
   version: number;
   profile: BrandProfile;
+  /** See factsProfileIdOf. */
+  factsProfileId: string | null;
 }
 
 /** Aggregated multi-sample AEO evidence for one prompt matched to the page (from the latest probe batch). */
@@ -90,7 +92,12 @@ export async function loadActiveProfile(
   workspaceId: string,
   preferredId?: string | null,
 ): Promise<ActiveBrandProfile | null> {
-  const select = { id: brandProfiles.id, version: brandProfiles.version, profile: brandProfiles.profile };
+  const select = {
+    id: brandProfiles.id,
+    version: brandProfiles.version,
+    profile: brandProfiles.profile,
+    factsProfileId: brandProfiles.factsProfileId,
+  };
   if (preferredId) {
     const [row] = await db.select(select).from(brandProfiles).where(eq(brandProfiles.id, preferredId));
     if (row) return row;
@@ -102,6 +109,14 @@ export async function loadActiveProfile(
     .orderBy(desc(brandProfiles.version))
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * brand_profiles id that owns the brand_facts rows for this profile version. Versions created by accepting a
+ * proposed rule inherit the facts of the version they were derived from (brand_profiles.facts_profile_id).
+ */
+export function factsProfileIdOf(profile: { id: string; factsProfileId?: string | null }): string {
+  return profile.factsProfileId ?? profile.id;
 }
 
 export function lockedPathsFor(profile: BrandProfile | null): string[] {
@@ -131,7 +146,7 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
   const factRows = await db
     .select()
     .from(brandFacts)
-    .where(and(eq(brandFacts.brandProfileId, profile.id), eq(brandFacts.verifiedVerbatim, true)))
+    .where(and(eq(brandFacts.brandProfileId, factsProfileIdOf(profile)), eq(brandFacts.verifiedVerbatim, true)))
     .orderBy(brandFacts.sourceUrl, brandFacts.category, brandFacts.id);
   const facts: StoredBrandFact[] = factRows.map((f) => ({
     id: f.id,

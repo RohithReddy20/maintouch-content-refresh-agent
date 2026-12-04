@@ -244,34 +244,61 @@ export function findPageClusters(
     return r;
   };
   const edges: { a: number; b: number; score: number; text: string }[] = [];
-  const fieldsOf = (p: CannibalizationPage) =>
+  // Precompute token + trigram sets once per field, and only compare page pairs that share a content token
+  // (cluster links require token overlap ≥ CLUSTER_MIN_TOKEN_OVERLAP > 0). Same scores as score(), ~O(pairs sharing a token)
+  // instead of O(pages²) string re-tokenisation (was ~1.4 s on the 207-page maintouch.com crawl).
+  type PreField = { field: "title" | "h1" | "slug"; text: string; tokens: Set<string>; grams: Set<string> };
+  const fields: PreField[][] = pages.map((p) =>
     (
       [
         ["title", p.title],
         ["h1", p.h1],
         ["slug", slugText(p.path)],
       ] as const
-    ).filter(([, t]) => t.trim() && !isGenericHeading(t));
-  const fields = pages.map(fieldsOf);
-  for (let a = 0; a < pages.length; a++) {
-    for (let b = a + 1; b < pages.length; b++) {
-      if (urlKey(pages[a]!.url, pages[a]!.url) === urlKey(pages[b]!.url, pages[b]!.url)) continue;
-      let top: { score: number; text: string } | null = null;
-      for (const [fa, ta] of fields[a]!) {
-        for (const [fb, tb] of fields[b]!) {
-          const s = score(ta, tb);
-          if (!s || s.score < threshold || s.tokenOverlap < CLUSTER_MIN_TOKEN_OVERLAP) continue;
-          if (top && top.score >= s.score) continue;
-          top = {
-            score: s.score,
-            text: `${fa} "${ta}" ~ ${fb} "${tb}" (trigram ${s.similarity.toFixed(2)}, tokens ${s.tokenOverlap.toFixed(2)})`,
-          };
-        }
+    )
+      .filter(([, t]) => t.trim() && !isGenericHeading(t))
+      .map(([field, text]) => ({ field, text, tokens: new Set(tokenize(text)), grams: trigrams(text) })),
+  );
+  const keys = pages.map((p) => urlKey(p.url, p.url));
+  const byToken = new Map<string, number[]>();
+  fields.forEach((fs, i) => {
+    const toks = new Set(fs.flatMap((f) => [...f.tokens]));
+    for (const t of toks) byToken.set(t, [...(byToken.get(t) ?? []), i]);
+  });
+  const pairs = new Set<number>();
+  for (const members of byToken.values()) {
+    for (let x = 0; x < members.length; x++) {
+      for (let y = x + 1; y < members.length; y++) pairs.add(members[x]! * pages.length + members[y]!);
+    }
+  }
+  const jaccard = (A: Set<string>, B: Set<string>): { inter: number; j: number } => {
+    if (A.size === 0 || B.size === 0) return { inter: 0, j: 0 };
+    let inter = 0;
+    for (const t of A) if (B.has(t)) inter++;
+    return { inter, j: inter / (A.size + B.size - inter) };
+  };
+  for (const pair of [...pairs].sort((x, y) => x - y)) {
+    const a = Math.floor(pair / pages.length);
+    const b = pair % pages.length;
+    if (keys[a] === keys[b]) continue;
+    let top: { score: number; text: string } | null = null;
+    for (const fa of fields[a]!) {
+      for (const fb of fields[b]!) {
+        const tok = jaccard(fa.tokens, fb.tokens);
+        if (tok.inter === 0) continue; // score() returns null without a shared token
+        const similarity = jaccard(fa.grams, fb.grams).j;
+        const sc = Math.max(similarity, tok.inter >= MIN_SHARED_TOKENS_FOR_OVERLAP ? tok.j : 0);
+        if (sc < threshold || tok.j < CLUSTER_MIN_TOKEN_OVERLAP) continue;
+        if (top && top.score >= sc) continue;
+        top = {
+          score: sc,
+          text: `${fa.field} "${fa.text}" ~ ${fb.field} "${fb.text}" (trigram ${similarity.toFixed(2)}, tokens ${tok.j.toFixed(2)})`,
+        };
       }
-      if (top) {
-        edges.push({ a, b, ...top });
-        parent[find(a)] = find(b);
-      }
+    }
+    if (top) {
+      edges.push({ a, b, ...top });
+      parent[find(a)] = find(b);
     }
   }
   const groups = new Map<number, number[]>();

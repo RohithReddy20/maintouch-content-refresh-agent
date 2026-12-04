@@ -1,7 +1,7 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { AeoProbeObservation, AeoStability } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
-import { aeoProbeRuns, aeoPrompts } from "../db/schema.js";
+import { aeoProbeRuns, aeoPrompts, brandProfiles } from "../db/schema.js";
 
 /** The subset of an `aeo_probe_runs` row needed for aggregation. */
 export interface ProbeRowLite {
@@ -32,6 +32,54 @@ export interface CountedItem {
   name: string;
   /** Number of successful runs that cited / mentioned it (not raw occurrences). */
   runs: number;
+}
+
+export interface ExcludedNonCompetitor extends CountedItem {
+  category: NonCompetitorCategory;
+}
+
+/* ------------------------------------------------------------------ */
+/* Non-competitor filter                                               */
+/* ------------------------------------------------------------------ */
+
+export type NonCompetitorCategory =
+  | "own_brand"
+  | "analytics_platform"
+  | "review_site"
+  | "ai_engine"
+  | "community_or_media"
+  | "infrastructure_or_automation";
+
+/**
+ * Names the competitor extractor returns that are not competing vendors (M1 eval §7: GA4, Google Search Console,
+ * G2, Capterra and ChatGPT were counted as "competitors"). Matched on an alphanumeric-only lowercase key.
+ */
+const NON_COMPETITORS: Record<Exclude<NonCompetitorCategory, "own_brand">, string[]> = {
+  analytics_platform: [
+    "ga4", "google analytics", "google analytics 4", "google search console", "search console", "gsc",
+    "search console insights", "looker studio", "google looker studio", "bing webmaster tools", "google tag manager",
+  ],
+  review_site: ["g2", "capterra", "trustradius", "gartner", "gartner peer insights", "crunchbase", "product hunt", "getapp"],
+  ai_engine: [
+    "chatgpt", "openai", "perplexity", "perplexity ai", "gemini", "google gemini", "claude", "anthropic", "copilot",
+    "microsoft copilot", "google ai overviews", "ai overviews", "google ai mode", "ai mode", "grok", "meta ai", "deepseek",
+  ],
+  community_or_media: ["reddit", "linkedin", "youtube", "wikipedia", "hacker news", "stack overflow", "quora", "medium", "x", "twitter"],
+  infrastructure_or_automation: ["cloudflare", "zapier", "make", "n8n", "apache airflow", "airflow", "cursor", "serpapi", "github"],
+};
+
+const competitorKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+const NON_COMPETITOR_INDEX = new Map<string, NonCompetitorCategory>(
+  Object.entries(NON_COMPETITORS).flatMap(([cat, names]) => names.map((n) => [competitorKey(n), cat as NonCompetitorCategory])),
+);
+
+/** Category when `name` is not a competing vendor (own brand, analytics, review sites, AI engines, …); null = competitor. */
+export function nonCompetitorCategory(name: string, ownBrandNames: string[] = []): NonCompetitorCategory | null {
+  const key = competitorKey(name);
+  if (!key) return null;
+  if (ownBrandNames.some((b) => competitorKey(b) === key)) return "own_brand";
+  return NON_COMPETITOR_INDEX.get(key) ?? null;
 }
 
 export interface AeoPromptSummary {
@@ -87,7 +135,10 @@ export interface AeoSummary {
   /** Exact engine strings used across the batch (from successful and fallback runs). */
   enginesUsed: string[];
   topCitedDomains: CountedItem[];
+  /** Competing vendors only (non-competitors filtered out, see nonCompetitorCategory). */
   topCompetitors: CountedItem[];
+  /** Names the extractor returned that are not competitors (analytics, review sites, AI engines, own brand, …). */
+  excludedNonCompetitors: ExcludedNonCompetitor[];
   cost: {
     totalUsd: number;
     estimatedUsd: number;
@@ -109,13 +160,13 @@ function rankedEngines(rows: ProbeRowLite[]): string[] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([e]) => e);
 }
 
-/** Count per-run presence of names (case-insensitive key, first spelling kept). */
+/** Count per-run presence of names (alphanumeric case-insensitive key, so "Otterly.AI"/"OtterlyAI" merge; first spelling kept). */
 function countPerRun(lists: string[][], topN: number): CountedItem[] {
   const counts = new Map<string, CountedItem>();
   for (const list of lists) {
     const seen = new Set<string>();
     for (const raw of list) {
-      const key = raw.trim().toLowerCase();
+      const key = competitorKey(raw);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       const item = counts.get(key) ?? { name: raw.trim(), runs: 0 };
@@ -157,7 +208,16 @@ export function computeStability(rows: ProbeRowLite[]): AeoStability[] {
   return out.sort((a, b) => a.promptId.localeCompare(b.promptId) || a.engine.localeCompare(b.engine));
 }
 
-export function summarizeProbeRows(batchId: string, rows: ProbeRowLite[], prompts: PromptLite[], topN = 5): AeoSummary {
+export function summarizeProbeRows(
+  batchId: string,
+  rows: ProbeRowLite[],
+  prompts: PromptLite[],
+  topN = 5,
+  opts: { ownBrandNames?: string[] } = {},
+): AeoSummary {
+  const ownBrandNames = opts.ownBrandNames ?? [];
+  const competitorsOnly = (names: string[]) => names.filter((n) => nonCompetitorCategory(n, ownBrandNames) === null);
+  const nonCompetitorsOnly = (names: string[]) => names.filter((n) => nonCompetitorCategory(n, ownBrandNames) !== null);
   const stability = computeStability(rows);
   const byPrompt = new Map<string, ProbeRowLite[]>();
   for (const r of rows) {
@@ -187,7 +247,7 @@ export function summarizeProbeRows(batchId: string, rows: ProbeRowLite[], prompt
         citationRate: rate(cited, ok.length),
         byEngine: stability.filter((s) => s.promptId === p.id),
         topCitedDomains: countPerRun(ok.map((r) => r.observation.citedDomains), topN),
-        topCompetitors: countPerRun(ok.map((r) => r.observation.competitorsMentioned), topN),
+        topCompetitors: countPerRun(ok.map((r) => competitorsOnly(r.observation.competitorsMentioned)), topN),
         costUsd: usd(list.reduce((s, r) => s + r.costUsd, 0)),
         costIsEstimate: list.some((r) => r.costIsEstimate && r.costUsd > 0),
         inputTokens: list.reduce((s, r) => s + r.inputTokens, 0),
@@ -233,7 +293,11 @@ export function summarizeProbeRows(batchId: string, rows: ProbeRowLite[], prompt
     engineSlots,
     enginesUsed: rankedEngines(rows),
     topCitedDomains: countPerRun(ok.map((r) => r.observation.citedDomains), 10),
-    topCompetitors: countPerRun(ok.map((r) => r.observation.competitorsMentioned), 10),
+    topCompetitors: countPerRun(ok.map((r) => competitorsOnly(r.observation.competitorsMentioned)), 10),
+    excludedNonCompetitors: countPerRun(ok.map((r) => nonCompetitorsOnly(r.observation.competitorsMentioned)), 20).map((c) => ({
+      ...c,
+      category: nonCompetitorCategory(c.name, ownBrandNames) ?? "community_or_media",
+    })),
     cost: {
       totalUsd: usd(estimatedUsd + reportedUsd),
       estimatedUsd: usd(estimatedUsd),
@@ -281,6 +345,21 @@ export async function aeoStability(db: Db, batchId: string): Promise<AeoStabilit
 /** Per-prompt + overall mention/citation rates, top cited domains & competitors, engines and costs for one batch. */
 export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
   const rows = await loadBatchRows(db, batchId);
+  const [batchRow] = await db
+    .select({ workspaceId: aeoProbeRuns.workspaceId })
+    .from(aeoProbeRuns)
+    .where(eq(aeoProbeRuns.batchId, batchId))
+    .limit(1);
+  const ownBrandNames: string[] = [];
+  if (batchRow) {
+    const [profile] = await db
+      .select({ profile: brandProfiles.profile })
+      .from(brandProfiles)
+      .where(and(eq(brandProfiles.workspaceId, batchRow.workspaceId), eq(brandProfiles.active, true)))
+      .orderBy(desc(brandProfiles.version))
+      .limit(1);
+    if (profile) ownBrandNames.push(profile.profile.brandName, profile.profile.domain, profile.profile.domain.split(".")[0] ?? "");
+  }
   const promptIds = [...new Set(rows.map((r) => r.promptId))];
   const prompts =
     promptIds.length === 0
@@ -290,5 +369,5 @@ export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
           .from(aeoPrompts)
           .where(inArray(aeoPrompts.id, promptIds))
           .orderBy(asc(aeoPrompts.createdAt), asc(aeoPrompts.id));
-  return summarizeProbeRows(batchId, rows, prompts);
+  return summarizeProbeRows(batchId, rows, prompts, 5, { ownBrandNames: ownBrandNames.filter(Boolean) });
 }

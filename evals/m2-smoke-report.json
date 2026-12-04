@@ -1,0 +1,820 @@
+{
+  "startedAt": "2026-12-04T13:50:38.380Z",
+  "finishedAt": "2026-12-04T13:55:58.071Z",
+  "durationMs": 319690,
+  "result": "PASS",
+  "apiBaseUrl": "http://127.0.0.1:3001",
+  "serverSpawned": true,
+  "serverLog": "/Users/rohith/.paradev/projects/maintouch/.data/m2-smoke-server.log",
+  "checks": [
+    {
+      "section": "seeded",
+      "name": "GET /health",
+      "status": "PASS",
+      "ms": 6,
+      "detail": "status ok"
+    },
+    {
+      "section": "seeded",
+      "name": "GET /workspaces",
+      "status": "PASS",
+      "ms": 35,
+      "detail": "207 pages, 5 awaiting"
+    },
+    {
+      "section": "seeded",
+      "name": "GET /workspaces/:ws",
+      "status": "PASS",
+      "ms": 27,
+      "detail": "profile v1, Fixture Replay"
+    },
+    {
+      "section": "seeded",
+      "name": "GET health: offer-copy contradiction + cannibalization clusters",
+      "status": "PASS",
+      "ms": 371,
+      "detail": "Offer copy on 40 of 97 blog posts contradicts /pricing; 10 clusters; 371 ms"
+    },
+    {
+      "section": "seeded",
+      "name": "GET alerts",
+      "status": "PASS",
+      "ms": 250,
+      "detail": "{\"critical\":0,\"warning\":11,\"info\":1}"
+    },
+    {
+      "section": "seeded",
+      "name": "GET pages (limit 200 + blog filter + search)",
+      "status": "PASS",
+      "ms": 45,
+      "detail": "97 blog, 18 match \"aeo\", list 20 ms"
+    },
+    {
+      "section": "seeded",
+      "name": "GET runs?state=awaiting_approval (5)",
+      "status": "PASS",
+      "ms": 135,
+      "detail": "/blogs/profound-aeo-vs-alternatives 1/4; /blogs/does-google-penalize-ai-generated-content 3/3; /blogs/how-to-do-seo-yourself 4/4; /blogs/structured-data-for-ai-search 3/5; /blogs/best-generative-engine-optimization-tools 3/3"
+    },
+    {
+      "section": "seeded",
+      "name": "GET /runs/:id ×5 (hunks, claims, diffs, gate)",
+      "status": "PASS",
+      "ms": 276,
+      "detail": "19 hunks, 38 claims; preview refuses with nothing approved (422)"
+    },
+    {
+      "section": "seeded",
+      "name": "GET brand / versions / facts / locked / banned / rules",
+      "status": "PASS",
+      "ms": 18,
+      "detail": "607 facts, 25 match \"integration\", 0 rules"
+    },
+    {
+      "section": "seeded",
+      "name": "GET aeo (8 prompts × 2 engines × 3 samples, filtered competitors)",
+      "status": "PASS",
+      "ms": 6,
+      "detail": "6 ms"
+    },
+    {
+      "section": "seeded",
+      "name": "GET priorities (gscMode label)",
+      "status": "PASS",
+      "ms": 709,
+      "detail": "Fixture Replay, 5 selected, 709 ms"
+    },
+    {
+      "section": "seeded",
+      "name": "GET costs by purpose / page / prompt",
+      "status": "PASS",
+      "ms": 16,
+      "detail": "$23.32 over 139 calls"
+    },
+    {
+      "section": "seeded",
+      "name": "GET cooldowns / reliability / schedule / cms health / gsc status",
+      "status": "PASS",
+      "ms": 34,
+      "detail": "worker available, schedule off, cms github_pr:true,webhook:true, Fixture Replay"
+    },
+    {
+      "section": "seeded",
+      "name": "GET evals golden / rounds / negative-controls / cases / runs",
+      "status": "PASS",
+      "ms": 17,
+      "detail": "3 golden keys, 2 rounds, 10 cases"
+    },
+    {
+      "section": "seeded",
+      "name": "GET webhook-receiver deliveries (read)",
+      "status": "PASS",
+      "ms": 3,
+      "detail": "0 deliveries"
+    },
+    {
+      "section": "seeded",
+      "name": "SSE connect",
+      "status": "PASS",
+      "ms": 43,
+      "detail": ""
+    },
+    {
+      "section": "clone",
+      "name": "create clone workspace (SQL copy)",
+      "status": "PASS",
+      "ms": 441,
+      "detail": "86c862b7-7f58-4658-bd01-27e511f25f7a https://maintouch.com/?m2-smoke=1796392242480: 207 pages, 607 facts, 6252 GSC rows"
+    },
+    {
+      "section": "clone",
+      "name": "pick a real blog page",
+      "status": "PASS",
+      "ms": 16,
+      "detail": "https://maintouch.com/blogs/schema-ai-search-citation-guide (1853 words; 8 candidates)"
+    },
+    {
+      "section": "clone",
+      "name": "SSE connect (clone)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": ""
+    },
+    {
+      "section": "clone",
+      "name": "POST crawl {urls:[page]}",
+      "status": "PASS",
+      "ms": 4,
+      "detail": "job 986ee491-31c9-4057-8ba1-edabf7ce5520"
+    },
+    {
+      "section": "clone",
+      "name": "crawl finished",
+      "status": "PASS",
+      "ms": 4022,
+      "detail": "4026 ms"
+    },
+    {
+      "section": "clone",
+      "name": "POST refresh {pageId}",
+      "status": "PASS",
+      "ms": 39,
+      "detail": "run 0bb96873-60f8-45db-bcf3-80149d64016c"
+    },
+    {
+      "section": "clone",
+      "name": "run reaches awaiting_approval (≤ 6 min)",
+      "status": "PASS",
+      "ms": 302992,
+      "detail": "303 s"
+    },
+    {
+      "section": "clone",
+      "name": "draft",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "3 hunks, 2 eligible / 1 blocked, judge 3.8333333333333335"
+    },
+    {
+      "section": "clone",
+      "name": "reject hunk 0 (too_aggressive)",
+      "status": "PASS",
+      "ms": 48,
+      "detail": "rule drafting_guideline (add_voice_guideline): Drafting guideline for /blogs/schema-ai-search-citation-guide: On /blogs/schema-ai-search-citation-guide: keep clarify_c"
+    },
+    {
+      "section": "clone",
+      "name": "rule + regression case visible via routes",
+      "status": "PASS",
+      "ms": 5,
+      "detail": ""
+    },
+    {
+      "section": "clone",
+      "name": "accept rule → brand profile v2",
+      "status": "PASS",
+      "ms": 12,
+      "detail": "v2"
+    },
+    {
+      "section": "clone",
+      "name": "bulk-approve (gate)",
+      "status": "PASS",
+      "ms": 31,
+      "detail": "2 approved, 0 refused"
+    },
+    {
+      "section": "clone",
+      "name": "GET preview",
+      "status": "PASS",
+      "ms": 25,
+      "detail": "local, 20 diff lines"
+    },
+    {
+      "section": "clone",
+      "name": "POST publish (202)",
+      "status": "PASS",
+      "ms": 26,
+      "detail": "key 0bb96873-60f8-45db-bcf3-80149d64016c:c340d9f46aa1b3d8ae83494c670eb9d4fa3d360800545f7b012927a5822939e3:github_pr"
+    },
+    {
+      "section": "clone",
+      "name": "run reaches published",
+      "status": "PASS",
+      "ms": 3148,
+      "detail": "3 s"
+    },
+    {
+      "section": "clone",
+      "name": "publication + git mirror",
+      "status": "PASS",
+      "ms": 51,
+      "detail": "merge b7971e309b66"
+    },
+    {
+      "section": "clone",
+      "name": "duplicate publish request → no second publication",
+      "status": "PASS",
+      "ms": 3050,
+      "detail": "HTTP 200 alreadyPublished, 1 publication row"
+    },
+    {
+      "section": "clone",
+      "name": "rollback → revert commit + rolled_back",
+      "status": "PASS",
+      "ms": 380,
+      "detail": "revert b88ca1f38ba3"
+    },
+    {
+      "section": "clone",
+      "name": "regressions eval: accepted rule's case",
+      "status": "PASS",
+      "ms": 53,
+      "detail": "needs_judge"
+    },
+    {
+      "section": "clone",
+      "name": "SSE events during the flow",
+      "status": "PASS",
+      "ms": 1001,
+      "detail": "{\"job\":1,\"crawl\":2,\"run.created\":1,\"run.state\":8,\"run.step\":12,\"rule.proposed\":1,\"hunk.reviewed\":3,\"rule.decided\":1,\"publication\":1,\"rollback\":1}"
+    },
+    {
+      "section": "clone",
+      "name": "costs of the clone run",
+      "status": "PASS",
+      "ms": 7,
+      "detail": "$1.3559 over 3 LLM calls"
+    },
+    {
+      "section": "cleanup",
+      "name": "delete clone workspace + mirror",
+      "status": "PASS",
+      "ms": 105,
+      "detail": ""
+    },
+    {
+      "section": "seeded",
+      "name": "seeded workspace unchanged (before/after snapshot)",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "20 tables/hashes identical"
+    }
+  ],
+  "seeded": {
+    "workspaceId": "2a3030fb-364a-4f01-8242-6d1d180157f9",
+    "unchanged": true,
+    "before": {
+      "workspace": "7b898b560419e655701349019eec534d",
+      "pages": "207:7adb9b24f4d2772c6cc0ed19d2d6cb14",
+      "page_versions": "264:8cea195664d2315731aeeb7528dad0a3",
+      "refresh_runs": "10:94994426825117c32b5576814c557a45",
+      "refresh_runs.states": "awaiting_approval=5,rejected=5",
+      "refresh_hunks": "43:f40cbdf08ebb1eec3d8331eb3c5b8090",
+      "refresh_hunks.review": "pending=43",
+      "run_steps": "50:73c9171de9796d40f13d64dd69260014",
+      "claim_verifications": "84",
+      "eval_runs": "10",
+      "proposed_rules": "0:d41d8cd98f00b204e9800998ecf8427e",
+      "eval_cases": "10:2a254a35ba8e64c5435579b01121c3e4",
+      "eval_suite_runs": "0",
+      "cms_publications": "0:d41d8cd98f00b204e9800998ecf8427e",
+      "brand_profiles": "1:90e49e28ab468a70cbd4cc5eae43cf74",
+      "brand_facts": "607",
+      "gsc_metrics": "6252",
+      "aeo_probe_runs": "48",
+      "webhook_deliveries": "0",
+      "llm_cost_ledger": "139"
+    },
+    "after": {
+      "workspace": "7b898b560419e655701349019eec534d",
+      "pages": "207:7adb9b24f4d2772c6cc0ed19d2d6cb14",
+      "page_versions": "264:8cea195664d2315731aeeb7528dad0a3",
+      "refresh_runs": "10:94994426825117c32b5576814c557a45",
+      "refresh_runs.states": "awaiting_approval=5,rejected=5",
+      "refresh_hunks": "43:f40cbdf08ebb1eec3d8331eb3c5b8090",
+      "refresh_hunks.review": "pending=43",
+      "run_steps": "50:73c9171de9796d40f13d64dd69260014",
+      "claim_verifications": "84",
+      "eval_runs": "10",
+      "proposed_rules": "0:d41d8cd98f00b204e9800998ecf8427e",
+      "eval_cases": "10:2a254a35ba8e64c5435579b01121c3e4",
+      "eval_suite_runs": "0",
+      "cms_publications": "0:d41d8cd98f00b204e9800998ecf8427e",
+      "brand_profiles": "1:90e49e28ab468a70cbd4cc5eae43cf74",
+      "brand_facts": "607",
+      "gsc_metrics": "6252",
+      "aeo_probe_runs": "48",
+      "webhook_deliveries": "0",
+      "llm_cost_ledger": "139"
+    },
+    "diff": []
+  },
+  "readOnly": {
+    "health": {
+      "status": "degraded",
+      "offerCopy": "Offer copy on 40 of 97 blog posts contradicts /pricing",
+      "clusters": 10,
+      "alertKinds": [
+        "offer_copy_contradiction",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "cannibalization_cluster",
+        "gsc_fixture_mode"
+      ],
+      "ms": 371
+    },
+    "runs": [
+      {
+        "runId": "fcbd531e-0748-487e-8706-44eca33c608d",
+        "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+        "hunks": 4,
+        "eligible": 1,
+        "blocked": 3,
+        "applyErrors": 0,
+        "ms": 37
+      },
+      {
+        "runId": "3f86425b-0058-4866-ba80-ae0ab09cb5ee",
+        "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+        "hunks": 3,
+        "eligible": 3,
+        "blocked": 0,
+        "applyErrors": 0,
+        "ms": 27
+      },
+      {
+        "runId": "efb8b6dd-0082-4d19-97ad-b83eac72e599",
+        "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+        "hunks": 4,
+        "eligible": 4,
+        "blocked": 0,
+        "applyErrors": 0,
+        "ms": 25
+      },
+      {
+        "runId": "6d6c6389-2c98-4897-b3df-9ab6bfc308ef",
+        "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+        "hunks": 5,
+        "eligible": 3,
+        "blocked": 2,
+        "applyErrors": 0,
+        "ms": 27
+      },
+      {
+        "runId": "cb782851-7bab-4aec-9739-b778431717ba",
+        "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+        "hunks": 3,
+        "eligible": 3,
+        "blocked": 0,
+        "applyErrors": 0,
+        "ms": 25
+      }
+    ],
+    "priorities": {
+      "label": "Fixture Replay",
+      "selected": [
+        "https://maintouch.com/blogs/how-to-get-cited-in-chatgpt-responses",
+        "https://maintouch.com/blogs/multi-market-localized-seo-guide",
+        "https://maintouch.com/blogs/seo-checklist-automation-shortcuts",
+        "https://maintouch.com/blogs/best-seo-agencies-developer-tools-startups",
+        "https://maintouch.com/blogs/geo-vs-seo-difference-why-it-matters"
+      ],
+      "ms": 709
+    },
+    "costs": {
+      "calls": 139,
+      "failedCalls": 1,
+      "costUsd": 23.31974,
+      "estimatedUsd": 6.974755,
+      "reportedUsd": 16.344985,
+      "costIsEstimate": true,
+      "allEstimated": false,
+      "estimatedCalls": 24,
+      "inputTokens": 5393748,
+      "outputTokens": 260380,
+      "cacheReadTokens": 88645,
+      "cacheWriteTokens": 2854112,
+      "avgLatencyMs": 49032,
+      "p50LatencyMs": 17168,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "gpt-6.2-sol"
+      ],
+      "purposes": [
+        "aeo_competitor_extract",
+        "aeo_probe",
+        "aeo_prompt_generation",
+        "brand_fact_extract",
+        "brand_profile_synthesis",
+        "draft_hunks",
+        "judge",
+        "verify_claims"
+      ],
+      "firstAt": "2026-12-04T11:53:29.670Z",
+      "lastAt": "2026-12-04T12:31:55.260Z"
+    }
+  },
+  "flow": {
+    "cloneWorkspaceId": "86c862b7-7f58-4658-bd01-27e511f25f7a",
+    "cloneSiteUrl": "https://maintouch.com/?m2-smoke=1796392242480",
+    "page": {
+      "url": "https://maintouch.com/blogs/schema-ai-search-citation-guide",
+      "path": "/blogs/schema-ai-search-citation-guide",
+      "wordCount": 1853,
+      "candidates": 8,
+      "alternatives": [
+        "https://maintouch.com/blogs/google-search-console-clicks-vs-ga4-pageviews",
+        "https://maintouch.com/blogs/content-pillar-seo-guide",
+        "https://maintouch.com/blogs/codex-5-5-content-writing-guide"
+      ],
+      "pageId": "bb20c5a4-4c10-469f-9d09-b8076b749743"
+    },
+    "crawlJobId": "986ee491-31c9-4057-8ba1-edabf7ce5520",
+    "runId": "0bb96873-60f8-45db-bcf3-80149d64016c",
+    "hunks": [
+      {
+        "id": "69e20986-6cbf-4782-b916-2b44240c9180",
+        "ordinal": 0,
+        "changeType": "clarify_comparison",
+        "eligible": false,
+        "reasons": [
+          "invariants failed: diff_budget"
+        ],
+        "judge": "revise",
+        "claims": 2
+      },
+      {
+        "id": "a91c859d-353b-4b81-a601-ffd159b79841",
+        "ordinal": 1,
+        "changeType": "add_internal_link",
+        "eligible": true,
+        "reasons": [],
+        "judge": "accept",
+        "claims": 0
+      },
+      {
+        "id": "031d08e3-c527-431f-a57a-ccda5a9789b9",
+        "ordinal": 2,
+        "changeType": "tighten_structure",
+        "eligible": true,
+        "reasons": [],
+        "judge": "revise",
+        "claims": 0
+      }
+    ],
+    "eval": {
+      "id": "961d2789-153e-43c2-9599-babb6a05d60d",
+      "judgeModel": "claude-opus-5-5",
+      "rubricVersion": "judge-rubric@2026-12-04.v1",
+      "overallScore": 3.8333333333333335,
+      "scores": [
+        {
+          "score": 5,
+          "dimension": "factual_grounding",
+          "justification": "Hunk 0's two capability claims (validated JSON-LD injection; Article, FAQ, Breadcrumb and Product types) map directly to fact:a39c7ed1 and fact:f02f5316, and hunks 1 and 2 add no claims."
+        },
+        {
+          "score": 3,
+          "dimension": "surgical_scope",
+          "justification": "Hunk 0 only appends one sentence but is anchored to the whole section and fails diff_budget. Hunk 2 restructures a numbered step without any evidence signal that calls for it."
+        },
+        {
+          "score": 3,
+          "dimension": "seo_aeo_value",
+          "justification": "Hunk 0 adds concrete, extractable schema-type coverage that is relevant to the 'structured data for ai search citations' query (pos 12.8). Hunk 1 cites only a generic CTR signal, and hunk 2's step split has negligible ranking or citation value."
+        },
+        {
+          "score": 4,
+          "dimension": "brand_voice_fidelity",
+          "justification": "Hunk 0 names concrete things (Schema Markup module, specific schema types) in plain, unhyped language that matches the site's voice. It adds no second-person framing or human-review cue."
+        },
+        {
+          "score": 5,
+          "dimension": "intent_preservation",
+          "justification": "All three hunks stay within the page's topic of schema for AI citations, and the added links in hunks 0 and 1 go to directly relevant platform pages with no cannibalization."
+        },
+        {
+          "score": 3,
+          "dimension": "readability_structure",
+          "justification": "Hunks 0 and 1 join cleanly. Hunk 2 leaves 'Neither tool' in step 5, where only one tool is named, so the reference dangles across two steps."
+        }
+      ],
+      "hunkVerdicts": [
+        {
+          "note": "The content is grounded and useful, but the hunk failed diff_budget by replacing the full section. Re-anchor it as an insertion after the final sentence, keep the original paragraph untouched and append only the Schema Markup sentence. Also relabel changeType, since this adds capability detail rather than clarifying a comparison.",
+          "verdict": "revise",
+          "hunkIndex": 0,
+          "reasonCode": "too_aggressive"
+        },
+        {
+          "note": "Adds two descriptive internal links to verified live platform pages, adds no claims and leaves the surrounding text intact.",
+          "verdict": "accept",
+          "hunkIndex": 1,
+          "reasonCode": null
+        },
+        {
+          "note": "No signal justifies this restructuring, and the split leaves 'Neither tool' dangling in step 5. Either drop the hunk, or name both tools explicitly in step 5, e.g. 'Neither the Schema.org Validator nor the Rich Results Test tests AI citation eligibility'.",
+          "verdict": "revise",
+          "hunkIndex": 2,
+          "reasonCode": "too_aggressive"
+        }
+      ],
+      "failureModes": [
+        "diff_budget_violation",
+        "low_value_edit",
+        "dangling_reference_after_split",
+        "weak_evidence_signal_mapping",
+        "mislabeled_change_type"
+      ],
+      "critique": "Hunk 0 is the only edit with real search value, but it failed the diff_budget invariant because it was anchored to the entire section rather than inserted as one appended sentence. It needs re-anchoring before it can ship. Hunk 2 splits a list step with no supporting signal and creates a dangling 'Neither tool' reference, so it costs readability for negligible gain. The evidence also goes partly unused: top queries at positions 12.8–15.5 are effectively striking-distance, and none of the hunks touch the title, H1 or intro to target 'schema ai search citation guide' more directly. On the positive side, every new claim is backed by the fact store, and hunk 1's internal links to agent-analytics and ai-visibility are clean, verified and accurately anchored.",
+      "deterministicPassed": false,
+      "invariantReport": {
+        "checks": [
+          {
+            "id": "internal_links_preserved",
+            "passed": true,
+            "details": "2 internal link(s) in replaced text all preserved; 3 added internal link(s) all resolve to live pages",
+            "offendingHunks": []
+          },
+          {
+            "id": "url_canonical_unchanged",
+            "passed": true,
+            "details": "no hunk touches URL/slug/canonical metadata; page canonical matches its URL",
+            "offendingHunks": []
+          },
+          {
+            "id": "locked_content_untouched",
+            "passed": true,
+            "details": "no hunk touches locked pages, locked sections (none) or CTA/pricing/offer/legal lines",
+            "offendingHunks": []
+          },
+          {
+            "id": "diff_budget",
+            "passed": false,
+            "details": "hunk 0 replaces 100% of section \"how-maintouch-automates-structured-data-for-ai-citation\" (459 chars; limit 60%)",
+            "offendingHunks": [
+              0
+            ]
+          },
+          {
+            "id": "banned_claims",
+            "passed": true,
+            "details": "no hunk introduces any of 23 banned claim pattern(s)",
+            "offendingHunks": []
+          },
+          {
+            "id": "structure_and_anchor_match",
+            "passed": true,
+            "details": "all 3 hunk(s) located verbatim in their anchor section with well-formed Markdown",
+            "offendingHunks": []
+          }
+        ],
+        "passed": false,
+        "diffRatio": 0.08930540242557883,
+        "hunkPassed": [
+          false,
+          true,
+          true
+        ]
+      },
+      "claimSummary": {
+        "verified": 2,
+        "ungrounded": 0,
+        "needs_review": 0
+      },
+      "passed": false,
+      "gateReasons": [
+        "deterministic invariants failed: diff_budget"
+      ],
+      "costUsd": 0.580924,
+      "createdAt": "2026-12-04T13:55:47.417Z"
+    },
+    "claimSummary": {
+      "verified": 2,
+      "needs_review": 0,
+      "ungrounded": 0
+    },
+    "rejected": {
+      "hunkId": "69e20986-6cbf-4782-b916-2b44240c9180",
+      "reason": "too_aggressive",
+      "note": "m2-smoke: rejected to exercise the feedback loop.",
+      "ruleId": "eebf5ec7-941b-4285-8931-14e3dd2f9a70",
+      "ruleType": "add_voice_guideline",
+      "evalCaseId": "60491b5c-059a-4347-88d0-bb982c2f453f"
+    },
+    "profileAfterAccept": {
+      "id": "7a0f283f-2947-4797-ab94-88a68ead5e41",
+      "version": 2
+    },
+    "bulkApprove": {
+      "runId": "0bb96873-60f8-45db-bcf3-80149d64016c",
+      "override": false,
+      "approved": [
+        "a91c859d-353b-4b81-a601-ffd159b79841",
+        "031d08e3-c527-431f-a57a-ccda5a9789b9"
+      ],
+      "refused": [],
+      "overridden": []
+    },
+    "publishRequest": {
+      "runId": "0bb96873-60f8-45db-bcf3-80149d64016c",
+      "jobId": "2ef3f1e9-56a7-4608-8aff-b9541b66ad10",
+      "idempotencyKey": "0bb96873-60f8-45db-bcf3-80149d64016c:c340d9f46aa1b3d8ae83494c670eb9d4fa3d360800545f7b012927a5822939e3:github_pr",
+      "state": "publishing",
+      "alreadyPublished": false
+    },
+    "publication": {
+      "id": "5bbdb6cc-c782-4244-933d-fe2a60522339",
+      "refreshRunId": "0bb96873-60f8-45db-bcf3-80149d64016c",
+      "pageId": "bb20c5a4-4c10-469f-9d09-b8076b749743",
+      "adapterType": "github_pr",
+      "idempotencyKey": "0bb96873-60f8-45db-bcf3-80149d64016c:c340d9f46aa1b3d8ae83494c670eb9d4fa3d360800545f7b012927a5822939e3:github_pr",
+      "revisionHash": "c340d9f46aa1b3d8ae83494c670eb9d4fa3d360800545f7b012927a5822939e3",
+      "status": "published",
+      "externalRef": "b7971e309b66716a866c52d3a00015882890a830",
+      "rollbackRef": null,
+      "diff": "diff --git a/content/blogs/schema-ai-search-citation-guide.md b/content/blogs/schema-ai-search-citation-guide.md\nindex be7ff89..33a0866 100644\n--- a/content/blogs/schema-ai-search-citation-guide.md\n+++ b/content/blogs/schema-ai-search-citation-guide.md\n@@ -96,7 +96,8 @@ JSON-LD keeps schema separate from HTML attributes for [simpler schema maintenan\n 1. Add a `<script type=\"application/ld+json\">` block to your page’s `<head>` or `<body>`.\n 2. Write a JSON object with `@context` pointing to Schema.org, a content-matched `@type`, and properties describing your page.\n 3. Include required fields for your intended rich result. Use ISO 8601 dates.\n-4. Check vocabulary and syntax in Schema.org Validator, then supported search features in Google's Rich Results Test. Neither tool tests AI citation eligibility, including when you [optimize content for Perplexity AI](https://maintouch.com/blogs/how-to-optimize-content-for-perplexity-ai).\n+4. Check vocabulary and syntax in Schema.org Validator.\n+5. Check supported search features in Google's Rich Results Test. Neither tool tests AI citation eligibility, including when you [optimize content for Perplexity AI](https://maintouch.com/blogs/how-to-optimize-content-for-perplexity-ai).\n \n ## How to Audit and Validate Your Schema for AI Search\n \n@@ -135,4 +136,4 @@ Use a JSON-LD `@graph` containing separate `Article` and `FAQPage` nodes, each w\n \n ### How can you tell in Maintouch whether ChatGPT or Perplexity read your page versus cited it?\n \n-Use agent crawler analytics to check recorded bot visits and AI visibility tracking to check citations in sampled answers. Maintouch gets visit signals through supported request-log integrations, while prompt tracking shows which sources appear in responses. A crawler visit isn’t proof of a citation, and a citation appearing after a schema change doesn’t prove the markup caused it.\n+Use [agent crawler analytics](https://maintouch.com/platform/agent-analytics) to check recorded bot visits and [AI visibility tracking](https://maintouch.com/platform/ai-visibility) to check citations in sampled answers. Maintouch gets visit signals through supported request-log integrations, while prompt tracking shows which sources appear in responses. A crawler visit isn’t proof of a citation, and a citation appearing after a schema change doesn’t prove the markup caused it.\n",
+      "payload": {
+        "mode": "local",
+        "page": {
+          "h1": "Structured Data for AI Search Citations, Dec 2026",
+          "url": "https://maintouch.com/blogs/schema-ai-search-citation-guide",
+          "path": "/blogs/schema-ai-search-citation-guide",
+          "title": "Schema & AI Citations Dec 2026",
+          "pageId": "bb20c5a4-4c10-469f-9d09-b8076b749743"
+        },
+        "details": {
+          "path": "content/blogs/schema-ai-search-citation-guide.md",
+          "files": [
+            "content/blogs/schema-ai-search-citation-guide.md"
+          ],
+          "branch": "refresh/schema-ai-search-citation-guide-0bb96873",
+          "reused": false,
+          "baseSha": "6e889eb77d12952b37c351314c1e087478ded42b",
+          "mergeSha": "b7971e309b66716a866c52d3a00015882890a830",
+          "repoPath": "/Users/rohith/.paradev/projects/maintouch/.data/content-mirror/86c862b7-7f58-4658-bd01-27e511f25f7a/origin.git",
+          "commitSha": "477d922ee5ba3fc27df3d90364feb39eb889ec7e",
+          "checkoutPath": "/Users/rohith/.paradev/projects/maintouch/.data/content-mirror/86c862b7-7f58-4658-bd01-27e511f25f7a/checkout",
+          "seededMirror": true,
+          "addedSnapshot": false
+        },
+        "hunkIds": [
+          "a91c859d-353b-4b81-a601-ffd159b79841",
+          "031d08e3-c527-431f-a57a-ccda5a9789b9"
+        ],
+        "summary": "Search clicks on this page rose 222.7% (22 to 71) but CTR is still only 0.54% and the head queries sit at positions 12.8 to 20.5. This refresh stays surgical: it adds fact-backed detail about Maintouch's schema module, links the FAQ answer to the two Maintouch features it names, and splits a dense implementation step for scannability. The 2024 W3Techs reference is a historical, attributed statistic, so it was left as written. No pricing or offer copy was touched.",
+        "contentPath": "content/blogs/schema-ai-search-citation-guide.md",
+        "revisionHash": "c340d9f46aa1b3d8ae83494c670eb9d4fa3d360800545f7b012927a5822939e3"
+      },
+      "error": null,
+      "publishedAt": "2026-12-04T13:55:52.433Z",
+      "rolledBackAt": null,
+      "createdAt": "2026-12-04T13:55:51.564Z",
+      "gitLog": [
+        "b7971e3 Merge refresh/schema-ai-search-citation-guide-0bb96873: refresh /blogs/schema-ai-search-citation-guide",
+        "477d922 refresh(/blogs/schema-ai-search-citation-guide): Search clicks on this page rose 222.7% (22 to 71) but CTR i…",
+        "6e889eb Seed content mirror from crawl snapshot"
+      ],
+      "diffstat": "content/blogs/schema-ai-search-citation-guide.md | 5 +++--\n 1 file changed, 3 insertions(+), 2 deletions(-)"
+    },
+    "duplicatePublish": {
+      "status": 200,
+      "alreadyPublished": true,
+      "publications": 1
+    },
+    "rollback": {
+      "rollbackRef": "b88ca1f38ba3341e8bf3f893599cdc6772f9e662",
+      "gitLog": [
+        "b88ca1f Revert \"Merge refresh/schema-ai-search-citation-guide-0bb96873: refresh /blogs/schema-ai-search-citation-guide\"",
+        "b7971e3 Merge refresh/schema-ai-search-citation-guide-0bb96873: refresh /blogs/schema-ai-search-citation-guide",
+        "477d922 refresh(/blogs/schema-ai-search-citation-guide): Search clicks on this page rose 222.7% (22 to 71) but CTR i…"
+      ]
+    },
+    "evalRun": {
+      "suiteRunId": "ac0d88da-190e-4329-9da3-4ace27f2c474",
+      "passed": true,
+      "regression": {
+        "caseId": "60491b5c-059a-4347-88d0-bb982c2f453f",
+        "name": "too_aggressive · /blogs/schema-ai-search-citation-guide#how-maintouch-automates-structured-data-for-ai-citation",
+        "reasonCode": "too_aggressive",
+        "ruleId": "eebf5ec7-941b-4285-8931-14e3dd2f9a70",
+        "ruleStatus": "accepted",
+        "expectedCheck": null,
+        "profileVersion": 2,
+        "status": "needs_judge",
+        "failedChecks": [
+          "diff_budget"
+        ],
+        "caughtBy": [],
+        "detail": "no deterministic guardrail covers too_aggressive; only the judge/drafter guideline can catch a repeat"
+      }
+    },
+    "costs": {
+      "totals": {
+        "calls": 3,
+        "failedCalls": 0,
+        "costUsd": 1.3559,
+        "estimatedUsd": 0,
+        "reportedUsd": 1.3559,
+        "costIsEstimate": false,
+        "allEstimated": false,
+        "estimatedCalls": 0,
+        "inputTokens": 8,
+        "outputTokens": 7044,
+        "cacheReadTokens": 80743,
+        "cacheWriteTokens": 241732,
+        "avgLatencyMs": 97804,
+        "p50LatencyMs": 42213,
+        "models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-5"
+        ],
+        "purposes": [
+          "draft_hunks",
+          "judge",
+          "verify_claims"
+        ],
+        "firstAt": "2026-12-04T13:54:44.319Z",
+        "lastAt": "2026-12-04T13:55:47.413Z"
+      },
+      "byPurpose": [
+        {
+          "purpose": "judge",
+          "costUsd": 0.580924,
+          "calls": 1
+        },
+        {
+          "purpose": "draft_hunks",
+          "costUsd": 0.391864,
+          "calls": 1
+        },
+        {
+          "purpose": "verify_claims",
+          "costUsd": 0.383112,
+          "calls": 1
+        }
+      ]
+    }
+  },
+  "timings": {
+    "crawlMs": 4026,
+    "refreshToAwaitingMs": 303032,
+    "publishMs": 3174,
+    "rollbackMs": 380
+  },
+  "sse": {
+    "seededConnected": true,
+    "cloneEventCounts": {
+      "job": 1,
+      "crawl": 2,
+      "run.created": 1,
+      "run.state": 8,
+      "run.step": 12,
+      "rule.proposed": 1,
+      "hunk.reviewed": 3,
+      "rule.decided": 1,
+      "publication": 1,
+      "rollback": 1
+    },
+    "runStateTransitions": [
+      "queued→crawling",
+      "crawling→prioritizing",
+      "prioritizing→drafting",
+      "drafting→verifying_claims",
+      "verifying_claims→evaluating",
+      "evaluating→awaiting_approval",
+      "awaiting_approval→publishing",
+      "publishing→published"
+    ]
+  }
+}

@@ -29,7 +29,13 @@ import type { AeoPromptEvidence, GscPageSummary, SiteIndexEntry } from "./contex
  * the topic; verifier gets subject-scoped (compositional) grounding. The judge RUBRIC is intentionally unchanged
  * so round-1 vs round-2 scores are comparable.
  */
-export const PROMPT_VERSION = "refresh-prompts@2026-12-04.v2";
+/**
+ * v3 (after the round-2 eval + Observer Gate-1 decisions): keep a source's original year when removing an unsupported
+ * freshness claim (round 2 stripped "2024" from third-party stats); pricing/offer copy is locked and contradictions go to
+ * the summary for the site-level finding instead of being "fixed" hunk by hunk (8 offer-copy hunks across 2 rounds);
+ * add_aeo_answer = at most 2 sentences placed AT the question. Rubric unchanged.
+ */
+export const PROMPT_VERSION = "refresh-prompts@2026-12-04.v3";
 export const RUBRIC_VERSION = "judge-rubric@2026-12-04.v1";
 
 /** Guidance shown to the drafter; the hard limit enforced by the invariant checker is workspace.diffBudget. */
@@ -253,7 +259,7 @@ HUNK FIELDS
 - proposedText: the replacement for originalText. Edit only what the change requires; keep the rest of the slice verbatim.
 - changeType (pick the most specific):
   - update_stats: replace outdated numbers/claims with ones from the Brand Fact Store (never invented).
-  - add_aeo_answer: add a concise direct answer (40–90 words, answer first) or an FAQ entry (bold question + answer) that answers one of the AEO prompts where the brand is under-mentioned. Name the brand only where the fact store supports what you say about it.
+  - add_aeo_answer: add a direct answer of AT MOST 2 sentences (≤ 50 words, answer first) placed AT the question it answers — opening the section whose heading asks it, or as a bold question + answer inside the FAQ section — for one of the AEO prompts where the brand is under-mentioned. Every claim in it must come from the fact store or cited pages. Name the brand only where the fact store supports what you say about it.
   - update_date_refs: ONLY when the section has stale date references relative to today's date (e.g. "in 2023", "this year", "recently launched" about an old event). Never alter dates that describe historical events, and never touch publication dates.
   - tighten_structure: restructure a wordy passage into a scannable list/short paragraphs or add a subheading — same facts, clearer.
   - add_internal_link: add a link to a URL from the "Internal link targets" list (never any other internal URL, and never the page being refreshed) with descriptive anchor text.
@@ -275,10 +281,11 @@ HARD RULES (deterministic checks reject violations)
 7. Voice: match the brand voice guidelines and verbatim excerpts. No generic AI filler ("In today's fast-paced digital landscape", "unlock", "game-changer", "delve") unless the site itself writes that way.
 8. Keep the page's existing topic and search intent; do not retarget it at a topic another page on the site already owns.
 9. Entity scoping: a fact applies ONLY to the subject it names (plan, product, agent, customer, integration, time frame). Never attach a fact about one plan/product to another, and never widen it ("up to five AI models" must not become "all five"). If a sentence names a price or plan, every capability in that sentence must belong to that plan according to the fact store.
-10. Dates: update_date_refs may only (a) fix relative-time wording that is now false ("this year" written about a past year) or (b) replace a stale year with one the fact store or this page states. Never add "as of <month year>" / "still holds in <year>" freshness stamps, and never re-date or re-label third-party events, studies, statistics or policy/algorithm updates — you cannot verify the outside world.
+10. Dates: update_date_refs may only (a) fix relative-time wording that is now false ("this year" written about a past year) or (b) replace a stale year with one the fact store or this page states. Never add "as of <month year>" / "still holds in <year>" freshness stamps, and never re-date or re-label third-party events, studies, statistics or policy/algorithm updates — you cannot verify the outside world. When you remove an unsupported freshness assertion ("…and that share hasn't shrunk since"), KEEP the source's original year ("Backlinko's 2024 research found…"): deleting the year makes an old statistic look current.
 11. No redundancy: never restate content that already appears in the same section or the paragraph you anchor on. An add_aeo_answer either OPENS its section (anchor on the section's first paragraph and put the direct answer before it) or is a bold question + answer inside the FAQ section — never a summary appended after the paragraph it summarizes.
 12. Cannibalization: do not target queries owned by the "Sibling pages" listed in the request. When linking to a sibling page, the anchor text must describe that page's distinct angle — never this page's own title or primary query.
-13. Quality over count: 3 strong hunks beat 6 mixed ones. Drop any edit a strict editor would call low-value.`
+13. Quality over count: 3 strong hunks beat 6 mixed ones. Drop any edit a strict editor would call low-value.
+14. Pricing and offer copy is locked: never edit, remove or rewrite a sentence, list item or table row that states a price, plan, free tier, trial, discount, "no credit card" or "start for free" — even when it contradicts the Brand Fact Store — and never add new price/plan/trial statements. If such copy contradicts the fact store, say so in "summary" (it is routed to the pricing owner as one site-level finding) and leave the text untouched.`
 
 export function draftCachedContext(profile: BrandProfile, facts: StoredBrandFact[], siteIndex: SiteIndexEntry[]): string {
   return [

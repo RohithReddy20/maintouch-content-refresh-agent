@@ -4,8 +4,9 @@
  * transition in a single transaction — so a crash leaves either nothing or both, and re-running a step replaces
  * its own previous artifacts (delete-then-insert) instead of duplicating them.
  *
- * `executeRefreshRun` simply loops `resumableNextStep(state)` → REFRESH_STEPS until the run parks at
- * `awaiting_approval` (M1 stops there) or fails. M2 pg-boss workers can call the individual step functions.
+ * `executeRefreshRun` simply loops `resumableNextStep(state)` → REFRESH_STEPS until the run rests: it parks at
+ * `awaiting_approval` (only an explicit publish request moves it on), or ends published / failed. The pg-boss
+ * workflow engine (src/worker/engine.ts) runs exactly one of these step functions per job instead.
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -34,6 +35,7 @@ import {
   refreshHunks,
   runSteps,
   workspaces,
+  type CmsAdapterType,
 } from "../db/schema.js";
 import type { LlmProvider } from "../llm/types.js";
 import {
@@ -70,7 +72,14 @@ export interface PipelineDeps {
   log?: (message: string, data?: Record<string, unknown>) => void;
   /** runStep retry policy for every step (defaults: 3 attempts, 1000ms base backoff). */
   stepOptions?: { maxAttempts?: number; baseDelayMs?: number };
+  /**
+   * Publish implementation used by `publishStep` (default: publishRun from src/publish/service.ts). It must perform
+   * `publishing → published` itself and be idempotent per idempotency key. Injected by tests / the engine.
+   */
+  publishRun?: PublishRunFn;
 }
+
+export type PublishRunFn = (db: DbExecutor, runId: string, opts: { adapterType: CmsAdapterType }) => Promise<unknown>;
 
 export type RefreshStepFn = (db: DbExecutor, llm: LlmProvider, runId: string, deps: PipelineDeps) => Promise<void>;
 
@@ -249,7 +258,11 @@ export const crawlStep: RefreshStepFn = async (db, _llm, runId, deps) => {
   logOf(deps, runId)("crawl snapshot ok", output);
 };
 
-/** prioritizing: record the persisted priority breakdown + re-check guards (lock, cooldown, run lock) → drafting. */
+/**
+ * prioritizing: record the persisted priority breakdown + re-check guards (lock, cooldown, run lock) → drafting.
+ * `run.cooldownOverride` (an explicit manual override) skips ONLY the cooldown guard — locks, run lock, other
+ * exclusions and the snapshot check still apply — and is recorded as `cooldownOverridden` in the step output.
+ */
 export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
   const output = await runStep(
     db,
@@ -270,7 +283,8 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
 
       const daysSincePublish = page.lastPublishedAt ? (now.getTime() - page.lastPublishedAt.getTime()) / DAY_MS : null;
       const cooldownActive = daysSincePublish !== null && daysSincePublish < workspace.cooldownDays;
-      if (cooldownActive) {
+      const cooldownOverridden = cooldownActive && run.cooldownOverride;
+      if (cooldownActive && !cooldownOverridden) {
         violations.push(
           `cooldown: last published ${daysSincePublish!.toFixed(1)} days ago (< ${workspace.cooldownDays}-day cooldown)`,
         );
@@ -282,7 +296,12 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
       }
       const breakdown = run.priorityBreakdown;
       if (breakdown?.excluded) {
-        violations.push(`prioritizer excluded this page: ${breakdown.exclusionReasons.join("; ") || "(no reason)"}`);
+        // An overridden cooldown must not come back in through the prioritizer's own `cooldown_until:` exclusion.
+        const reasons = run.cooldownOverride
+          ? breakdown.exclusionReasons.filter((r) => !r.startsWith("cooldown_until:"))
+          : breakdown.exclusionReasons;
+        const onlyCooldown = run.cooldownOverride && breakdown.exclusionReasons.length > 0 && reasons.length === 0;
+        if (!onlyCooldown) violations.push(`prioritizer excluded this page: ${reasons.join("; ") || "(no reason)"}`);
       }
       if (run.baseContentHash && run.baseContentHash !== page.contentHash) {
         violations.push("page content changed between the crawl step and prioritization");
@@ -296,12 +315,14 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
           priorityScore: run.priorityScore,
           priorityBreakdown: breakdown,
           brandProfileId: run.brandProfileId ?? profile?.id ?? null,
+          cooldownOverridden,
           guards: {
             pageLocked: page.locked,
             lockedPath: lockedPaths.includes(page.path),
             cooldownDays: workspace.cooldownDays,
             daysSincePublish,
             cooldownActive,
+            cooldownOverride: run.cooldownOverride,
             runLockHeld: others.length === 0,
             excluded: breakdown?.excluded ?? false,
           },
@@ -311,7 +332,7 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
     },
     deps.stepOptions,
   );
-  logOf(deps, runId)("guards passed", { priorityScore: output.priorityScore });
+  logOf(deps, runId)("guards passed", { priorityScore: output.priorityScore, cooldownOverridden: output.cooldownOverridden });
 };
 
 /** drafting: hunks (+1 repair pass), invariants, cannibalization → persist refresh_hunks → verifying_claims. */
@@ -610,17 +631,51 @@ export const evaluateStep: RefreshStepFn = async (db, llm, runId, deps) => {
 };
 
 /**
- * State → step function. `publishStep` is M2 (CmsAdapter + idempotency key) and is intentionally absent here:
- * M1 runs park at `awaiting_approval`.
+ * The real publish service, loaded lazily: src/publish/service.ts depends on this module's helpers, so a static
+ * import would create an import cycle (and make every pipeline consumer load the CMS adapters).
  */
-export const REFRESH_STEPS: Record<RefreshStepName, RefreshStepFn | null> = {
+async function defaultPublishRun(): Promise<PublishRunFn> {
+  const { publishRun } = await import("../publish/service.js");
+  return publishRun;
+}
+
+/**
+ * publishing: hand the approved revision to the CMS adapter chosen when the run entered `publishing`
+ * (`run.publishAdapter`, else the workspace default). `publishRun` performs `publishing → published` itself, in its
+ * own transaction, and is idempotent per `runId + revisionHash + adapterType` — so runStep's in-process retries and
+ * a crash-resumed job can never double-publish.
+ */
+export const publishStep: RefreshStepFn = async (db, _llm, runId, deps) => {
+  const output = await runStep(
+    db,
+    runId,
+    "publishing",
+    async () => {
+      const run = await getRun(db, runId);
+      const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, run.workspaceId));
+      if (!workspace) throw new NonRetryableError(`workspace ${run.workspaceId} not found`);
+      const adapterType = run.publishAdapter ?? workspace.cmsAdapter;
+      const publish = deps.publishRun ?? (await defaultPublishRun());
+      const outcome = await publish(db, runId, { adapterType });
+      return { output: { adapterType, outcome }, costUsd: 0 };
+    },
+    deps.stepOptions,
+  );
+  logOf(deps, runId)("published", { adapterType: output.adapterType });
+};
+
+/**
+ * State → step function (every non-resting state has one). `awaiting_approval` and the terminal states have none:
+ * `resumableNextStep` returns null for them.
+ */
+export const REFRESH_STEPS: Record<RefreshStepName, RefreshStepFn> = {
   startRun,
   crawlStep,
   prioritizeStep,
   draftStep,
   verifyClaimsStep,
   evaluateStep,
-  publishStep: null,
+  publishStep,
 };
 
 /* ------------------------------------------------------------------ */
@@ -633,9 +688,10 @@ export interface ExecuteResult {
 }
 
 /**
- * Advances a run from whatever state is persisted until it reaches a state with no M1 step
- * (awaiting_approval, publishing, or terminal). A step that dead-letters leaves the run `failed`; that is
- * returned (not thrown). Lost optimistic-concurrency races and infrastructure errors are rethrown.
+ * In-process driver: advances a run from whatever state is persisted until it rests — `awaiting_approval` (the
+ * human gate), `published`, `rejected` or `failed`. A run already in `publishing` is driven to `published`.
+ * A step that dead-letters leaves the run `failed`; that is returned (not thrown). Lost optimistic-concurrency
+ * races and infrastructure errors are rethrown. Production runs go through the pg-boss engine instead.
  */
 export async function executeRefreshRun(
   db: DbExecutor,

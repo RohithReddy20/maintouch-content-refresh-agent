@@ -9,10 +9,14 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "m1:run": "tsx src/scripts/m1-run.ts",
-    "m1:verify": "tsx src/scripts/verify-db.ts"
+    "m1:verify": "tsx src/scripts/verify-db.ts",
+    "dev": "tsx src/main.ts",
+    "m2:smoke": "tsx src/scripts/m2-smoke.ts",
+    "m2:verify": "tsx src/scripts/m2-verify.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
+    "@hono/node-server": "2.1.11",
     "@maintouch/shared": "workspace:*",
     "cheerio": "1.2.0",
     "drizzle-orm": "0.45.4",

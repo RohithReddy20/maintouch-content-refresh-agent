@@ -94,6 +94,27 @@ describe("computeEvalGate", () => {
     ]);
   });
 
+  it("fails on any judge reject verdict even with perfect scores, passing invariants and no ungrounded claims", () => {
+    const j = judgeWith({}, 5);
+    const withReject: JudgeOutput = {
+      ...j,
+      hunkVerdicts: [
+        { hunkIndex: 0, verdict: "accept", reasonCode: null, note: "" },
+        { hunkIndex: 1, verdict: "reject", reasonCode: "locked_cta_touched", note: "rewrote offer copy" },
+        { hunkIndex: 2, verdict: "revise", reasonCode: "unverified_claim", note: "" },
+        { hunkIndex: 3, verdict: "reject", reasonCode: "factual_error", note: "" },
+      ],
+    };
+    const r = computeEvalGate(withReject, { ...passingReport, hunkPassed: [true, true, true, true] }, [claim("verified")]);
+    expect(r.overallScore).toBe(5);
+    expect(r.passed).toBe(false);
+    expect(r.gateReasons).toEqual(["judge rejected 2 hunk(s): #1, #3"]);
+
+    // "revise" alone does not fail the gate (decision 2 only bans reject verdicts).
+    const reviseOnly: JudgeOutput = { ...j, hunkVerdicts: [{ hunkIndex: 0, verdict: "revise", reasonCode: "too_aggressive", note: "" }] };
+    expect(computeEvalGate(reviseOnly, passingReport, []).passed).toBe(true);
+  });
+
   it("fails on ungrounded claims alone even with perfect scores", () => {
     const r = computeEvalGate(judgeWith({}, 5), passingReport, [claim("ungrounded")]);
     expect(r.overallScore).toBe(5);

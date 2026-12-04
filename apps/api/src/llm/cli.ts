@@ -382,9 +382,20 @@ export class ClaudeCliRunner {
 // CliProvider
 // ---------------------------------------------------------------------------------------------
 
-/** The user turn: cachedContext (if any), a blank line, then the prompt. */
-export function composeUserPrompt(opts: Pick<GenerateTextOptions, "cachedContext" | "prompt">): string {
-  return opts.cachedContext?.trim() ? `${opts.cachedContext}\n\n${opts.prompt}` : opts.prompt;
+/**
+ * System prompt for `claude -p --system-prompt`: the stable system text followed by the stable `cachedContext`
+ * (Brand Profile + Fact Store). Keeping both in the system prompt makes the request prefix byte-identical across calls
+ * of the same purpose, so the CLI's prompt cache is READ on later calls instead of re-written every time (M1 eval
+ * §11: with the context in the user turn every refresh call wrote 65–102k cache tokens and read ~2k).
+ */
+export function composeSystemPrompt(opts: Pick<GenerateTextOptions, "system" | "cachedContext">): string | undefined {
+  const parts = [opts.system, opts.cachedContext].filter((p): p is string => !!p?.trim());
+  return parts.length ? parts.join("\n\n") : undefined;
+}
+
+/** The user turn: only the call-specific prompt (cachedContext lives in the system prompt). */
+export function composeUserPrompt(opts: Pick<GenerateTextOptions, "prompt">): string {
+  return opts.prompt;
 }
 
 export function describeLlmResult(r: LlmResult<unknown>): CallIdentity & { usage: LlmUsage } {
@@ -429,7 +440,7 @@ export class CliProvider implements LlmProvider {
       opts.meta,
       this.failureIdentity(alias),
       async (): Promise<LlmResult<string>> => {
-        const r = await this.runner.run({ model: alias, system: opts.system, prompt: composeUserPrompt(opts) });
+        const r = await this.runner.run({ model: alias, system: composeSystemPrompt(opts), prompt: composeUserPrompt(opts) });
         return { data: r.text, rawText: r.text, provider: "cli", engine: r.engine, model: r.model, usage: r.usage };
       },
       describeLlmResult,
@@ -452,7 +463,7 @@ export class CliProvider implements LlmProvider {
         for (let attempt = 0; attempt <= maxRepairs; attempt++) {
           let response: ClaudeCliResponse;
           try {
-            response = await this.runner.run({ model: alias, system: opts.system, prompt });
+            response = await this.runner.run({ model: alias, system: composeSystemPrompt(opts), prompt });
           } catch (err) {
             if (err instanceof LlmCallError) err.usage = addUsage(usage, err.usage);
             throw err;
