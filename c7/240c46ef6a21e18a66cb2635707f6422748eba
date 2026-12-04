@@ -1,0 +1,480 @@
+apps/web/src/views/evals/RunEvalsSection.svelte
+  s_45b8cd58912437::t_b20b90e8bc0f4e 128-134,155,165-174
+  s_45b8cd58912437::t_33b11f8e896a7a 1-127,135-154,156-164,175-308
+apps/web/src/views/aeo/ScoreBars.svelte
+  s_45b8cd58912437::t_3797aa0e06d6ac 1-54
+apps/web/src/views/aeo/aeo.ts
+  s_45b8cd58912437::t_d1496783eb4dc8 1-146
+apps/web/src/views/aeo/CompetitorPanel.svelte
+  s_45b8cd58912437::t_c4f9f267e94649 1-179
+  s_45b8cd58912437::t_d2d455003d794b 180-190
+apps/web/src/views/aeo/aeo.test.ts
+  s_45b8cd58912437::t_a97613a8089720 1-126
+apps/web/src/views/brand/types.ts
+  s_45b8cd58912437::t_98e01c8891dcad 1-40
+apps/web/package.json
+  s_45b8cd58912437::t_a75bbfaec0c7a3 10-12,15,18
+  s_45b8cd58912437::t_436c7ddcf08122 9,22-26
+apps/web/src/views/aeo/GscSourceControl.svelte
+  s_45b8cd58912437::t_25eb09ba676e44 1-349
+apps/web/src/views/brand/RuleItem.svelte
+  s_45b8cd58912437::t_1cdf40568519aa 35
+  s_45b8cd58912437::t_edb37662a159bf 1-34,36-121,123-210,214-253
+  s_45b8cd58912437::t_1a3056c041e7a5 122,211-213
+apps/web/src/lib/api/types/signals.ts
+  s_45b8cd58912437::t_377c25deb37796 306
+  s_45b8cd58912437::t_44b743511a69b7 1-305,307-462
+apps/web/src/main.ts
+  s_45b8cd58912437::t_94391cbf1a5b8d 3
+apps/web/src/lib/api/types/runs.ts
+  s_45b8cd58912437::t_5883081c959854 1-519
+apps/web/src/views/aeo/priority.test.ts
+  s_45b8cd58912437::t_785a9a5935a0c7 1-8,10-23,25-77
+  s_45b8cd58912437::t_ba15ca6c45ab8a 9,24
+apps/web/src/views/brand/RulesQueue.svelte
+  s_45b8cd58912437::t_73395d2399f52c 1-138
+apps/web/src/views/inbox/InvariantList.svelte
+  s_45b8cd58912437::t_43ff06f7569dbc 15
+  s_45b8cd58912437::t_be5772d751ee34 1-14,16-60
+apps/web/src/views/runs/console.ts
+  s_45b8cd58912437::t_d5d06ae17a65ed 363-452
+  s_45b8cd58912437::t_8078a1d83637be 1-278,283-284,291,293-362
+  s_45b8cd58912437::t_0b38e0b934af19 470-485
+  s_45b8cd58912437::t_5be0a9ff648db9 279-282,285-290,292
+  s_45b8cd58912437::t_88f7bc99c2193d 453-469
+apps/web/src/views/inbox/HunkCard.svelte
+  s_45b8cd58912437::t_4e65b64c43c941 12,48,130,257-262,469-472,474-483
+  s_45b8cd58912437::t_3508cbe828314d 141-142,232
+  s_45b8cd58912437::t_a36b5e844481a0 149,152
+  s_45b8cd58912437::t_fae96cbee8fa83 268,278
+  s_45b8cd58912437::t_2871f6e8a42bb1 1-11,13-47,49-129,131-140,143-148,150-151,153-231,233-256,263-267,269-277,279-468,473,484-537
+apps/web/src/lib/api/events.ts
+  s_45b8cd58912437::t_cf3823b47eae0b 1-32
+apps/web/src/styles/base.css
+  s_45b8cd58912437::t_94391cbf1a5b8d 1-199
+apps/web/src/views/runs/HealthAlerts.svelte
+  s_45b8cd58912437::t_31864e84aaed7b 1-18,21-24,38-76,78,87-180,186-245
+  s_45b8cd58912437::t_f417c43e53f054 19-20,25-37,77,79-86,181-185
+apps/web/src/lib/api/types/common.ts
+  s_45b8cd58912437::t_c0cf3c5aad0237 1-82
+apps/web/src/lib/ui/EmptyState.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-24
+apps/web/src/views/runs/ManualTriggers.svelte
+  s_45b8cd58912437::t_0a17d4bca94bdb 1-466
+apps/web/e2e/fixtures.ts
+  s_45b8cd58912437::t_464a37cd715571 1-95,99-120,124-186,190-193,195,197-198,201,209-212,217-221,223-276
+  s_45b8cd58912437::t_a9a4d368671865 96-98,121-123,187-189,194,196,199-200,202-208,213-216,222
+apps/api/src/feedback/context.ts
+  s_45b8cd58912437::t_d67e30b3a0ca61 4,123-128
+apps/web/src/views/brand/LocksSection.svelte
+  s_45b8cd58912437::t_5fcd3821d41be9 1-119,121-264
+  s_45b8cd58912437::t_ecb6f251139ec4 120
+apps/web/src/views/evals/EvalsView.svelte
+  s_45b8cd58912437::t_b20b90e8bc0f4e 78-79
+  s_45b8cd58912437::t_5686b0257c3a49 2-77,82-103
+  s_45b8cd58912437::t_8352bd69ef472b 80-81
+  s_45b8cd58912437::t_ad9233f2cadde4 1
+apps/web/src/lib/sse.svelte.ts
+  s_45b8cd58912437::t_955e7842393520 1-119
+apps/web/src/lib/ui/Toasts.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-75
+apps/web/src/views/brand/Section.svelte
+  s_45b8cd58912437::t_4c5d57ae10d928 15,35-38
+  s_45b8cd58912437::t_de7dcb9dc124ab 1-14,16-34,39-62
+apps/web/src/views/aeo/types.ts
+  s_45b8cd58912437::t_ff5ab4586b6109 1-31
+apps/web/src/lib/api/signals.ts
+  s_45b8cd58912437::t_c2696315e1cca9 1-39
+apps/web/src/views/aeo/AeoView.svelte
+  s_45b8cd58912437::t_ba15ca6c45ab8a 285
+  s_45b8cd58912437::t_d3934f362f0189 2,4-21,28,30-284,286-338
+  s_45b8cd58912437::t_cc878efe775859 3,22-27,29
+  s_45b8cd58912437::t_eff899dde32f1c 1
+apps/web/src/views/inbox/EvidenceBanner.svelte
+  s_45b8cd58912437::t_cd10b740f63953 123
+  s_45b8cd58912437::t_e6e29d263c8108 22-25
+  s_45b8cd58912437::t_0b3165722c1f32 1-21,26-122,124-241
+apps/web/src/lib/ui/Badge.svelte
+  s_45b8cd58912437::t_3ebe0e60ca3c1b 4,40-41
+  s_45b8cd58912437::t_e6612765872ac1 1-3,5-39,42-46
+apps/web/src/lib/ui/ExternalLink.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-15
+apps/web/src/lib/ui/Modal.svelte
+  s_45b8cd58912437::t_3ebe0e60ca3c1b 22,41,49
+  s_45b8cd58912437::t_e6612765872ac1 1-21,23-40,42-48,50-112
+apps/api/package.json
+  s_45b8cd58912437::t_d5d06ae17a65ed 16
+  s_45b8cd58912437::t_7588cec088a62e 15,17
+apps/web/src/views/aeo/AeoMatrix.svelte
+  s_45b8cd58912437::t_c8673ead9d70ab 53-59,159
+  s_45b8cd58912437::t_ba15ca6c45ab8a 121
+  s_45b8cd58912437::t_385668e6eff265 1-52,60-120,122-158,160-190
+apps/web/src/lib/api/gsc.ts
+  s_45b8cd58912437::t_39838774c94865 1-18
+README.md
+  s_45b8cd58912437::t_9989ff4ad7e839 1-29,32-48,52,54-55,57-109,111,116-183,193-201,204-217,222-227,229-231,234-235,240-286,292-293,295-296,299-301
+  s_45b8cd58912437::t_28b04292919ed4 232-233
+  s_45b8cd58912437::t_24a148a92160a4 53,56
+  s_45b8cd58912437::t_046d9c87a7843e 110,113-115,184-192,202-203,294
+  s_45b8cd58912437::t_17971b0ed740e4 221
+  s_45b8cd58912437::t_edd55c10b95ea3 218-220,236-239,287-291,297-298
+  s_45b8cd58912437::t_2b976813e8d6db 228
+  s_45b8cd58912437::t_29611d01a58f68 30-31,49-51,112
+apps/web/src/lib/api/brand.ts
+  s_45b8cd58912437::t_12cd01c726dd61 1-43
+apps/web/src/views/brand/settings-form.test.ts
+  s_45b8cd58912437::t_3c227cfb150530 2,88-94
+  s_45b8cd58912437::t_67d71b8958f97b 1,3-87,95-96
+apps/api/src/scripts/m2-smoke.ts
+  s_45b8cd58912437::t_5ffb4bf7ee2826 24,32,535
+  s_45b8cd58912437::t_d5d06ae17a65ed 34
+apps/web/src/views/brand/OfferFinding.svelte
+  s_45b8cd58912437::t_26bd671aae868d 2,25,37,152
+  s_45b8cd58912437::t_b7a8a304e0f90c 1,3-24,26-36,38-151,153-300
+apps/web/src/views/runs/PublicationsInspector.svelte
+  s_45b8cd58912437::t_44583c9a2ea509 1-155,157,159-207
+  s_45b8cd58912437::t_39dcc799002da2 156,158
+apps/web/src/views/evals/DeltaText.svelte
+  s_45b8cd58912437::t_adc6898f77e7ba 1-32
+apps/web/src/views/evals/SuiteRunsList.svelte
+  s_45b8cd58912437::t_091420a59f8ba3 2,8,50
+  s_45b8cd58912437::t_db2cf178b0608d 1,3-7,9-49,51-104
+apps/web/src/views/evals/NegativeControlsSection.svelte
+  s_45b8cd58912437::t_d59a514169e9a3 1,3-6,8-13,15,18-109,111-113,115-129,131-146,148-235
+  s_45b8cd58912437::t_2e3f3215b3bf35 2,7
+  s_45b8cd58912437::t_03b43a11cff215 110,114,130
+  s_45b8cd58912437::t_8352bd69ef472b 147
+  s_45b8cd58912437::t_ba0da6f770ec52 14,16-17
+apps/web/src/App.svelte
+  s_45b8cd58912437::t_70d47b0d5bfe86 113,116-125
+  s_45b8cd58912437::t_4cb58002d3baa6 20-21,23-24,26-56,59-109
+  s_45b8cd58912437::t_5674ffe17bca3b 2-19,22,25,110-112,114-115,126
+apps/web/src/views/brand/brand-format.ts
+  s_45b8cd58912437::t_367b9b7d532ae3 6-22
+  s_45b8cd58912437::t_2945faace30992 1-5,23-83,94-146,148-270,272-274,276-361
+  s_45b8cd58912437::t_4c5fb7b8d5d524 271
+  s_45b8cd58912437::t_c176fd7375e14f 275
+  s_45b8cd58912437::t_1cdf40568519aa 84-93,147
+apps/web/src/views/evals/evals.ts
+  s_45b8cd58912437::t_175a92666a3d34 1-2,4,16-29,40-61,63-91,95,97,101-112,114-119,122-124,127-131,134-180,182,188-201,207,209-233,235-262,264-267,269-271,276-281,284,286-318,320-322,324-326,332-333,335-336,339-341,344-348,350-352,354-361,363-367,369,371-377,386-388,390,392-396,398-408,414-415,420,423,425-426,433,437,445-446,450-452,456-477,480-482,484-489,493-498
+  s_45b8cd58912437::t_03b43a11cff215 15,30-39
+  s_45b8cd58912437::t_8352bd69ef472b 202-206,422,429
+  s_45b8cd58912437::t_6f1868dae65171 3,5-14,62,92-94,96,98-100,113,120-121,125-126,132-133,181,183-187,208,234,263,268,272-275,282-283,285,319,323,327-331,334,337-338,342-343,349,353,362,368,370,378-385,389,391,397,409-413,416-419,421,424,427-428,430-432,434-436,438-444,447-449,453-455,478-479,483,490-492
+apps/api/src/scripts/lib/workspace-clone.ts
+  s_45b8cd58912437::t_f751ee532b8b6b 435-439
+  s_45b8cd58912437::t_d866f94fb17539 281,284,286
+  s_45b8cd58912437::t_7a2b8ff750e82f 1-17,19-203,205-214,216-217,219-242,244-267,270-271,274-278,280,291-301,303-434,440-533,545-549,552-591,594-665
+  s_45b8cd58912437::t_ea423b12d59035 18,268,290,302,592-593
+  s_45b8cd58912437::t_7302dfe02ed90f 204,215,218,243,269,272-273,279,282-283,285,287-289
+  s_45b8cd58912437::t_48f2e677cf1d20 534-544,550-551
+apps/web/src/views/runs/types.ts
+  s_45b8cd58912437::t_1ee72b4a63e781 1-11
+  s_45b8cd58912437::t_d09929f2ca776d 12
+docs/m2-api.md
+  s_45b8cd58912437::t_03dc74f2f3e189 15
+  s_45b8cd58912437::t_28b04292919ed4 62
+apps/web/src/lib/api/types/adapter.ts
+  s_45b8cd58912437::t_ea68a2274a5a72 1-5
+apps/web/src/views/inbox/logic.ts
+  s_45b8cd58912437::t_7825cb71ae703a 73-98
+  s_45b8cd58912437::t_8db279ad55dc95 1-72,99-254
+apps/web/src/views/brand/FactStore.svelte
+  s_45b8cd58912437::t_0d3ba9e4e5446f 1,3-22,24-243
+  s_45b8cd58912437::t_50c43eb87ddf94 2,23
+apps/web/src/views/evals/Glance.svelte
+  s_45b8cd58912437::t_8352bd69ef472b 79
+  s_45b8cd58912437::t_aa34055539ec91 1-78,80-121
+apps/web/src/lib/diff.ts
+  s_45b8cd58912437::t_a5f836b0f5cc58 1-196,257-260,262-304,306-323
+  s_45b8cd58912437::t_3a17081cd2df51 305
+  s_45b8cd58912437::t_95bafca9c5b047 197-256,261
+apps/web/src/views/aeo/PriorityTable.svelte
+  s_45b8cd58912437::t_35889deac51ef7 1-82,84-233,236,241,247-324
+  s_45b8cd58912437::t_367b9b7d532ae3 83
+  s_45b8cd58912437::t_ba15ca6c45ab8a 234-235,237-240,242-246
+apps/web/src/lib/toast.svelte.ts
+  s_45b8cd58912437::t_f25cd3e8cff5bd 1-34
+apps/web/src/views/evals/SuiteResult.svelte
+  s_45b8cd58912437::t_db2cf178b0608d 1-146
+apps/web/e2e/env.ts
+  s_45b8cd58912437::t_b9dbbae0ec53dc 1-32
+apps/web/src/views/aeo/AeoCell.svelte
+  s_45b8cd58912437::t_ba15ca6c45ab8a 51,145-148
+  s_45b8cd58912437::t_38589a4e86f5ba 1-23,25-26,28-50,52-144,149-160
+  s_45b8cd58912437::t_2769023ba0ce77 24,27
+apps/web/src/views/inbox/InboxView.svelte
+  s_45b8cd58912437::t_b24d708fa265f0 2-75
+  s_45b8cd58912437::t_6fdad7857c1c8f 1
+apps/web/src/lib/router.svelte.ts
+  s_45b8cd58912437::t_8ece886fd8323a 1-75
+apps/web/src/views/runs/StatusDot.svelte
+  s_45b8cd58912437::t_c402072c742cb2 1-38
+apps/web/src/views/runs/StepTimeline.svelte
+  s_45b8cd58912437::t_614376ec8d607d 1-117,119-173,177-189,191-301
+  s_45b8cd58912437::t_39dcc799002da2 118,174-176,190
+apps/web/src/lib/api.ts
+  s_45b8cd58912437::t_cf3823b47eae0b 1-14
+apps/web/src/styles/tokens.css
+  s_45b8cd58912437::t_94391cbf1a5b8d 1-74
+apps/web/e2e/global-setup.ts
+  s_45b8cd58912437::t_7a2cce69e4896e 1-73
+apps/web/src/views/runs/CostLedger.svelte
+  s_45b8cd58912437::t_39dcc799002da2 136,221
+  s_45b8cd58912437::t_9baf1995563f25 1-15,17-49,52-95,98-135,137-150,152-220,222-234
+  s_45b8cd58912437::t_377c25deb37796 16,50-51,96-97,151
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_45b8cd58912437::t_ab49fe27d2e7e1 1-79,81,84-94,96-181,192-221
+  s_45b8cd58912437::t_43ff06f7569dbc 80,82-83,95,182-191
+apps/web/src/views/evals/evals.test.ts
+  s_45b8cd58912437::t_9dc28009e8387a 1,3-4,6-9,11-14,16-81,93-146,152-158,167-168,170-180,187-190,192-219,222-243,245,247-253,255,259-289
+  s_45b8cd58912437::t_8352bd69ef472b 15,147-151,246
+  s_45b8cd58912437::t_03eba5631a097d 2,5,159-166,169,181-186,191,220-221,244,254,256-258
+  s_45b8cd58912437::t_03b43a11cff215 10,82-92
+apps/web/src/views/runs/runs-console.svelte.ts
+  s_45b8cd58912437::t_7c983235e9ad75 1-185
+apps/web/src/views/inbox/UnifiedDiff.svelte
+  s_45b8cd58912437::t_8e48bb49b362b8 3,21-22
+  s_45b8cd58912437::t_d0ac94394042f2 1-2,4-20,23-61
+apps/web/src/lib/shell/TopBar.svelte
+  s_45b8cd58912437::t_f8eebbb98eef7c 23-25
+  s_45b8cd58912437::t_4cb58002d3baa6 62-79
+  s_45b8cd58912437::t_70d47b0d5bfe86 15,57,81,87-96
+  s_45b8cd58912437::t_7edca4b8dff4ac 1-14,16-22,26-56,58-61,80,82-86,97
+apps/web/src/views/evals/state.svelte.ts
+  s_45b8cd58912437::t_fc8686203b46f5 2-3,5-16,18,20-21,26,29-32,34,36-38,42,45,47,50,53,55-57,59,61,74-75,80
+  s_45b8cd58912437::t_55a536d34279b3 66-69
+  s_45b8cd58912437::t_0518033e6576f8 1,4,17,19,22-25,27-28,33,35,39-41,49,51-52,54,58,60,62-65,70-73,76-79,81-85
+  s_45b8cd58912437::t_c82f3c7ad35da8 43-44,46,48
+apps/api/src/scripts/m2-verify.ts
+  s_45b8cd58912437::t_d67e30b3a0ca61 6,141,144
+apps/web/src/views/evals/ClaimTally.svelte
+  s_45b8cd58912437::t_adc6898f77e7ba 1-43
+apps/web/src/lib/diff.test.ts
+  s_45b8cd58912437::t_31fc20f9203161 250
+  s_45b8cd58912437::t_23b4c81d3ca5bc 1-117,132-249,251-261
+  s_45b8cd58912437::t_3e0e5b0068ef7a 118-131
+apps/web/src/views/brand/ProfileSection.svelte
+  s_45b8cd58912437::t_05897607a397d4 1-8,10-29,34-35,37-61,63-70,72-116,118-159,161-323
+  s_45b8cd58912437::t_367b9b7d532ae3 9,62,117
+  s_45b8cd58912437::t_dca564bcce78d4 71
+  s_45b8cd58912437::t_4e2ac61d1e1384 30-33,36,160
+apps/web/src/lib/shell/NavRail.svelte
+  s_45b8cd58912437::t_70d47b0d5bfe86 42,48,55,64,67,72,77,81,84-118
+  s_45b8cd58912437::t_45a17116af13cd 1-41,43-47,49-54,56-63,65-66,68-71,73-76,78-80,82-83,119
+apps/web/src/views/brand/brand-format.test.ts
+  s_45b8cd58912437::t_1cdf40568519aa 52-54
+  s_45b8cd58912437::t_367b9b7d532ae3 11,17,176-189
+  s_45b8cd58912437::t_9386d500a765dd 1-10,12-16,18-51,55-175,190-191
+apps/web/src/views/brand/SiteFindings.svelte
+  s_45b8cd58912437::t_72a818c39e3766 1-41,43-58,62-107,109,111-123
+  s_45b8cd58912437::t_eb0dd6314b2f29 42,59-61,108,110
+  s_45b8cd58912437::t_1ba902ec96db66 124-129
+apps/web/src/lib/api/types/evals.ts
+  s_45b8cd58912437::t_163ec48578bda2 1-406
+apps/web/src/views/aeo/TrendCell.svelte
+  s_45b8cd58912437::t_cc2d079476f273 9
+  s_45b8cd58912437::t_23c9db2a003463 1-8,10-81
+apps/web/src/views/inbox/ClaimList.svelte
+  s_45b8cd58912437::t_576f70a5282782 1-2,4,6-35,38-41,43-103
+  s_45b8cd58912437::t_4e65b64c43c941 3,5,36,42
+  s_45b8cd58912437::t_43ff06f7569dbc 37
+apps/web/src/views/inbox/PublishModal.svelte
+  s_45b8cd58912437::t_ce3608c3455da1 182
+  s_45b8cd58912437::t_3508cbe828314d 23,127
+  s_45b8cd58912437::t_62590ce29e8856 1-22,24-30,34-126,128-167,205-263,270-335
+  s_45b8cd58912437::t_b3e01539e3f0ae 31-33,168-181,183-194,196-204,264-269
+  s_45b8cd58912437::t_36208c45e2e967 195
+apps/web/src/views/aeo/SampleList.svelte
+  s_45b8cd58912437::t_0a24553ba972ae 1-7,11-32,34-46,48-52,54-63,65-142
+  s_45b8cd58912437::t_c37bec2adf5e2e 47,53
+  s_45b8cd58912437::t_2769023ba0ce77 8-10,33,64
+.env.example
+  s_45b8cd58912437::t_03dc74f2f3e189 29
+apps/web/src/lib/api/types/ops.ts
+  s_45b8cd58912437::t_0840115f1df379 1-518
+apps/web/src/views/evals/Section.svelte
+  s_45b8cd58912437::t_adc6898f77e7ba 1-53
+apps/web/src/views/brand/Quote.svelte
+  s_45b8cd58912437::t_367b9b7d532ae3 4,19
+  s_45b8cd58912437::t_fce56dfecad35a 1-3,5-18,20-56
+apps/web/src/lib/api/types/webhook.ts
+  s_45b8cd58912437::t_763308f772c49b 1-63
+apps/web/index.html
+  s_45b8cd58912437::t_94391cbf1a5b8d 6-13
+apps/web/src/views/runs/RunsView.svelte
+  s_45b8cd58912437::t_12acfc37606698 2-98
+  s_45b8cd58912437::t_655a9fd10c45ae 1
+apps/web/e2e/.gitignore
+  s_45b8cd58912437::t_e106cd4b146eee 1-2
+apps/web/src/lib/format.ts
+  s_45b8cd58912437::t_f25cd3e8cff5bd 1-114
+apps/web/src/lib/ui/Segmented.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-69
+apps/web/src/views/runs/console.test.ts
+  s_45b8cd58912437::t_0b38e0b934af19 4,325-331
+  s_45b8cd58912437::t_9fd4be4d5a4f0a 1-3,5-6,10-15,18-223,225,229-277,332-333
+  s_45b8cd58912437::t_d5d06ae17a65ed 7,9,16-17,278-313
+  s_45b8cd58912437::t_88f7bc99c2193d 8,314-324
+  s_45b8cd58912437::t_5be0a9ff648db9 224,226-228
+apps/web/src/views/inbox/ProofDiff.svelte
+  s_45b8cd58912437::t_d49d191dad740d 13-20
+  s_45b8cd58912437::t_275f0bb275e09e 36
+  s_45b8cd58912437::t_83b6e6bf302da4 1-12,21-35,37-120
+apps/web/e2e/tsconfig.json
+  s_45b8cd58912437::t_cb45135dd2d255 1-9
+apps/web/src/lib/api/runs.ts
+  s_45b8cd58912437::t_501a121939fd2f 1-86
+apps/web/playwright.config.ts
+  s_45b8cd58912437::t_ab130d775a1ffe 1-36
+apps/web/src/views/evals/RoundsSection.svelte
+  s_45b8cd58912437::t_8352bd69ef472b 11,54,204,215,240
+  s_45b8cd58912437::t_45b83ebe1bdb5d 85
+  s_45b8cd58912437::t_d246d3e1d1fc92 83-84,86-88
+  s_45b8cd58912437::t_03b43a11cff215 167,186
+  s_45b8cd58912437::t_c70203f96bb216 224-227
+  s_45b8cd58912437::t_637943c6f16e79 1-2,4-10,12-23,25-53,55-82,89-166,168-185,187-203,205-214,216-223,228-239,241-315,317-345
+  s_45b8cd58912437::t_8b4ffb10908e89 24
+  s_45b8cd58912437::t_2e3f3215b3bf35 3
+  s_45b8cd58912437::t_5dc9813fe1f5b2 316
+apps/web/e2e/flow.spec.ts
+  s_45b8cd58912437::t_1dbbf8c01fe15b 170-171
+  s_45b8cd58912437::t_292a1c06bab695 46-47,57,79,81,117,140,201-202
+  s_45b8cd58912437::t_11559402552e9b 1-45,48-56,58-78,80,82-116,118-125,130-139,141-169,172-200,203-213
+  s_45b8cd58912437::t_5c40296edaba0f 126-129
+apps/web/src/lib/ui/Loading.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-33
+apps/web/src/views/brand/SettingsForm.svelte
+  s_45b8cd58912437::t_7b173500206ff9 1-3,5-11,13-100,102-181,183-185,187-196,198-241,257-357,362-383
+  s_45b8cd58912437::t_3c227cfb150530 4,12,101
+  s_45b8cd58912437::t_367b9b7d532ae3 182,186,197,242-256,358-361
+apps/web/src/views/inbox/RunQueue.svelte
+  s_45b8cd58912437::t_b9e30b362e01ad 1-203
+  s_45b8cd58912437::t_c2a594c578a59f 204-206
+apps/web/src/views/brand/ClusterFinding.svelte
+  s_45b8cd58912437::t_ff160899ea9db0 11-14,17,20,22,25,30-43,45-52,54-61,96,110,119,121-123,125-126,128,130-135,147,150,152-168
+  s_45b8cd58912437::t_4f47aec0cd2a2c 1-10,15-16,18-19,21,23-24,26-29,44,53,62-95,97-109,111-118,120,124,127,129,136-146,148-149,151,169-181
+apps/web/src/lib/ui/Panel.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-55
+apps/web/tsconfig.json
+  s_45b8cd58912437::t_51c6458f4e8894 17,20,27
+  s_45b8cd58912437::t_436c7ddcf08122 12-16,18-19,21-23,25-26,28
+apps/web/src/lib/api/types/gsc.ts
+  s_45b8cd58912437::t_2892a424a5dbf1 1-50
+apps/web/e2e/views.spec.ts
+  s_45b8cd58912437::t_6cd017e21f4cff 1-53
+apps/web/src/lib/api/types/brand.ts
+  s_45b8cd58912437::t_f405ab4d35c010 1-228
+apps/web/src/lib/api/evals.ts
+  s_45b8cd58912437::t_bdb79c8ea41223 1-41
+apps/web/src/views/runs/HealthStrip.svelte
+  s_45b8cd58912437::t_4aeb2d5e643b36 1-103,105,110-163,165-180,182-183,185-304,306-419
+  s_45b8cd58912437::t_ad8b89575f45b2 104,106-109,181,184
+  s_45b8cd58912437::t_0b537ad86c4dc2 164
+  s_45b8cd58912437::t_39dcc799002da2 305
+apps/api/src/api/web-contract.typetest.ts
+  s_45b8cd58912437::t_ff80243b2887d7 83-89,103-105,155,171,189-191,237,271-272
+  s_45b8cd58912437::t_4612ac3a17c3de 1-82,90-102,106-154,156-170,172-188,192-230,232-236,238-270,273-283
+  s_45b8cd58912437::t_62d7f218abf978 231
+apps/web/src/lib/ui/Button.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-92
+apps/web/src/views/inbox/logic.test.ts
+  s_45b8cd58912437::t_4e65b64c43c941 12-14
+  s_45b8cd58912437::t_a6ca13c1c4f841 108-124
+  s_45b8cd58912437::t_d64e12d4132a47 1-11,15-107,125-157
+apps/web/src/lib/format.test.ts
+  s_45b8cd58912437::t_f25cd3e8cff5bd 1-44
+apps/api/src/scripts/e2e-workspace.ts
+  s_45b8cd58912437::t_553de9de5a103f 1-74
+apps/web/src/lib/api/http.ts
+  s_45b8cd58912437::t_5eca8205901c36 1-101
+apps/web/e2e/global-teardown.ts
+  s_45b8cd58912437::t_aae8e4ac9912de 1-29
+apps/web/src/views/evals/EvalCaseRow.svelte
+  s_45b8cd58912437::t_6df96ebf25985e 16,24-25,43,148-154
+  s_45b8cd58912437::t_5dc9813fe1f5b2 67-68,79,159,180,183
+  s_45b8cd58912437::t_2e3f3215b3bf35 3,6
+  s_45b8cd58912437::t_9f83e86dd9f788 69,109,179,181-182
+  s_45b8cd58912437::t_03b43a11cff215 76,86
+  s_45b8cd58912437::t_aae6c1f8ae1df6 1-2,4-5,7-15,17-23,26-39,41-42,44-66,70-75,77-78,80-85,87-108,110-147,155-158,160-178,184-222
+  s_45b8cd58912437::t_d2269dbbafa4ac 40
+apps/web/src/lib/ui/ErrorNotice.svelte
+  s_45b8cd58912437::t_e6612765872ac1 1-35
+apps/web/src/lib/api/ops.ts
+  s_45b8cd58912437::t_a5f07ae25bf5c2 1-62
+docs/m3-contracts.md
+  s_45b8cd58912437::t_28b04292919ed4 146
+  s_45b8cd58912437::t_b5b186cb93bb5e 1-145,147-151
+apps/web/e2e/harness.spec.ts
+  s_45b8cd58912437::t_1f2a8e12aca233 13-14
+  s_45b8cd58912437::t_25da9329d070fc 1-12,15-79
+apps/web/src/views/inbox/PublicationList.svelte
+  s_45b8cd58912437::t_746d9128b5762a 1-28,30-31,33-35,37-55
+  s_45b8cd58912437::t_cd10b740f63953 29,32,36
+apps/web/src/lib/api/webhook.ts
+  s_45b8cd58912437::t_eea0fcd17dbbbc 1-16
+apps/web/src/views/brand/settings-form.ts
+  s_45b8cd58912437::t_3c227cfb150530 140-157
+  s_45b8cd58912437::t_cb9f704079974b 1-4,6-7,10,12-16,18-67,70-76,78-104,107-112,114-139
+  s_45b8cd58912437::t_646879a15782c7 5,8-9,11,17,68-69,77,105-106,113
+apps/web/src/lib/resource.svelte.ts
+  s_45b8cd58912437::t_f25cd3e8cff5bd 1-65
+apps/web/src/lib/workspace.svelte.ts
+  s_45b8cd58912437::t_8ece886fd8323a 1-33,36-54
+  s_45b8cd58912437::t_f8eebbb98eef7c 34-35
+apps/web/src/lib/api/workspaces.ts
+  s_45b8cd58912437::t_cf3823b47eae0b 1-59
+apps/web/src/views/evals/CasesSection.svelte
+  s_45b8cd58912437::t_ab32d991b092e5 1,3-32,63-89,94-131,133-149,153-154
+  s_45b8cd58912437::t_6df96ebf25985e 2,33-62,90-93,132,150-152
+apps/api/src/routes/gsc.ts
+  s_45b8cd58912437::t_c4317cd1baae6f 46,48-51
+apps/web/src/lib/router.test.ts
+  s_45b8cd58912437::t_8ece886fd8323a 1-20
+apps/web/src/views/aeo/priority.ts
+  s_45b8cd58912437::t_8663121fdaac83 1-29,31-34,36-40,42-86,88-93,95-111,113-117
+  s_45b8cd58912437::t_e009762c2e2c6f 112
+  s_45b8cd58912437::t_ba15ca6c45ab8a 30,35,41
+  s_45b8cd58912437::t_367b9b7d532ae3 87
+  s_45b8cd58912437::t_cc2d079476f273 94
+apps/web/vite.config.ts
+  s_45b8cd58912437::t_436c7ddcf08122 2-6,10-21
+apps/web/src/views/runs/CooldownsLocks.svelte
+  s_45b8cd58912437::t_39dcc799002da2 26-29,48-49,80-83,100,104,134-142
+  s_45b8cd58912437::t_1b8b932d242291 1-25,30-47,50-79,84-99,101-103,105-133,143-169
+apps/web/src/views/inbox/ActionBar.svelte
+  s_45b8cd58912437::t_b3e01539e3f0ae 153
+  s_45b8cd58912437::t_3508cbe828314d 117
+  s_45b8cd58912437::t_75855136e5d62a 1-16,18-56,58-116,118-124,127,129-152,154-288,291-294,299-400
+  s_45b8cd58912437::t_5b35c651c54c7e 17,57,125-126,128,289-290,295-298
+apps/web/src/views/brand/BrandView.svelte
+  s_45b8cd58912437::t_367b9b7d532ae3 72,147
+  s_45b8cd58912437::t_d55f9a098f2cb8 93,95-114
+  s_45b8cd58912437::t_a41478173da0a7 2-71,73-92,94,115-146,148-171,174-262
+  s_45b8cd58912437::t_eecaccaab000b4 1,172-173
+apps/web/src/views/evals/SuiteRunDetail.svelte
+  s_45b8cd58912437::t_db2cf178b0608d 1-22
+apps/web/src/lib/shell/ConnectionIndicator.svelte
+  s_45b8cd58912437::t_0cf5622c2efb6f 1-56
+package.json
+  s_45b8cd58912437::t_19e3f8dabf6473 10-13,20-21
+packages/shared/package.json
+  s_45b8cd58912437::t_f0132fcd3fb35b 8-11,14-15
+pnpm-lock.yaml
+  s_45b8cd58912437::t_498987bc24ab76 235-238,240-242,249-251,264-266,783-787,1382-1391,1916-1919,2398-2403
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c7240c46ef6a21e18a66cb2635707f6422748eba",
+  "prompts": {},
+  "sessions": {
+    "s_45b8cd58912437": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "798bc108-b5c9-4811-b100-2aa34dcf6aa0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
