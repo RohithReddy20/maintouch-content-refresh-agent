@@ -1,0 +1,373 @@
+apps/api/src/evals/runner.ts
+  s_45b8cd58912437::t_d0e5fcd5fda43e 77,79-80,220-222,226-245,260-262,530-533,543
+  s_45b8cd58912437::t_53e047f110a17e 28,384-385,396,404-406
+  s_45b8cd58912437::t_87fbf08bcbd5e7 534-542
+  s_45b8cd58912437::t_d68f14aa8c37be 1-27,29-76,78,81-219,223-225,246-259,263-383,386-395,397-403,407-529,544-593
+apps/api/src/gsc/oauth.ts
+  s_45b8cd58912437::t_916280416e2785 162-169
+  s_45b8cd58912437::t_f06852de150071 1-161,170-463
+apps/api/src/routes/server.test.ts
+  s_45b8cd58912437::t_13002a5b0c78ad 1-3,5-6,10-36,51-53,64-185
+  s_45b8cd58912437::t_5041be00359ae6 4,7-9,37-50,54-63
+apps/api/src/evals/rounds.ts
+  s_45b8cd58912437::t_52e659edd89477 1-239,242,245-248
+  s_45b8cd58912437::t_c5a08d0e653244 240-241,243-244
+apps/api/src/health/test-support.ts
+  s_45b8cd58912437::t_60f45a73e48fe2 1-231,235-242,244-247,249-260
+  s_45b8cd58912437::t_cfedb397140163 232-234,243,248
+apps/api/src/api/errors.test.ts
+  s_45b8cd58912437::t_85f457fc31889d 1-3,5-23,42-66,83-94,99-100
+  s_45b8cd58912437::t_b4a11c934eeda1 4,24-41,67-82,95-98
+apps/api/src/cms/github.ts
+  s_45b8cd58912437::t_b0212df5ffe03e 1-17,19-34,36-729
+  s_45b8cd58912437::t_10319320ba9ef8 18,35
+docs/m2-contracts.md
+  s_45b8cd58912437::t_83bd2718c4354d 1-311
+apps/api/src/llm/cli.test.ts
+  s_45b8cd58912437::t_f4361c0d06fde3 145-147,289-290
+apps/api/src/aeo/stability.test.ts
+  s_45b8cd58912437::t_d80216f6339b75 3,104-138
+  s_45b8cd58912437::t_245d7d39975397 139
+apps/api/src/api/validate.ts
+  s_45b8cd58912437::t_6f076fbcc55ce3 42-43
+  s_45b8cd58912437::t_17ab0155fe8945 1-41,44-66
+apps/api/src/db/schema.ts
+  s_45b8cd58912437::t_fa554e2ee881b5 36-38,84-86,88-91,93-103,160-161,163,185-191,230,234-236,238-241,356-362,512-515,523-560
+  s_45b8cd58912437::t_2decd0d458adce 561-563
+apps/api/src/cms/document.ts
+  s_45b8cd58912437::t_d313452ab560a1 1-83
+apps/api/src/api/queries/brand.ts
+  s_45b8cd58912437::t_c5114b2b1dcd7a 1-6,8-143,145-302,304-307
+  s_45b8cd58912437::t_09619233aa92da 7,144,303
+apps/api/src/cms/webhook-receiver.ts
+  s_45b8cd58912437::t_23d0bf82c5c2a6 91
+  s_45b8cd58912437::t_914bea68b533f7 87,93,179-190,199
+  s_45b8cd58912437::t_36a656ba41950c 119-121
+  s_45b8cd58912437::t_8602b4ba5866be 1-86,88-90,92,94-118,122-178,191-198,200-294
+apps/api/src/routes/signals.ts
+  s_45b8cd58912437::t_e45aa992c7b903 1-5,7-20,23-48
+  s_45b8cd58912437::t_7297f4fef97f91 21-22
+  s_45b8cd58912437::t_779d6cdfe77bde 6
+apps/api/src/prioritize/prioritize.ts
+  s_45b8cd58912437::t_e9c10a1fc45d68 65-67,70-75,81-82,90-103,224-225
+apps/api/src/worker/crawl.ts
+  s_45b8cd58912437::t_8d45975511d970 1-94
+apps/api/src/feedback/errors.ts
+  s_45b8cd58912437::t_757b577e47ee5d 1-17
+apps/api/src/feedback/eligibility.ts
+  s_45b8cd58912437::t_9b5b7d8abf179a 1-97
+apps/api/src/health/site-findings.test.ts
+  s_45b8cd58912437::t_33be33900ca096 121-124,243,385
+  s_45b8cd58912437::t_5a73ff865b9eec 1-120,125-129,154-242,244-384,386-387
+  s_45b8cd58912437::t_f72fb1fd9d2d2b 130-153
+apps/api/src/health/monitor.test.ts
+  s_45b8cd58912437::t_89817cf2750b81 1-25,27-207
+  s_45b8cd58912437::t_80bdd23894e88c 26
+apps/api/src/routes/workspace-actions.ts
+  s_45b8cd58912437::t_bef4c6ae912577 1-222
+apps/api/src/aeo/stability.ts
+  s_45b8cd58912437::t_a5b57351b72350 37-84,138,140-141,163,169,250,296-300
+  s_45b8cd58912437::t_8ef59dbba36a51 1,4,211-220,348-362,372
+apps/api/src/scripts/m2-smoke.ts
+  s_45b8cd58912437::t_6e39c76d74196f 1-17,19-285,293-294,297,300-369,376-409,430-475,477-479,481-520,528-673,678-918
+  s_45b8cd58912437::t_d76b5e16aeeb9e 18,410-429,521-527,674-677
+  s_45b8cd58912437::t_40c64948927401 286-292,295-296,298-299
+  s_45b8cd58912437::t_14c18f9166a65b 370-375
+  s_45b8cd58912437::t_5cfc07ee5920ec 476,480
+apps/api/src/refresh/pipeline.ts
+  s_45b8cd58912437::t_bfc75afe1d34a5 634-642,658
+  s_45b8cd58912437::t_584c7f55a3f24e 7-9,38,75-79,82-83,261-265,286-287,299-304,318,325,335,643-657,659-661,663-669,671,678,691-694
+  s_45b8cd58912437::t_12497ba3a7c672 662
+apps/api/src/api/queries/pages.ts
+  s_45b8cd58912437::t_fa5f92b9b7d023 1-7,9-70,73-213
+  s_45b8cd58912437::t_b5ae5042a3436e 72
+  s_45b8cd58912437::t_8592b0cbfb51b9 8,71
+apps/api/src/feedback/context.ts
+  s_45b8cd58912437::t_e0fe00747eb096 1-136
+apps/api/src/routes/m2-flow.test.ts
+  s_45b8cd58912437::t_9044c22fa41b17 195,318-321
+  s_45b8cd58912437::t_09940827dc8a35 136,144,351
+  s_45b8cd58912437::t_6fde0d0d1bd48c 1-135,137-143,145-194,196-317,322-350,352-490
+apps/api/src/publish/service.test.ts
+  s_45b8cd58912437::t_b49f83451856da 290
+  s_45b8cd58912437::t_23d0bf82c5c2a6 476-514
+  s_45b8cd58912437::t_ca27760952c473 1-289,291-475
+apps/api/src/routes/runs.ts
+  s_45b8cd58912437::t_93cfc6029e32b3 1-41
+apps/api/src/cms/index.ts
+  s_45b8cd58912437::t_ae35eb3de733ac 1-47
+apps/api/src/refresh/judge.test.ts
+  s_45b8cd58912437::t_cebe9eafb3e864 97-117
+apps/api/src/cms/github.test.ts
+  s_45b8cd58912437::t_0cd226779fbcb7 1-101,103-135,139-618
+  s_45b8cd58912437::t_0a72e6c3b75cad 136
+  s_45b8cd58912437::t_7651dab5087837 102,137-138
+apps/api/src/api/gate.ts
+  s_45b8cd58912437::t_845c503026cfed 1,5,9-10,13-15,19,22-24,26,29,50
+  s_45b8cd58912437::t_f6195dae4bdc8f 2-4,6-8,11-12,16-18,20-21,25,27-28,30-49
+apps/api/src/health/monitor.ts
+  s_45b8cd58912437::t_29c31ece6489fd 12,93-104,215,219,232,241,262,283,361,365,379-385
+  s_45b8cd58912437::t_3d896cf9af794b 1-11,13-92,105-214,216-218,220-231,233-240,242-261,263-282,284-360,362-364,366-378,386-399
+apps/api/src/feedback/review.test.ts
+  s_45b8cd58912437::t_a563271ce843e6 17,19,310-313,315-316,344-378
+  s_45b8cd58912437::t_caac4b41641dc3 1-16,18,20-309,314,317-343,379-420
+apps/api/src/feedback/rules.test.ts
+  s_45b8cd58912437::t_e421070fdd2716 1-88,90,100-101,103-227
+  s_45b8cd58912437::t_c62a2ba2042e53 89,91-99,102
+apps/api/src/api/serialize.ts
+  s_45b8cd58912437::t_db92be06573422 1-39
+  s_45b8cd58912437::t_fc8d1de0ff767f 40-48
+apps/api/src/routes/webhook.ts
+  s_45b8cd58912437::t_bf3f73bf7fd200 1-56,58-63
+  s_45b8cd58912437::t_0b0bb8b06fbbeb 57
+apps/api/src/api/queries/signals.ts
+  s_45b8cd58912437::t_bdcbf972b75eb7 133-157,161
+  s_45b8cd58912437::t_6f27748fa2c84a 171-187,190-191
+  s_45b8cd58912437::t_5ecfb571e1155f 1-132,158-160,162-170,188-189,192-246
+apps/api/src/cms/webhook.ts
+  s_45b8cd58912437::t_7973c2f89c3bfa 1-17,19-207,209-215,218-219,222-352
+  s_45b8cd58912437::t_35f131ec8b8ec6 18,208,216-217,220-221
+apps/api/src/routes/workspaces.ts
+  s_45b8cd58912437::t_94d318cf552d77 1-38
+apps/api/src/cms/types.ts
+  s_45b8cd58912437::t_07c007f6a5a293 1-162
+apps/api/src/api/queries/costs.ts
+  s_45b8cd58912437::t_8b21e5d8a17563 1-32,35-57,60-90,92-146
+  s_45b8cd58912437::t_69f4528709f84a 33-34,58-59,91
+apps/api/src/routes/test-helpers.ts
+  s_45b8cd58912437::t_50a1f428d6cb97 1-373
+apps/api/drizzle/0002_m2_workflow_cms_feedback.sql
+  s_45b8cd58912437::t_fa554e2ee881b5 1-60
+apps/api/src/feedback/test-support.ts
+  s_45b8cd58912437::t_685fc395b67e8a 1-193
+apps/api/src/routes/brand.test.ts
+  s_45b8cd58912437::t_4e2eb5ec8d0faa 1,3-20,22-63,65-88,91-104,106-143
+  s_45b8cd58912437::t_922df52e962480 105
+  s_45b8cd58912437::t_c6136aeefbcd90 21,64,89-90
+  s_45b8cd58912437::t_1fee4d53829eab 2
+evals/report.md
+  s_45b8cd58912437::t_896207354ec36b 355-357,359-361
+  s_45b8cd58912437::t_d0687393037908 377
+  s_45b8cd58912437::t_adc19400411642 358
+  s_45b8cd58912437::t_b79de914a8e23b 345-354,362-372
+  s_45b8cd58912437::t_ae5000534e2c97 373-376,378-411
+apps/api/src/llm/cli.ts
+  s_45b8cd58912437::t_f4361c0d06fde3 385-398,443,466
+apps/api/src/refresh/context.ts
+  s_45b8cd58912437::t_64e82318fbca3e 95-100,114-121,149
+  s_45b8cd58912437::t_e85b309c1889a2 34-35
+apps/api/src/api/queries/workspaces.ts
+  s_45b8cd58912437::t_0e63771f9e945b 1,128
+  s_45b8cd58912437::t_63a056ab3eb622 2-127,129-153
+apps/api/src/feedback/review.ts
+  s_45b8cd58912437::t_4214f179744398 6-8,31,37-45,253-256,267-268,284
+  s_45b8cd58912437::t_955518b0f6f21b 1-5,9-30,32-36,46-252,257-266,269-283,285-404
+apps/api/src/routes/events.ts
+  s_45b8cd58912437::t_ef9b1e00aa8a73 1-58,63,67,73-81
+  s_45b8cd58912437::t_c6d16f029038e0 59-62,64-66,68-72
+apps/api/src/routes/signals.test.ts
+  s_45b8cd58912437::t_414af81f75b45f 1-85,104-168
+  s_45b8cd58912437::t_6840ea23c9ec68 86-103
+apps/api/src/cms/webhook.test.ts
+  s_45b8cd58912437::t_bcd1de4abfeb6a 1-204,209,211-337
+  s_45b8cd58912437::t_353322ac20a967 210
+  s_45b8cd58912437::t_0d3221a9d199f1 205-208
+apps/api/src/worker/engine.ts
+  s_45b8cd58912437::t_bfc75afe1d34a5 18,76-80,202-204,232,246,300-304,323,332,341,349,440-442,468
+  s_45b8cd58912437::t_9231edb0232657 1-17,19-75,81-201,205-231,233-245,247-299,305-322,324-331,333-340,342-348,350-439,443-467,469-629,631-848
+  s_45b8cd58912437::t_4bfc175dbef3fd 630
+apps/api/src/cms/test-helpers.ts
+  s_45b8cd58912437::t_0eea9a5804a0b8 1-169
+apps/api/src/gsc/client.ts
+  s_45b8cd58912437::t_29399324170765 1-204
+apps/api/src/gsc/sync.ts
+  s_45b8cd58912437::t_cc19cb64f5aa9a 35-36,136-142
+  s_45b8cd58912437::t_ff1e8e65b33afb 1-34,37-135,143-214
+apps/api/src/worker/retry.test.ts
+  s_45b8cd58912437::t_d42d616108d644 73
+  s_45b8cd58912437::t_94ea5ca9cdd3cd 1-72,74-203
+apps/api/src/worker/crawl.test.ts
+  s_45b8cd58912437::t_bcaa93dd032d50 164-172
+  s_45b8cd58912437::t_e16d961be48855 1-163,173-176
+apps/api/package.json
+  s_45b8cd58912437::t_ab5d98228761e1 14-15
+  s_45b8cd58912437::t_4cbe38f59784f4 12-13
+  s_45b8cd58912437::t_fa554e2ee881b5 19
+apps/api/src/api/deps.ts
+  s_45b8cd58912437::t_5268eeefd8c0e5 1-3,6-8,14-17,19-25,28
+  s_45b8cd58912437::t_db97f53d7b029c 4-5,9-13,18,26-27,29-44
+.env.example
+  s_45b8cd58912437::t_4cbe38f59784f4 7-24
+  s_45b8cd58912437::t_559f6c922f92ae 25-30
+apps/api/src/routes/evals.ts
+  s_45b8cd58912437::t_807da077c86d7e 61-67
+  s_45b8cd58912437::t_1917a42e02216d 1-3,5-11,16-18,27,29-52,78-80
+  s_45b8cd58912437::t_d5a70de853de41 4,12-15,19-26,28,53-60,68-77
+apps/api/src/worker/test-helpers.ts
+  s_45b8cd58912437::t_d42d616108d644 128-132,134
+  s_45b8cd58912437::t_1d97dcfb440482 1-127,133,135-166
+apps/api/src/routes/events.test.ts
+  s_45b8cd58912437::t_7d004f0d6e7890 1-99
+apps/api/src/feedback/eligibility.test.ts
+  s_45b8cd58912437::t_19c45615201956 1-62
+apps/api/src/refresh/state-machine.ts
+  s_45b8cd58912437::t_997577da4abe7c 19,83-87,99-100,106,140,144-150,169-170,198,248,289-291,309,325,342,369-394,396,398-399
+apps/api/src/evals/runner.test.ts
+  s_45b8cd58912437::t_7fbb43bbd3c4f1 1-13,15-139,165-194
+  s_45b8cd58912437::t_c64d37e661b784 14
+  s_45b8cd58912437::t_3901a8c7cf7a18 140-164
+apps/api/src/refresh/judge.ts
+  s_45b8cd58912437::t_02cbef9f6f5a61 22-25
+  s_45b8cd58912437::t_c64589f0c3edb8 85-90
+apps/api/src/routes/brand.ts
+  s_45b8cd58912437::t_37058481077dcd 1-43
+apps/api/src/gsc/sync.test.ts
+  s_45b8cd58912437::t_0684025026d91f 1-25,27-167,171-245
+  s_45b8cd58912437::t_33be33900ca096 26
+  s_45b8cd58912437::t_3a4e053ce834ec 168-170
+apps/api/src/evals/rounds.test.ts
+  s_45b8cd58912437::t_5ddff4e6b82e65 1-76
+apps/api/src/health/site-findings.ts
+  s_45b8cd58912437::t_ddd43c93cc4d01 249-272
+  s_45b8cd58912437::t_29c31ece6489fd 718-719,929,977-982,988,998
+  s_45b8cd58912437::t_2aef368771e9b7 282-290,294-295
+  s_45b8cd58912437::t_b95187c6f8ebbd 100
+  s_45b8cd58912437::t_11ff0b3a24453e 334-346
+  s_45b8cd58912437::t_1bf792153ffc64 1-19,21,23,25,28-33,35-63,65-79,81-93,97-98,101-106,108-128,136-142,147,149-151,154,168-169,171-233,242-243,245,247-248,311,313,357,376-378,380-382,386-422,424-425,431-519,521-584,589-595,598-613,615-717,720-779,840,848-849,851-853,855-856,858,860,862-865,867-919,931-976,983-987,989-997,999-1004
+  s_45b8cd58912437::t_01abfff2ad1cba 20,22,27,808-812,814-835,839,845,854
+  s_45b8cd58912437::t_2fa8bbec5305a2 423,426-430,585-588,596-597,614
+  s_45b8cd58912437::t_b57981f81ba641 277-280,291-293,296-299,329,352-356
+  s_45b8cd58912437::t_1ebcc7158ca0a0 80,99,129-135,143-146,148,152-153,155-158,163,165-167,170,234-241,244,246,302-303,310,314-326,347,349-350,363-375,379
+  s_45b8cd58912437::t_5c2bdc11c09183 24,26,34,780-807,813,836-838,841-844,846-847,850,857,859,861,866,920-928,930
+  s_45b8cd58912437::t_030788d9d62650 94-96,107,159-162,164,273-275,281,304,361,385
+  s_45b8cd58912437::t_d6fb422ac98cf9 64
+  s_45b8cd58912437::t_bbaaea5bae7311 276
+  s_45b8cd58912437::t_faff8e2bc99895 300-301
+  s_45b8cd58912437::t_5f4e1359ffd279 305-309
+  s_45b8cd58912437::t_c8efbfb58063c4 312
+  s_45b8cd58912437::t_e75862136df28b 327-328
+  s_45b8cd58912437::t_84f7c18e9e6ab0 330-333
+  s_45b8cd58912437::t_f22c867c241edf 348
+  s_45b8cd58912437::t_b30428ee5a89c7 351
+  s_45b8cd58912437::t_1ae2377f617532 358-360
+  s_45b8cd58912437::t_8abee1891a344c 362
+  s_45b8cd58912437::t_905a586350bfb7 383-384
+  s_45b8cd58912437::t_02e60967056211 520
+apps/api/src/main.ts
+  s_45b8cd58912437::t_c68ede7a5afb3d 2,4-7,16,18,21-23,33-36,41,73,75-76
+  s_45b8cd58912437::t_eeb4c69b1e7cec 1,3,8-15,17,19-20,24,27-32,42-45,47-60,66-72,77-87,89-91
+  s_45b8cd58912437::t_3a73c5c3bf25a6 25-26,37-40,46,74,88
+  s_45b8cd58912437::t_e2faaca767d894 61-65
+apps/api/src/routes/actions.test.ts
+  s_45b8cd58912437::t_47a2dd1347f635 1-208
+docs/m2-api.md
+  s_45b8cd58912437::t_08ec6e36f4868c 1-64,66-89,92-97,99-104
+  s_45b8cd58912437::t_e27d7387c81cfc 65
+  s_45b8cd58912437::t_3a78eee432dffd 90-91,98
+apps/api/src/api/queries/runs.ts
+  s_45b8cd58912437::t_8f123faef6e1ae 1-39,42-196,198-211,214-221,227-266,268-372,379-428,430-575
+  s_45b8cd58912437::t_b5ae5042a3436e 267,429
+  s_45b8cd58912437::t_2b96d610a2f7af 40-41,197,212-213,222-226,373-378
+apps/api/src/server.ts
+  s_45b8cd58912437::t_6a17412d00f2e0 12,14-15,18-19,22,60,62,65-66,69
+  s_45b8cd58912437::t_c96b3f6994504b 1-11,13,16-17,20-21,23-59,61,63-64,67-68,70-73
+apps/api/src/worker/guards.test.ts
+  s_45b8cd58912437::t_5edb4b7d2ae07a 193-197
+  s_45b8cd58912437::t_fd78429a8b3c50 1-185,187,190-192,199,201-235
+  s_45b8cd58912437::t_fe10b3ca592bc2 186,188-189,198,200
+apps/api/src/routes/review.ts
+  s_45b8cd58912437::t_c3532223098c84 1-130
+apps/api/src/routes/ops.ts
+  s_45b8cd58912437::t_63e7496e3f1733 6,204
+  s_45b8cd58912437::t_6150bc04a206db 1-5,7-203,205-251
+apps/api/src/worker/engine.test.ts
+  s_45b8cd58912437::t_9112946cb77189 1-267
+apps/api/src/feedback/regression.ts
+  s_45b8cd58912437::t_48dcbf3b28b8e1 1-176
+apps/api/src/worker/priority.ts
+  s_45b8cd58912437::t_d738780d30ce50 1-56
+apps/api/src/api/queries/evals.ts
+  s_45b8cd58912437::t_5257765c1c31c8 1-237
+apps/api/src/prioritize/prioritize.test.ts
+  s_45b8cd58912437::t_e9c10a1fc45d68 77-84
+apps/api/src/publish/service.ts
+  s_45b8cd58912437::t_fe8de22f525dce 1-80,82-99,101-126,128-609
+  s_45b8cd58912437::t_f6f757995432b6 81,100,127
+apps/api/src/routes/evals.test.ts
+  s_45b8cd58912437::t_a9046d85dde5c6 1-140
+apps/api/src/gsc/oauth.test.ts
+  s_45b8cd58912437::t_248fdcd570231a 1-267
+apps/api/src/lib/crypto.ts
+  s_45b8cd58912437::t_523abb342100aa 1-55
+apps/api/src/gsc/client.test.ts
+  s_45b8cd58912437::t_5a160e921b72f4 1-112
+package.json
+  s_45b8cd58912437::t_ab5d98228761e1 17-18
+  s_45b8cd58912437::t_4cbe38f59784f4 6-8,15-16
+apps/api/src/scripts/m2-verify.ts
+  s_45b8cd58912437::t_45cee76d948fd8 1-85,88-186
+  s_45b8cd58912437::t_8ba58a993fc55a 86-87
+apps/api/src/routes/gsc.ts
+  s_45b8cd58912437::t_f6bac90e3b3c63 6,117-119
+  s_45b8cd58912437::t_81ba8c6652dd83 1-5,7-116,120-140
+apps/api/src/api/errors.ts
+  s_45b8cd58912437::t_eb14a876c1d972 1-6,11-38,45-81,83-85,88-89,91-92,95-96,98-103
+  s_45b8cd58912437::t_56c4d51060faf1 7-10,39-44,82,86-87,90,93-94,97
+apps/api/src/refresh/drafter.test.ts
+  s_45b8cd58912437::t_9c2e44633e5727 64-70
+apps/api/src/routes/runs.test.ts
+  s_45b8cd58912437::t_5223f5134821d6 28,51-52,127,129-131,133-141,155,175
+  s_45b8cd58912437::t_197f9afe4bfaa6 1-27,29-50,53-126,128,132,142-154,156-174,176-216
+apps/api/src/feedback/rules.ts
+  s_45b8cd58912437::t_f181eea40f2d0a 1-486
+apps/api/src/gsc/status.ts
+  s_45b8cd58912437::t_089664b792ac5e 1-104
+apps/api/src/worker/queues.ts
+  s_45b8cd58912437::t_a6217471a96969 1-97
+apps/api/src/routes/health.ts
+  s_45b8cd58912437::t_5041be00359ae6 35-50,53-63,65
+  s_45b8cd58912437::t_c0a3c49baf0204 1-34,51-52,64,66-86
+apps/api/src/refresh/test-fixtures.ts
+  s_45b8cd58912437::t_69ef08ad902ea8 550-553,576,578-580,582-587,592
+apps/api/src/events/bus.ts
+  s_45b8cd58912437::t_3743894f4a2138 136-139,144-145
+  s_45b8cd58912437::t_41efbf738e59e4 1-135,140-143,146-161
+apps/api/src/cms/git.ts
+  s_45b8cd58912437::t_6758a2336bcdbf 1-103
+apps/api/drizzle/meta/0002_snapshot.json
+  s_45b8cd58912437::t_6b9a0e54546f00 1-3173
+apps/api/drizzle/meta/_journal.json
+  s_45b8cd58912437::t_80edf51f59917f 18-24
+apps/api/src/refresh/prompts.ts
+  s_45b8cd58912437::t_86fb985003c262 32-38,262,284,287-288
+evals/m2-smoke-report.json
+  s_4a429523e912df::t_738d10887af4ef 1-820
+packages/shared/src/cannibalization.ts
+  s_45b8cd58912437::t_801a7e755554df 247-251,258-296,299-302
+pnpm-lock.yaml
+  s_45b8cd58912437::t_fe25a4efa37139 178-180,738-743,1859-1862
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "da1047aeb1f2cc97948ce91843d7eb7985b8f089",
+  "prompts": {},
+  "sessions": {
+    "s_45b8cd58912437": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "798bc108-b5c9-4811-b100-2aa34dcf6aa0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_4a429523e912df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3dee2b24-e7be-403b-817e-138d97a858e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
