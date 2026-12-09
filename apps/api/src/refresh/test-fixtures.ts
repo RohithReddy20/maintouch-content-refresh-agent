@@ -242,7 +242,7 @@ export async function seedFixture(db: Db, opts: { lastCrawledAt?: Date } = {}): 
   const workspaceId = ws!.id;
 
   const insertPage = async (v: typeof pages.$inferInsert) =>
-    (await db.insert(pages).values(v).returning({ id: pages.id }))[0]!.id;
+    (await db.insert(pages).values({ ...v, lastCrawledAt: opts.lastCrawledAt ?? v.lastCrawledAt }).returning({ id: pages.id }))[0]!.id;
 
   const targetPageId = await insertPage(
     pageValues(site, workspaceId, {
@@ -251,7 +251,6 @@ export async function seedFixture(db: Db, opts: { lastCrawledAt?: Date } = {}): 
       title: TARGET_TITLE,
       sections: targetSections(site),
       lockedSections: LOCKED_TARGET_ANCHORS,
-      lastCrawledAt: opts.lastCrawledAt,
     }),
   );
   const platformPageId = await insertPage(
