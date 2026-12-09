@@ -1,7 +1,12 @@
 # Maintouch content refresh agent
 
-An SEO and AEO content refresh agent for B2B blogs, built and evaluated against the live maintouch.com site.
-pnpm monorepo: a Hono REST/SSE API on Postgres and pg-boss, a Svelte 5 approval UI, and shared deterministic checks.
+I built this project for Maintouch’s Full-Stack Engineer role. It crawls a marketing site, checks proposed edits against the company’s own sources, and gives an editor the final call on what to publish. It uses TypeScript, Hono, Svelte 5, PostgreSQL and pg-boss.
+
+On December 4, 2026, the agent crawled 207 pages on maintouch.com. It flagged 40 of 97 blog posts for offer language the pricing page did not substantiate. The agent leaves that wording in place so the person responsible for pricing can confirm the offer.
+
+[Read the findings](docs/findings/README.md) · [Inspect all 40 URLs and excerpts](docs/findings/offer-copy.csv) · [Read the evaluation report](evals/report.md)
+
+![Approval inbox showing a proposed edit, its five verified claims, and the evidence available to the reviewer](docs/approval-inbox.png)
 
 ## What it is
 
@@ -264,8 +269,12 @@ Less common settings: `HOST`, `MAINTOUCH_DATA_DIR`, `CLAUDE_CLI_BIN`, `CODEX_CLI
 
 ## The UI
 
-A Svelte 5 SPA with hash routes (`#/inbox`, `#/brand`, `#/runs`, `#/aeo`, `#/evals`; workspace via `?ws=`). It
+A Svelte 5 SPA with hash routes (`#/inbox`, `#/brand`, `#/runs`, `#/aeo`, `#/evals`; workspace via `#/<view>?ws=`). It
 updates live over SSE and refetches REST state on reconnect. Every number on screen comes from the API.
+
+The visual system follows maintouch.com's own brand: orange means "your move", and verification is drawn as pixels
+(one square per claim, sample or case). The direction, tokens and the research behind them are in
+[`DESIGN_PLAN.md`](DESIGN_PLAN.md) and [`docs/design/`](docs/design/).
 
 - **Approval Inbox:** a run queue by state. For each run: per-hunk diffs with color-coded claim verification and
   source URLs, invariant results, judge verdicts and an eligibility badge. From there, approve, edit or reject a hunk
