@@ -1,0 +1,28 @@
+README.md
+  s_45b8cd58912437::t_ee167212f44fa2 272,275-277
+  s_d9e443676b88c6::t_897c1473fa2f2c 3-9,278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbb8702cf020c8c33a697b347441538078e28892",
+  "prompts": {},
+  "sessions": {
+    "s_45b8cd58912437": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "798bc108-b5c9-4811-b100-2aa34dcf6aa0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_d9e443676b88c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25287-2396-7ee0-b799-5bbc6e26d901",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
