@@ -2,18 +2,25 @@ import { describe, expect, it } from "vitest";
 import type { ClaimCounts, ControlResult, EvalSuiteResults, RoundDelta, RoundHeadline as Round, SuiteSummary } from "$lib/api";
 import {
   baselineViolations,
+  comparisonGrade,
+  controlLabel,
+  controlLines,
   controlTarget,
   deltaCell,
   failingItems,
+  gateReason,
+  gradeOf,
   groupControlsByCheck,
   judgeEstimate,
   label,
   latestRunWith,
   missedControls,
+  noiseBand,
   passSummary,
   perPageRows,
   promptTag,
   roundMetricGroups,
+  scoreChange,
   sharedRubric,
   suiteLines,
 } from "./evals";
@@ -117,15 +124,15 @@ describe("round comparison", () => {
   it("builds metric rows from headline values and API deltas", () => {
     const groups = roundMetricGroups([r1, r2], d);
     const rows = new Map(groups.flatMap((g) => g.rows).map((r) => [r.key, r]));
-    expect(rows.get("pages")).toMatchObject({ values: ["2/5", "2/5"], delta: { text: "0", tone: "neutral" } });
-    expect(rows.get("score")).toMatchObject({ values: ["3.57", "3.60"], delta: { text: "+0.03", tone: "neutral" } });
-    expect(rows.get("hunkPass")).toMatchObject({ values: ["24/24", "18/19"], delta: { text: "−5.3 pts", tone: "bad" } });
+    expect(rows.get("pages")).toMatchObject({ values: ["2 of 5", "2 of 5"], delta: { text: "0", tone: "neutral" }, grade: "tie" });
+    expect(rows.get("score")).toMatchObject({ values: ["3.57 of 5", "3.60 of 5"], delta: { text: "+0.03", tone: "neutral" }, grade: "noise" });
+    expect(rows.get("hunkPass")).toMatchObject({ values: ["24 of 24", "18 of 19"], delta: { text: "−5.3 pts", tone: "bad" }, grade: "regression" });
     // not in the API delta: computed from the two headlines
     expect(rows.get("runPass")?.delta).toMatchObject({ text: "−20.0 pts", tone: "bad" });
     expect(rows.get("ungrounded")).toMatchObject({ values: ["1", "3"], delta: { text: "+2", tone: "bad" } });
-    expect(rows.get("verified")?.delta).toMatchObject({ text: "−7", tone: "neutral" });
-    expect(rows.get("cost")).toMatchObject({ values: ["$7.19", "$6.93"], delta: { text: "−$0.26", tone: "ok" } });
-    expect(rows.get("nc")?.values).toEqual(["65/65", "65/65"]);
+    expect(rows.get("verified")).toMatchObject({ delta: { text: "−7", tone: "neutral" }, grade: null });
+    expect(rows.get("cost")).toMatchObject({ values: ["$7.19", "$6.93"], delta: { text: "−$0.26", tone: "ok" }, grade: "improvement" });
+    expect(rows.get("nc")?.values).toEqual(["65 of 65", "65 of 65"]);
   });
 
   it("has no change column with a single round", () => {
@@ -142,6 +149,35 @@ describe("round comparison", () => {
     expect(a.rounds[0]).toMatchObject({ score: 4, passed: true, claims });
     expect(a.rounds[1]).toMatchObject({ score: 3.17, passed: false, claims: null });
     expect(rows[0]!.rounds[0]).toBeNull();
+  });
+
+  it("grades each change in words, and the comparison as a whole", () => {
+    expect(gradeOf(-0.2617, "lower", "usd")).toBe("improvement");
+    expect(gradeOf(2, "lower", "int")).toBe("regression");
+    expect(gradeOf(0.0001, "higher", "score")).toBe("tie");
+    expect(gradeOf(-5, "none", "int")).toBeNull();
+    expect(gradeOf(0.3, "higher", "score", 0.83)).toBe("noise");
+    expect(gradeOf(0.9, "higher", "score", 0.83)).toBe("improvement");
+    expect(noiseBand(d)).toBeCloseTo(0.83);
+    expect(noiseBand(null)).toBeNull();
+    // a score change only gets a colour once it clears the noise band
+    expect(scoreChange(0.0333, 0.83)).toMatchObject({ grade: "noise", delta: { tone: "neutral" } });
+    expect(scoreChange(-0.9, 0.83)).toMatchObject({ grade: "regression", delta: { tone: "bad" } });
+    expect(scoreChange(0.5, null)).toMatchObject({ grade: null, delta: { tone: "neutral" } });
+
+    const g = comparisonGrade(roundMetricGroups([r1, r2], d).flatMap((x) => x.rows));
+    expect(g).toEqual({ overall: "tradeoff", counts: { improvement: 2, regression: 3, tie: 3, noise: 1 } });
+    expect(comparisonGrade([{ grade: "tie" }, { grade: "noise" }, { grade: null }])?.overall).toBe("tie");
+    expect(comparisonGrade([{ grade: "regression" }, { grade: "tie" }])?.overall).toBe("regression");
+    expect(comparisonGrade([{ grade: null }])).toBeNull();
+  });
+
+  it("makes gate reasons readable", () => {
+    expect(gateReason("seo_aeo_value scored 2 < 3")).toBe("SEO AEO value scored 2 < 3");
+    expect(gateReason("deterministic invariants failed: locked_content_untouched")).toBe("Deterministic invariants failed: locked content untouched");
+    expect(gateReason("1 ungrounded claim(s)")).toBe("1 ungrounded claim");
+    expect(gateReason("3 ungrounded claim(s)")).toBe("3 ungrounded claims");
+    expect(gateReason("overall judge score 3.17 < 3.5")).toBe("Overall judge score 3.17 < 3.5");
   });
 
   it("shortens a prompt version to its tag", () => {
@@ -180,9 +216,22 @@ describe("negative controls", () => {
     expect(missedControls(controls).map((c) => c.target)).toEqual(["/b#1"]);
   });
 
+  it("lists each corruption as held or leaked, leaks first, with what it did", () => {
+    const lines = controlLines(controls);
+    expect(lines.map((l) => [l.control, l.held, `${l.detected} of ${l.attempts}`])).toEqual([
+      ["drop_internal_link", false, "1 of 2"],
+      ["full_page_rewrite", true, "1 of 1"],
+      ["nonexistent_fact_id", true, "1 of 1"],
+    ]);
+    expect(lines[0]!.gate).toBe("internal_links_preserved");
+    expect(lines[0]!.misses.map((m) => m.target)).toEqual(["/b#1"]);
+    expect(controlLabel("drop_internal_link")).toBe("Removed an internal link");
+    expect(controlLabel("something_new")).toBe("Something new");
+  });
+
   it("names the target of a control", () => {
     expect(controlTarget("/blogs/x#all")).toBe("/blogs/x");
-    expect(controlTarget("/blogs/x#3")).toBe("/blogs/x, hunk 3");
+    expect(controlTarget("/blogs/x#3")).toBe("/blogs/x, edit 3");
     expect(controlTarget("/blogs/x")).toBe("/blogs/x");
   });
 });
@@ -206,7 +255,7 @@ describe("suite runs", () => {
       ["judge", "skipped"],
     ]);
     expect(lines[0]!.facts).toEqual([
-      { value: "15/19", label: "hunks pass" },
+      { value: "15 of 19", label: "edits pass" },
       { value: "5", label: "runs checked" },
       { value: "4", label: "changed since drafting", tone: "warn" },
     ]);
@@ -243,7 +292,7 @@ describe("suite runs", () => {
       golden: [{ caseId: "g1", name: "golden:/a", pageUrl: "https://x.com/a", runId: "r1", status: "ok", change: "loosened", detail: "meets expectation" }],
     } as unknown as EvalSuiteResults;
     expect(failingItems("invariants", results)).toEqual([
-      { key: "r2", title: "/b", detail: "Hunk 2 (approved): Banned claims", runId: "r2" },
+      { key: "r2", title: "/b", detail: "Edit 2 (approved): Banned claims", runId: "r2" },
     ]);
     expect(failingItems("regressions", results).map((f) => f.title)).toEqual(["missed"]);
     expect(failingItems("golden", results)[0]).toMatchObject({ title: "/a", runId: "r1" });

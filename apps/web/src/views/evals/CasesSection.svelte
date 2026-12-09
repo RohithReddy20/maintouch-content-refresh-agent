@@ -1,37 +1,40 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { GoldenCaseResult, JudgeCaseResult, RegressionCaseResult } from "$lib/api";
-  import { int } from "$lib/format";
+  import type { EvalCase, GoldenCaseResult, JudgeCaseResult, RegressionCaseResult } from "$lib/api";
+  import { int, plural } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
-  import Segmented from "$lib/ui/Segmented.svelte";
+  import { score5 } from "./evals";
   import EvalCaseRow from "./EvalCaseRow.svelte";
+  import GoldenCaseRow from "./GoldenCaseRow.svelte";
   import Section from "./Section.svelte";
   import type { EvalsData } from "./state.svelte";
 
   let { data }: { data: EvalsData } = $props();
 
-  type Kind = "all" | "golden" | "regression";
-  const fromQuery = (v: string | undefined): Kind => (v === "golden" || v === "regression" ? v : "all");
-  let kind = $state<Kind>(fromQuery(router.query.kind));
-
   const list = $derived(data.cases.data);
   const items = $derived(list?.items ?? []);
-  const counts = $derived({
-    golden: items.filter((c) => c.kind === "golden").length,
-    regression: items.filter((c) => c.kind === "regression").length,
-  });
-  const shown = $derived(kind === "all" ? items : items.filter((c) => c.kind === kind));
+  const regressionItems = $derived(items.filter((c): c is Extract<EvalCase, { kind: "regression" }> => c.kind === "regression"));
+  const goldenItems = $derived(items.filter((c): c is Extract<EvalCase, { kind: "golden" }> => c.kind === "golden"));
 
   const stored = $derived(new Map((data.golden.data?.cases ?? []).map((c) => [c.id, c.latestEval])));
+  const pinnedPasses = $derived(goldenItems.filter((c) => stored.get(c.id)?.passed).length);
+  const bar = $derived(goldenItems[0]?.expectation ?? null);
+  /** Which round each golden case was pinned from: its run is one of that round's runs, or (in a cloned workspace, whose
+   *  runs have new ids) the round drafted with the same prompt version. */
+  const roundRuns = $derived(new Map((data.rounds.data?.rounds ?? []).flatMap((r) => r.runIds.map((id) => [id, r.index] as const))));
+  const roundPrompts = $derived(new Map((data.rounds.data?.rounds ?? []).flatMap((r) => (r.promptVersion ? [[r.promptVersion, r.index] as const] : []))));
+  const roundOf = (c: Extract<EvalCase, { kind: "golden" }>): number | null =>
+    (c.refreshRunId ? roundRuns.get(c.refreshRunId) : undefined) ?? roundPrompts.get(c.input.promptVersion) ?? null;
 
   function byCase<T extends { caseId: string }>(rows: T[] | undefined, at: string | undefined): Map<string, { result: T; at: string }> {
     return new Map(at ? (rows ?? []).map((r) => [r.caseId, { result: r, at }]) : []);
   }
-  // `?case=<evalCaseId>` (linked from a rule in the brand view): once the sections above have settled, show the case,
-  // scroll to it and highlight it.
+
+  // `?case=<evalCaseId>` (linked from a rule in the brand view): once the sections above have settled, scroll to the
+  // case and mark it. No smooth scroll: it is a jump, not a movement (R1).
   let highlighted = $state<string | null>(null);
   let handledCase: string | null = null;
   let missingCase = $state(false);
@@ -47,16 +50,9 @@
     }
     handledCase = id;
     missingCase = false;
-    if (kind !== "all" && kind !== target.kind) {
-      kind = target.kind;
-      router.setQuery({ kind: target.kind });
-    }
     highlighted = id;
     void tick().then(() => {
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document
-        .querySelector(`[data-testid="eval-case"][data-case-id="${CSS.escape(id)}"]`)
-        ?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      document.querySelector(`[data-testid="eval-case"][data-case-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
     });
   });
 
@@ -71,84 +67,101 @@
 <Section
   id="eval-cases"
   title="Regression cases"
-  lede="Every rejection in the approval inbox becomes a regression case that replays the rejected hunk. Golden cases pin the M1 eval verdicts so the gate cannot quietly loosen."
+  lede="Every edit you reject in the inbox becomes a test: the rejected text replays against the current guardrails on each suite run, so the same mistake cannot ship twice."
 >
   {#snippet meta()}
-    <Segmented
-      label="Filter cases by kind"
-      testidPrefix="eval-case-filter"
-      options={[
-        { value: "all", label: "All", count: items.length },
-        { value: "regression", label: "Regression", count: counts.regression },
-        { value: "golden", label: "Golden", count: counts.golden },
-      ]}
-      bind:value={kind}
-      onchange={(v) => router.setQuery({ kind: v === "all" ? null : v })}
-    />
+    {#if list}{plural(regressionItems.length, "regression case")}, {plural(goldenItems.length, "golden case")}{/if}
   {/snippet}
 
   {#if missingCase}
-    <p class="small muted missing">The linked eval case isn't in this workspace any more.</p>
+    <p class="missing">The linked eval case is not in this workspace any more.</p>
   {/if}
 
   {#if data.cases.error && !list}
     <ErrorNotice error={data.cases.error} retry={data.cases.load} />
   {:else if !list}
     <Loading label="Loading eval cases" />
-  {:else if items.length === 0}
-    <EmptyState title="No eval cases yet">
-      Golden cases come from an M1 eval run (<code>pnpm m1:run</code>). Regression cases appear when you
-      <a href={router.href("inbox")}>reject a hunk in the approval inbox</a>.
-    </EmptyState>
-  {:else if shown.length === 0}
-    {#if kind === "regression"}
+  {:else}
+    {#if regressionItems.length === 0}
       <EmptyState title="No regression cases yet">
-        <a href={router.href("inbox")}>Reject a hunk in the approval inbox</a> and its regression case appears here, with the rule it proposes.
+        Each edit you <a href={router.href("inbox")}>reject in the inbox</a> becomes one here, with the reason you gave and the rule it proposes. It then replays
+        on every suite run.
       </EmptyState>
     {:else}
-      <EmptyState title="No golden cases in this workspace">They are written when an M1 eval run is evaluated (<code>pnpm m1:run</code>).</EmptyState>
+      <ul class="cases" aria-label="Regression cases, newest first">
+        {#each regressionItems as c (c.id)}
+          <EvalCaseRow {c} regression={regressions.get(c.id) ?? null} judge={judged.get(c.id) ?? null} highlighted={highlighted === c.id} />
+        {/each}
+      </ul>
     {/if}
-  {:else}
-    <div class="scroll">
-      <table class="data cases">
-        <caption class="visually-hidden">Eval cases with their source, rejection reason, expected check and latest result</caption>
-        <thead>
-          <tr>
-            <th scope="col">Case</th>
-            <th scope="col">Source</th>
-            <th scope="col">Rejection reason</th>
-            <th scope="col">Expected check</th>
-            <th scope="col">Latest result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each shown as c (c.id)}
-            <EvalCaseRow
-              {c}
-              stored={c.kind === "golden" ? (stored.get(c.id) ?? null) : null}
-              regression={regressions.get(c.id) ?? null}
-              golden={goldens.get(c.id) ?? null}
-              judge={judged.get(c.id) ?? null}
-              highlighted={highlighted === c.id}
-            />
-          {/each}
-        </tbody>
-      </table>
-    </div>
+
+    {#if goldenItems.length}
+      <h3 class="sub" id="golden-title">Golden cases</h3>
+      <p class="sub-lede">
+        {int(pinnedPasses)} of {plural(goldenItems.length, "pinned verdict")} from the rounds pass. Re-gating them with today's guardrails shows whether the
+        gate has quietly loosened{#if goldenRun}.{:else}: none has been re-gated yet, so run the golden set suite below.{/if}
+        {#if bar}
+          Each page must clear the same bar: a judge score of at least {score5(bar.minOverallScore)}, no dimension below {bar.minDimensionScore}{bar.maxUngroundedClaims ===
+          0
+            ? " and no ungrounded claim"
+            : ""}.
+        {/if}
+      </p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="golden-title">
+        <table class="data golden">
+          <thead>
+            <tr>
+              <th scope="col">Page</th>
+              <th scope="col">Pinned from</th>
+              <th scope="col">Pinned verdict</th>
+              <th scope="col">Latest re-gate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each goldenItems as c (c.id)}
+              <GoldenCaseRow
+                {c}
+                round={roundOf(c)}
+                stored={stored.get(c.id) ?? null}
+                golden={goldens.get(c.id) ?? null}
+                highlighted={highlighted === c.id}
+              />
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+
     {#if list.total > items.length}
-      <p class="small muted more">Showing the newest <span class="num">{int(items.length)}</span> of <span class="num">{int(list.total)}</span> cases.</p>
+      <p class="more">Showing the newest {int(items.length)} of {int(list.total)} cases.</p>
     {/if}
   {/if}
 </Section>
 
 <style>
-  .scroll {
-    overflow-x: auto;
+  .cases {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line-strong);
   }
-  .more {
-    margin-top: var(--s-3);
+  .sub {
+    margin-top: var(--s-7);
   }
+  .golden {
+    min-width: 760px;
+  }
+  .sub-lede {
+    margin: var(--s-1) 0 var(--s-3);
+    color: var(--text-2);
+    max-width: var(--measure);
+  }
+  .more,
   .missing {
-    margin-bottom: var(--s-3);
+    margin: var(--s-3) 0;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
 </style>

@@ -28,11 +28,11 @@
 </script>
 
 {#if page.error && !page.data}
-  <span class="faint small" title={errorMessage(page.error)}>Unavailable</span>
+  <span class="quiet" title={errorMessage(page.error)}>Unavailable</span>
 {:else if gsc === undefined}
-  <span class="faint small" role="status">Loading…</span>
+  <span class="quiet" role="status">Loading…</span>
 {:else if gsc === null}
-  <span class="faint small">No search data</span>
+  <span class="quiet">No search data</span>
 {:else}
   <div class="trend" title={span}>
     <span class="line">
@@ -46,32 +46,37 @@
       <span class="num delta" class:down={impressions !== null && impressions < 0}>{signedPct(impressions, 0)}</span>
     </span>
     <span class="visually-hidden">{span}</span>
-    {#if gsc.source !== gscMode}<span class="xsmall faint">from {gsc.source === "live_oauth" ? "live rows" : "fixture rows"}</span>{/if}
+    {#if gsc.source !== gscMode}<span class="quiet">from {gsc.source === "live_oauth" ? "live rows" : "fixture rows"}</span>{/if}
   </div>
 {/if}
 
 <style>
+  .quiet {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+  }
   .trend {
-    display: grid;
-    gap: 1px;
+    display: inline-grid;
+    gap: 2px;
   }
   .line {
     display: grid;
-    grid-template-columns: 54px 38px 44px;
+    grid-template-columns: 3.5rem 3rem 2.75rem;
     align-items: baseline;
     gap: var(--s-1);
-    font-size: var(--t-sm);
   }
   .v {
     text-align: right;
   }
   .unit {
-    font-size: var(--t-xs);
-    color: var(--graphite);
+    font-size: var(--t-meta);
+    color: var(--text-2);
+    text-align: left;
   }
   .delta {
-    font-size: var(--t-xs);
-    color: var(--graphite);
+    font-size: var(--t-meta);
+    color: var(--text-2);
     text-align: right;
   }
   .delta.down {

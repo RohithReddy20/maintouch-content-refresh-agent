@@ -1,5 +1,5 @@
 /** Pure helpers for the GSC prioritization table (unit-tested in priority.test.ts). */
-import { humanize, pathOf } from "$lib/format";
+import { humanize, pathOf, plural } from "$lib/format";
 
 export type ExclusionKind = "run_lock" | "cooldown" | "locked" | "cluster_in_flight" | "cluster" | "other";
 
@@ -114,4 +114,78 @@ export function countByStatus(items: readonly { pageId: string; breakdown: { exc
   const counts: Record<RowStatus, number> = { selected: 0, excluded: 0, eligible: 0 };
   for (const it of items) counts[rowStatus(it, selectedIds)]++;
   return counts;
+}
+
+interface ReasonInput {
+  gscDecay: number;
+  strikingDistance: number;
+  aeoGap: number;
+  staleness: number;
+  strikingQueries: readonly unknown[];
+  matchedAeoPrompts: readonly { mentionRate: number }[];
+}
+
+/** Signals below this barely move the score, so they don't earn a word in the reason. */
+const REASON_FLOOR = 0.1;
+
+/**
+ * Why a page ranks, in words with units, strongest signal first:
+ * "4 queries in striking distance, missing from AI answers to 3 related buyer prompts".
+ */
+export function reasonText(b: ReasonInput, brand: string): string {
+  const parts: { value: number; text: string }[] = [];
+  const striking = b.strikingQueries.length;
+  if (striking > 0) {
+    parts.push({ value: b.strikingDistance, text: `${plural(striking, "query", "queries")} in striking distance` });
+  }
+  if (b.gscDecay >= REASON_FLOOR) parts.push({ value: b.gscDecay, text: "search clicks declining" });
+  const unnamed = b.matchedAeoPrompts.filter((m) => m.mentionRate <= 0).length;
+  const matched = b.matchedAeoPrompts.length;
+  if (unnamed > 0) {
+    parts.push({ value: b.aeoGap, text: `missing from AI answers to ${plural(unnamed, "related buyer prompt")}` });
+  } else if (matched > 0 && b.aeoGap >= REASON_FLOOR) {
+    parts.push({ value: b.aeoGap, text: `${brand} rarely named for ${plural(matched, "related buyer prompt")}` });
+  }
+  if (b.staleness >= REASON_FLOOR) parts.push({ value: b.staleness, text: "not updated recently" });
+  if (parts.length === 0) return "No strong signal; ranked on small differences";
+  const text = parts
+    .sort((x, y) => y.value - x.value)
+    .map((p) => p.text)
+    .join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export interface StatusWords {
+  /** selected = in the next batch; awaiting = a refresh waits for your approval; held = a guard holds it back. */
+  tone: "selected" | "awaiting" | "held" | "eligible";
+  text: string;
+}
+
+/** The row's cooldown, lock or selection state, in words. */
+export function statusWords(status: RowStatus, reasons: readonly string[], limit: number): StatusWords[] {
+  if (status === "selected") return [{ tone: "selected", text: "In the next batch" }];
+  if (status === "eligible") return [{ tone: "eligible", text: `Eligible, below the top ${limit}` }];
+  if (reasons.length === 0) return [{ tone: "held", text: "Held back" }];
+  return reasons.map((reason) => {
+    const p = parseExclusion(reason);
+    switch (p.kind) {
+      case "run_lock": {
+        const state = reason.split(":")[1] ?? "";
+        if (state === "awaiting_approval") return { tone: "awaiting", text: "Refresh awaiting your approval" };
+        return { tone: "held", text: state ? `Refresh in progress, ${humanize(state).toLowerCase()}` : "Refresh in progress" };
+      }
+      case "cooldown": {
+        const day = reason.split(":")[1];
+        return { tone: "held", text: day ? `Cooling down until ${shortDay(day)}` : "Cooling down" };
+      }
+      case "locked":
+        return { tone: "held", text: p.detail ? `${p.label} ${p.detail}` : p.label };
+      case "cluster_in_flight":
+        return { tone: "held", text: `Waits for ${p.detail?.replace(/^with /, "") ?? "a page"} in the same topic, being refreshed` };
+      case "cluster":
+        return { tone: "held", text: `Same topic as ${p.detail ?? "a selected page"}, which is selected` };
+      default:
+        return { tone: "held", text: p.detail ? `${p.label}: ${p.detail}` : p.label };
+    }
+  });
 }

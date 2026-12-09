@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { dateTime, int, pathOf, plural } from "$lib/format";
-  import Badge from "$lib/ui/Badge.svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { dateTime, int, pathOf, plural, relTime } from "$lib/format";
+  import Disclosure from "$lib/ui/Disclosure.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
-  import { decisionProse, dedupeExamples, excludedSummary, highlightSegments } from "./brand-format";
+  import PixelStrip from "$lib/ui/PixelStrip.svelte";
+  import { decisionMeaning, dedupeExamples, excludedSummary, highlightSegments, offerNextStep, ownerLabel } from "./brand-format";
   import Quote from "./Quote.svelte";
+  import StatusMark from "./StatusMark.svelte";
   import type { OfferCopyFinding } from "./types";
 
   let { finding, detectedAt }: { finding: OfferCopyFinding; detectedAt?: string | null } = $props();
@@ -14,224 +17,247 @@
   let showAllExamples = $state(false);
   let showAllEvidence = $state(false);
 
+  // One pixel per scanned post (DESIGN_PLAN §6): about 25 wide on desktop, 20 on a phone.
+  const narrow = new MediaQuery("max-width: 599px");
+  const columns = $derived(narrow.current ? 20 : 25);
+
   const examples = $derived(dedupeExamples(finding.classes));
   const shownExamples = $derived(showAllExamples ? examples : examples.slice(0, EXAMPLES_FIRST));
   const evidence = $derived(finding.pricing.evidence);
   const shownEvidence = $derived(showAllEvidence ? evidence : evidence.slice(0, EVIDENCE_FIRST));
+  const fine = $derived(Math.max(0, finding.scannedPages - finding.affectedPages));
   const otherOfferPages = $derived(Math.max(0, finding.pagesWithOfferLanguage - finding.affectedPages));
   const skipped = $derived(excludedSummary(finding.excludedSentences));
   const pricingPath = $derived(finding.pricing.urls.length ? pathOf(finding.pricing.urls[0]) : "/pricing");
   const pageWord = $derived(finding.pageType === "blog" ? "blog posts" : `${finding.pageType} pages`);
-  const heading = $derived(`${pageWord.charAt(0).toUpperCase()}${pageWord.slice(1)} make offers that ${pricingPath} doesn't support`);
   const contradicted = $derived(finding.classes.filter((c) => c.status === "contradicted").length);
 </script>
 
 <article class="offer" data-testid="finding-offer" aria-labelledby="offer-title">
-  <header class="top">
-    <div class="headline">
-      <p class="figure">
-        <span class="num big">{int(finding.affectedPages)}</span>
-        <span class="num of">of {int(finding.scannedPages)}</span>
+  <h3 id="offer-title">Offer copy contradicts {pricingPath}</h3>
+
+  <div class="hero">
+    <div class="figure">
+      <p class="display num">{int(finding.affectedPages)} of {int(finding.scannedPages)}</p>
+      <p class="sentence">{pageWord} make offers that {pricingPath} doesn't support.</p>
+      <p class="aside">
+        {int(finding.pagesWithOfferLanguage)} mention an offer at all; the other {int(otherOfferPages)} describe competitors' or generic offers,
+        so they don't count.
       </p>
-      <div>
-        <h3 id="offer-title">{heading}</h3>
-        <p class="muted small">
-          {int(finding.pagesWithOfferLanguage)} contain offer language at all; the other {int(otherOfferPages)} describe competitors' or generic
-          offers, so they don't count.
-          {#if skipped}Skipped offer sentences: {skipped}.{/if}
-        </p>
-      </div>
     </div>
-    <Badge tone="warn">{plural(contradicted, "offer class", "offer classes")} contradicted</Badge>
-  </header>
-
-  <div class="decision">
-    <p class="label small muted">Decision</p>
-    <p class="decided">{decisionProse(finding.decision, finding.routeTo)}</p>
-    <details>
-      <summary class="small">Why one site-level fix, not per-page edits</summary>
-      <p class="prose small">{finding.recommendation}</p>
-    </details>
+    <div class="pixels">
+      <PixelStrip
+        counts={{ bad: finding.affectedPages, idle: fine }}
+        {columns}
+        label="{int(finding.affectedPages)} of {int(finding.scannedPages)} {pageWord} contradict {pricingPath}; {int(fine)} don't"
+      />
+      <p class="legend">
+        <StatusMark tone="bad">{int(finding.affectedPages)} contradict {pricingPath}</StatusMark>
+        <StatusMark tone="idle">{int(fine)} don't</StatusMark>
+      </p>
+    </div>
   </div>
 
-  <div class="block">
-    <h4>By offer class</h4>
-    <div class="table-wrap">
-      <table class="data">
-        <thead>
+  <dl class="decision">
+    <div>
+      <dt>Owner</dt>
+      <dd>{ownerLabel(finding.routeTo)}</dd>
+    </div>
+    <div>
+      <dt>Decision</dt>
+      <dd>{decisionMeaning(finding.decision)}</dd>
+    </div>
+    <div>
+      <dt>Next step</dt>
+      <dd>{offerNextStep(finding.affectedPages, pageWord, pricingPath)}</dd>
+    </div>
+  </dl>
+
+  <div class="classes">
+    <h4>By offer <span class="muted"><span class="num">{int(contradicted)}</span> of <span class="num">{int(finding.classes.length)}</span> contradicted</span></h4>
+    <table class="data stack">
+      <thead>
+        <tr>
+          <th scope="col">Offer</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="r">Contradicting</th>
+          <th scope="col">The {pageWord} claim</th>
+          <th scope="col">{pricingPath} says</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each finding.classes as c (c.class)}
           <tr>
-            <th scope="col">Offer class</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="r">Pages claiming it</th>
-            <th scope="col" class="r">Contradicting</th>
-            <th scope="col">The {finding.pageType} says</th>
-            <th scope="col">{pricingPath} says</th>
+            <th scope="row" class="cls">{c.label}</th>
+            <td data-label="Status">
+              {#if c.status === "contradicted"}
+                <StatusMark tone="bad">Contradicted</StatusMark>
+              {:else}
+                <StatusMark tone="ok">Consistent</StatusMark>
+              {/if}
+            </td>
+            <td class="r num" data-label="Contradicting">{int(c.contradictingPages)} of {int(c.pagesWithClaim)} posts</td>
+            <td data-label="The {pageWord} claim">
+              <ul class="values">
+                {#each c.claimedValues as v (v.value)}
+                  <li>“{v.value}” <span class="muted">on <span class="num">{int(v.pages)}</span></span></li>
+                {/each}
+              </ul>
+            </td>
+            <td data-label="{pricingPath} says">
+              <span class:muted={!c.referenceValues.length}>{c.referenceValues.length ? c.referenceValues.join(", ") : "Nothing"}</span>
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {#each finding.classes as c (c.class)}
-            <tr>
-              <th scope="row" class="cls">{c.label}</th>
-              <td>
-                {#if c.status === "contradicted"}
-                  <Badge tone="bad">Contradicted</Badge>
-                {:else}
-                  <Badge tone="ok">Consistent</Badge>
-                {/if}
-              </td>
-              <td class="r num">{int(c.pagesWithClaim)}</td>
-              <td class="r num">{int(c.contradictingPages)}</td>
-              <td>
-                <ul class="values">
-                  {#each c.claimedValues as v (v.value)}
-                    <li class:unsupported={!v.supported}>
-                      {v.value} <span class="num faint">on {int(v.pages)}</span>
-                    </li>
-                  {/each}
-                </ul>
-              </td>
-              <td>
-                {#if c.referenceValues.length}
-                  {c.referenceValues.join(", ")}
-                {:else}
-                  <span class="muted">Nothing</span>
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+        {/each}
+      </tbody>
+    </table>
   </div>
 
-  <div class="compare">
-    <div class="col">
-      <h4>What {pricingPath} says</h4>
-      <p class="muted small">Quotes from the pricing page and the pricing facts in the fact store.</p>
-      <div class="quotes">
-        {#each shownEvidence as e, i (i)}
-          <Quote cite={e.url}>
-            {e.text}
-            {#snippet meta()}<span>{e.source === "brand_fact" ? "Brand fact" : "Pricing page"}</span>{/snippet}
-          </Quote>
-        {/each}
+  <div class="folds">
+    <Disclosure title="What {pricingPath} says, and what the posts claim">
+      {#snippet summary()}{plural(evidence.length, "quote")}, {plural(examples.length, "example")}{/snippet}
+      <div class="compare">
+        <div class="col">
+          <h4>{pricingPath} and the fact store</h4>
+          <div class="quotes">
+            {#each shownEvidence as e, i (i)}
+              <Quote cite={e.url}>
+                {e.text}
+                {#snippet meta()}<span>{e.source === "brand_fact" ? "Brand fact" : "Pricing page"}</span>{/snippet}
+              </Quote>
+            {/each}
+          </div>
+          {#if evidence.length > EVIDENCE_FIRST}
+            <button type="button" class="more" aria-expanded={showAllEvidence} onclick={() => (showAllEvidence = !showAllEvidence)}>
+              {showAllEvidence ? "Show fewer quotes" : `Show all ${int(evidence.length)} quotes`}
+            </button>
+          {/if}
+        </div>
+        <div class="col">
+          <h4>The {pageWord}, with the contradicted offer marked</h4>
+          <div class="quotes">
+            {#each shownExamples as ex (ex.url + ex.sentence)}
+              <Quote cite={ex.url}>
+                {#each highlightSegments(ex.sentence, ex.values) as seg, i (i)}{#if seg.mark}<mark>{seg.text}</mark>{:else}{seg.text}{/if}{/each}
+                {#snippet meta()}<span>Claims {ex.values.join(", ")}</span>{/snippet}
+              </Quote>
+            {/each}
+          </div>
+          {#if examples.length > EXAMPLES_FIRST}
+            <button type="button" class="more" aria-expanded={showAllExamples} onclick={() => (showAllExamples = !showAllExamples)}>
+              {showAllExamples ? "Show fewer examples" : `Show all ${int(examples.length)} examples`}
+            </button>
+          {/if}
+        </div>
       </div>
-      {#if evidence.length > EVIDENCE_FIRST}
-        <button type="button" class="more" aria-expanded={showAllEvidence} onclick={() => (showAllEvidence = !showAllEvidence)}>
-          {showAllEvidence ? "Show fewer quotes" : `Show all ${int(evidence.length)} quotes`}
-        </button>
-      {/if}
-    </div>
-    <div class="col">
-      <h4>What the {finding.pageType} says</h4>
-      <p class="muted small">Example sentences, with the contradicted offer marked where it appears word for word.</p>
-      <div class="quotes">
-        {#each shownExamples as ex (ex.url + ex.sentence)}
-          <Quote cite={ex.url}>
-            {#each highlightSegments(ex.sentence, ex.values) as seg, i (i)}{#if seg.mark}<mark>{seg.text}</mark>{:else}{seg.text}{/if}{/each}
-            {#snippet meta()}<span>Claims {ex.values.join(", ")}</span>{/snippet}
-          </Quote>
+      {#if skipped}<p class="skipped muted">Offer sentences the check skipped: {skipped}.</p>{/if}
+    </Disclosure>
+
+    <Disclosure title="All {int(finding.affectedUrls.length)} {pageWord} that contradict {pricingPath}">
+      <ul class="urls">
+        {#each finding.affectedUrls as url (url)}
+          <li><ExternalLink href={url}>{pathOf(url)}</ExternalLink></li>
         {/each}
-      </div>
-      {#if examples.length > EXAMPLES_FIRST}
-        <button type="button" class="more" aria-expanded={showAllExamples} onclick={() => (showAllExamples = !showAllExamples)}>
-          {showAllExamples ? "Show fewer examples" : `Show all ${int(examples.length)} examples`}
-        </button>
-      {/if}
-    </div>
+      </ul>
+    </Disclosure>
   </div>
 
-  <details class="urls">
-    <summary>All {int(finding.affectedUrls.length)} affected {pageWord}</summary>
-    <ul>
-      {#each finding.affectedUrls as url (url)}
-        <li><ExternalLink href={url}>{pathOf(url)}</ExternalLink></li>
-      {/each}
-    </ul>
-  </details>
-  {#if detectedAt}<p class="xsmall faint">Computed from the latest crawl. Checked {dateTime(detectedAt)}.</p>{/if}
+  {#if detectedAt}
+    <p class="checked" title={dateTime(detectedAt)}>Checked {relTime(detectedAt)} against the latest crawl, by a deterministic check with no LLM.</p>
+  {/if}
 </article>
 
 <style>
   .offer {
     display: grid;
     gap: var(--s-5);
-    padding: var(--s-5);
-    background: var(--card);
-    border: 1px solid var(--hair);
-    border-left: 3px solid var(--warn);
-    border-radius: var(--r-md);
+    padding: var(--s-5) var(--s-5) var(--s-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
     min-width: 0;
   }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: var(--s-4);
-  }
-  .headline {
-    display: flex;
-    gap: var(--s-4);
-    align-items: flex-start;
-  }
-  .figure {
-    display: flex;
-    flex-direction: column;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .big {
-    font-size: 2.25rem;
-    font-weight: 500;
-    color: var(--warn);
-  }
-  .of {
-    margin-top: var(--s-1);
-    color: var(--graphite);
-    font-size: var(--t-sm);
-  }
   h3 {
-    font-size: var(--t-lg);
-    margin-bottom: var(--s-1);
+    font-size: var(--t-ui);
+    font-weight: 600;
   }
   h4 {
-    font-size: var(--t-md);
+    font-size: var(--t-ui);
+    font-weight: 600;
+  }
+  h4 .muted {
+    font-weight: 400;
+  }
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-5) var(--s-7);
+  }
+  .pixels {
+    display: grid;
+    gap: var(--s-2);
+    flex-shrink: 0;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-4);
+  }
+  .figure {
+    display: grid;
+    gap: var(--s-1);
+    flex: 1 1 280px;
+    min-width: 0;
+    max-width: 52ch;
+  }
+  .sentence {
+    font-size: var(--t-read);
+    line-height: var(--lh-ui);
+    font-weight: 500;
+  }
+  .aside {
+    color: var(--text-2);
   }
   .decision {
     display: grid;
-    gap: 2px;
-    padding: var(--s-3) var(--s-4);
-    background: var(--wash);
-    border-radius: var(--r-sm);
+    gap: var(--s-2);
+    margin: 0;
+    padding: var(--s-4) 0 0;
+    border-top: 1px solid var(--line);
   }
-  .decided {
-    font-weight: 600;
+  .decision > div {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: var(--s-4);
   }
-  details summary {
-    cursor: pointer;
-    color: var(--act);
-    width: fit-content;
+  dt {
+    color: var(--text-2);
   }
-  .decision details p {
-    margin-top: var(--s-2);
+  dd {
+    margin: 0;
+    max-width: var(--measure);
   }
-  .block {
+  .classes {
     display: grid;
     gap: var(--s-2);
-  }
-  .table-wrap {
-    overflow-x: auto;
+    min-width: 0;
   }
   th.cls {
+    font-size: var(--t-ui);
     font-weight: 500;
     color: var(--ink);
     white-space: normal;
-    min-width: 14ch;
     vertical-align: top;
-    border-bottom: 1px solid var(--hair);
+    border-bottom: 1px solid var(--line);
+    padding: 10px var(--s-3);
   }
   tbody tr:last-child th.cls {
     border-bottom: 0;
+  }
+  table.stack th:first-child,
+  table.stack td:first-child {
+    padding-left: 0;
   }
   .values {
     list-style: none;
@@ -240,8 +266,8 @@
     display: grid;
     gap: 2px;
   }
-  .values li.unsupported {
-    color: var(--bad);
+  .folds {
+    display: grid;
   }
   .compare {
     display: grid;
@@ -251,18 +277,17 @@
   .col {
     display: grid;
     align-content: start;
-    gap: var(--s-2);
+    gap: var(--s-3);
     min-width: 0;
   }
   .quotes {
     display: grid;
     gap: var(--s-3);
-    margin-top: var(--s-1);
   }
   mark {
     background: var(--bad-tint);
     color: var(--bad);
-    border-radius: 2px;
+    border-radius: var(--r-1);
     padding: 0 2px;
   }
   .more {
@@ -270,31 +295,95 @@
     border: 0;
     background: transparent;
     padding: 0;
-    color: var(--act);
-    font-size: var(--t-sm);
-    cursor: pointer;
+    min-height: 24px;
+    color: var(--ink);
+    font-size: var(--t-meta);
     text-decoration: underline;
-    text-decoration-color: var(--act-line);
-    text-underline-offset: 2px;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
   }
-  .urls ul {
-    margin: var(--s-2) 0 0;
+  @media (pointer: coarse) {
+    .more {
+      min-height: 44px;
+    }
+  }
+  .skipped {
+    margin-top: var(--s-4);
+    font-size: var(--t-meta);
+  }
+  .urls {
+    margin: 0;
     padding: 0;
     list-style: none;
     columns: 2 260px;
     column-gap: var(--s-6);
-    font-size: var(--t-sm);
   }
   .urls li {
     break-inside: avoid;
     padding: 2px 0;
   }
-  @media (max-width: 860px) {
+  .checked {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+  }
+  @media (max-width: 899px) {
     .compare {
       grid-template-columns: minmax(0, 1fr);
     }
-    .top {
-      flex-direction: column;
+  }
+  /* Under 600px the table becomes label/value stacks: one block per offer. */
+  @media (max-width: 599px) {
+    .offer {
+      padding: var(--s-4) var(--s-4) var(--s-3);
+    }
+    .decision > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    table.stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+    table.stack,
+    table.stack tbody,
+    table.stack tr,
+    table.stack th,
+    table.stack td {
+      display: block;
+    }
+    table.stack tr {
+      padding: var(--s-3) 0;
+      border-bottom: 1px solid var(--line);
+    }
+    table.stack tr:last-child {
+      border-bottom: 0;
+    }
+    table.stack th.cls,
+    table.stack td,
+    table.stack td.r {
+      padding: 2px 0;
+      border: 0;
+      text-align: left;
+    }
+    table.stack th.cls {
+      padding-bottom: var(--s-1);
+    }
+    table.stack td {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: var(--s-3);
+    }
+    table.stack td::before {
+      content: attr(data-label);
+      color: var(--text-2);
+      font-size: var(--t-meta);
+    }
+    table.stack tbody tr:hover td {
+      background: transparent;
     }
   }
 </style>

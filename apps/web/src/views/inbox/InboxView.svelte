@@ -1,75 +1,297 @@
 <script lang="ts">
-  import { listRuns } from "$lib/api";
+  import { tick, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { listRuns, type RunListItem } from "$lib/api";
   import { resource } from "$lib/resource.svelte";
   import { router } from "$lib/router.svelte";
   import { live } from "$lib/sse.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { workspace } from "$lib/workspace.svelte";
-  import { coalesce, filterCount, filterStates, parseFilter, QUEUE_FILTERS, type QueueFilter } from "./logic";
+  import {
+    coalesce,
+    EMPTY_ORDER,
+    filterCount,
+    filterStates,
+    parseFilter,
+    QUEUE_FILTERS,
+    QUEUE_GROUPS,
+    reconcileQueue,
+    type QueueFilter,
+    type QueueGroup,
+    type QueueOrder,
+  } from "./logic";
   import ReviewWorkspace from "./ReviewWorkspace.svelte";
   import RunQueue from "./RunQueue.svelte";
 
   /**
-   * Approval Inbox: run queue (left, scrolls on its own) and the review workspace for the selected run (right).
-   * Selection lives in the route (`#/inbox/<runId>?ws=…&filter=…`); with no id, the first queued run is selected by
-   * replacing the URL (no extra history entry, so Back never bounces into the auto-select).
+   * Approval Inbox, the Action Hub (DESIGN_PLAN.md §7): the ranked queue and the review of the selected run.
+   * Selection lives in the route (`#/inbox/<runId>?ws=…&filter=…`). Desktop (≥900px) is two columns that scroll on
+   * their own and auto-selects the top run by replacing the URL, so Back never bounces into it. Narrow screens are
+   * list-then-detail: no auto-select, opening a run pushes its route and hides the queue until "Back to queue".
    */
+  const narrow = new MediaQuery("(max-width: 899px)");
   const filter = $derived(parseFilter(router.query.filter));
-  const runs = resource((signal) => listRuns(workspace.id!, { state: filterStates(filter) }, signal));
+  const filterParam = (f: QueueFilter) => (f === "awaiting_approval" ? null : f);
+  const selectedId = $derived(router.id);
+
+  // The fetcher records which workspace and filter it loaded, so a list from the previous filter (or, while the hash
+  // has already moved to another workspace, the previous workspace) is never ranked or auto-selected from.
+  // Reads happen before the first await, so the effect below tracks them.
+  const runs = resource(async (signal) => {
+    const f = filter;
+    const ws = workspace.id!;
+    const res = await listRuns(ws, { state: filterStates(f) }, signal);
+    return { ...res, filter: f, ws };
+  });
   $effect(() => {
     runs.load();
   });
 
   const counts = $derived(
-    Object.fromEntries(
-      QUEUE_FILTERS.map((f) => [f, filterCount(f, workspace.current?.runs.byState, workspace.current?.runs.total)]),
-    ) as Record<QueueFilter, number | null>,
+    Object.fromEntries(QUEUE_FILTERS.map((f) => [f, filterCount(f, workspace.current?.runs.byState, workspace.current?.runs.total)])) as Record<
+      QueueFilter,
+      number | null
+    >,
   );
 
-  const filterParam = (f: QueueFilter) => (f === "awaiting_approval" ? null : f);
-  const selectedId = $derived(router.id);
+  /* ---------------- queue order: ranked once, then frozen against live arrivals (R8) ---------------- */
+
+  let queue = $state<QueueOrder & { filter: QueueFilter | null }>({ ...EMPTY_ORDER, filter: null });
+  /** How the next list load is merged: "own" regroups after the user's decision, "live" holds new runs back. */
+  let nextMode: "live" | "own" = "live";
 
   $effect(() => {
-    if (router.id || runs.loading || !runs.data) return;
-    const first = runs.data.items[0];
-    if (first) window.location.replace(router.href("inbox", first.id, { filter: filterParam(filter) }));
+    const data = runs.data;
+    if (!data) return;
+    untrack(() => {
+      const mode = data.filter !== queue.filter ? "reset" : nextMode;
+      nextMode = "live";
+      queue = { ...reconcileQueue(queue, data.items, mode, data.filter), filter: data.filter };
+    });
+  });
+
+  const stale = $derived(!runs.data || runs.data.ws !== workspace.id || runs.data.filter !== filter || queue.filter !== filter);
+  const byId = $derived(new Map((runs.data?.items ?? []).map((r) => [r.id, r])));
+  const groups = $derived.by((): { group: QueueGroup | null; items: RunListItem[] }[] => {
+    const rows = queue.order.flatMap((id) => byId.get(id) ?? []);
+    if (queue.filter !== "awaiting_approval") return [{ group: null, items: rows }];
+    return QUEUE_GROUPS.map((g) => ({ group: g, items: rows.filter((r) => queue.groups[r.id] === g) })).filter((g) => g.items.length > 0);
+  });
+  const displayIds = $derived(groups.flatMap((g) => g.items.map((r) => r.id)));
+
+  function showHeld() {
+    const data = runs.data;
+    if (!data) return;
+    queue = { ...reconcileQueue(queue, data.items, "reset", data.filter), filter: data.filter };
+  }
+
+  // Desktop only: with no run in the route, select the top of the queue (e2e at 1280×720 relies on it).
+  $effect(() => {
+    if (narrow.current || selectedId || stale || runs.loading) return;
+    const first = displayIds[0];
+    if (first) window.location.replace(router.href("inbox", first, { filter: filterParam(filter) }));
   });
 
   function setFilter(f: QueueFilter) {
+    if (f === filter) return;
     router.go("inbox", null, { filter: filterParam(f) });
   }
 
-  // Live: new runs, state moves, reviews and publications change the queue (badges, counts, membership).
+  // Live: new runs, state moves, reviews and publications change rows; the order holds (see reconcileQueue).
   const refreshList = coalesce(() => runs.load(), 200);
   $effect(() => live.subscribe(["run.created", "run.state", "hunk.reviewed", "publication", "rollback"], () => refreshList()));
   $effect(() => () => refreshList.cancel());
+
+  function changed() {
+    nextMode = "own";
+    refreshList.cancel();
+    runs.load();
+  }
+
+  /* ---------------- scroll and focus between list and detail ---------------- */
+
+  let rootEl = $state<HTMLElement | null>(null);
+  let paneEl = $state<HTMLElement | null>(null);
+  /** Set when the run was opened from the keyboard (or on a phone), so focus moves into the review once it loads. */
+  let focusReview = $state(false);
+  let savedScroll = 0;
+  let prevId: string | null = untrack(() => router.id);
+
+  const rowEl = (id: string) => rootEl?.querySelector<HTMLElement>(`[data-testid="run-item"][data-run-id="${CSS.escape(id)}"]`) ?? null;
+
+  function focusRow(id: string) {
+    const el = rowEl(id);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
+
+  function opened() {
+    if (!narrow.current) return;
+    savedScroll = rootEl?.closest("main")?.scrollTop ?? 0;
+    focusReview = true;
+  }
+
+  $effect(() => {
+    const id = selectedId;
+    const isNarrow = narrow.current;
+    untrack(() => {
+      const before = prevId;
+      prevId = id;
+      if (!isNarrow) {
+        if (paneEl && id !== before) paneEl.scrollTop = 0;
+        return;
+      }
+      const main = rootEl?.closest("main");
+      if (!main) return;
+      if (id && id !== before) main.scrollTop = 0;
+      else if (!id && before) {
+        // Back to queue: the list comes back where it was, focus on the run just closed.
+        tick().then(() => {
+          main.scrollTop = savedScroll;
+          const el = rowEl(before);
+          el?.focus({ preventScroll: true });
+        });
+      }
+    });
+  });
+
+  /* ---------------- keyboard: j / k and arrows move, Enter opens (premium #6, R1: no motion) ---------------- */
+
+  function isTyping(t: EventTarget | null): boolean {
+    const el = t as HTMLElement | null;
+    return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isTyping(e.target)) return;
+    if (document.querySelector("dialog[open]")) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const inQueue = !!target?.closest("[data-queue]");
+    const row = target?.closest<HTMLElement>('[data-testid="run-item"]') ?? null;
+
+    if (e.key === "Enter" && row) {
+      const id = row.dataset.runId;
+      if (!id) return;
+      if (!narrow.current && id === selectedId) {
+        e.preventDefault();
+        focusReview = true;
+      } else {
+        // The link navigates on its own; the review takes focus once it loads.
+        focusReview = true;
+        if (narrow.current) savedScroll = rootEl?.closest("main")?.scrollTop ?? 0;
+      }
+      return;
+    }
+
+    const dir = e.key === "j" || (e.key === "ArrowDown" && inQueue) ? 1 : e.key === "k" || (e.key === "ArrowUp" && inQueue) ? -1 : 0;
+    if (!dir || displayIds.length === 0) return;
+
+    if (narrow.current) {
+      if (selectedId) return;
+      const current = row?.dataset.runId ? displayIds.indexOf(row.dataset.runId) : -1;
+      const next = current === -1 ? (dir > 0 ? 0 : displayIds.length - 1) : current + dir;
+      if (next < 0 || next >= displayIds.length) return;
+      e.preventDefault();
+      focusRow(displayIds[next]!);
+      return;
+    }
+
+    const current = selectedId ? displayIds.indexOf(selectedId) : -1;
+    const next = current === -1 ? (dir > 0 ? 0 : displayIds.length - 1) : current + dir;
+    if (next < 0 || next >= displayIds.length) return;
+    e.preventDefault();
+    const id = displayIds[next]!;
+    window.location.replace(router.href("inbox", id, { filter: filterParam(filter) }));
+    tick().then(() => focusRow(id));
+  }
 </script>
 
-<section class="inbox" data-testid={runs.pending ? undefined : "view-inbox"}>
-  <RunQueue {runs} {filter} {counts} {selectedId} onfilter={setFilter} />
-  <div class="pane">
-    {#if selectedId}
+<svelte:window onkeydown={onKey} />
+
+<section
+  class="inbox"
+  class:narrow={narrow.current}
+  class:detail={narrow.current && !!selectedId}
+  data-testid={runs.pending ? undefined : "view-inbox"}
+  bind:this={rootEl}
+>
+  {#if !(narrow.current && selectedId)}
+    <div class="queue-col">
+      <RunQueue
+        {runs}
+        {groups}
+        {filter}
+        {counts}
+        {selectedId}
+        {stale}
+        held={queue.filter === filter ? queue.held.length : 0}
+        narrow={narrow.current}
+        onfilter={setFilter}
+        onshowheld={showHeld}
+        onopen={opened}
+      />
+    </div>
+  {/if}
+  {#if selectedId}
+    <div class="pane" bind:this={paneEl}>
       {#key selectedId}
-        <ReviewWorkspace runId={selectedId} onchanged={() => runs.load()} />
+        <ReviewWorkspace
+          runId={selectedId}
+          narrow={narrow.current}
+          backHref={narrow.current ? router.href("inbox", null, { filter: filterParam(filter) }) : null}
+          focusOnLoad={focusReview}
+          onfocused={() => (focusReview = false)}
+          onchanged={changed}
+        />
       {/key}
-    {:else if runs.data && runs.data.items.length === 0}
-      <EmptyState title="Nothing to review">
-        Pick another filter, or start a refresh from <a href={router.href("runs")}>Runs & reliability</a>.
-      </EmptyState>
-    {/if}
-  </div>
+    </div>
+  {:else if !narrow.current}
+    <div class="pane" bind:this={paneEl}>
+      {#if !stale && displayIds.length === 0}
+        <EmptyState title={filter === "awaiting_approval" ? "Inbox zero." : "No run to review here."}>
+          {#if filter === "awaiting_approval"}
+            Every refresh has a decision. The next one lands at the top of the queue.
+          {:else}
+            Pick another filter on the left.
+          {/if}
+        </EmptyState>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
   .inbox {
     display: grid;
-    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-columns: var(--queue-w) minmax(0, 1fr);
     height: 100%;
     min-height: 0;
+  }
+  .queue-col {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
   }
   .pane {
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Narrow: one column in the page's own scroll; the queue gives way to the open run. */
+  .inbox.narrow {
+    display: block;
+    height: auto;
+  }
+  .narrow .queue-col {
+    overflow: visible;
+    border-right: 0;
+  }
+  .narrow .pane {
+    overflow: visible;
   }
 </style>

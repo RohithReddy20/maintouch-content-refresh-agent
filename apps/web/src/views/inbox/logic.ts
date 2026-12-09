@@ -1,6 +1,6 @@
 /**
- * Pure helpers for the Approval Inbox: labels, the per-hunk invariant checklist, queue badges and publication refs.
- * Everything here reads API fields as they are (see docs/m2-api.md); nothing is invented.
+ * Pure helpers for the Approval Inbox: labels, queue ranking and grouping, the run gate, the "why this page" line and
+ * publication refs. Everything here reads API fields as they are (see docs/m2-api.md); nothing is invented.
  */
 import {
   INVARIANT_IDS,
@@ -8,6 +8,7 @@ import {
   type ClaimStatus,
   type InvariantId,
   type InvariantReport,
+  type PriorityBreakdown,
   type RejectionReason,
   type RunState,
 } from "@maintouch/shared";
@@ -24,6 +25,16 @@ export const INVARIANT_LABELS: Record<InvariantId, string> = {
   diff_budget: "Within the diff budget",
   banned_claims: "No banned claims",
   structure_and_anchor_match: "Structure and anchor match",
+};
+
+/** The same invariants, phrased as what went wrong. */
+export const INVARIANT_FAILS: Record<InvariantId, string> = {
+  internal_links_preserved: "Drops an internal link",
+  url_canonical_unchanged: "Changes the URL or canonical",
+  locked_content_untouched: "Changes locked content",
+  diff_budget: "Goes over the diff budget",
+  banned_claims: "Uses a banned claim",
+  structure_and_anchor_match: "Breaks the section structure",
 };
 
 export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
@@ -51,9 +62,10 @@ export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
   ungrounded: "Ungrounded",
 };
 
-export const CLAIM_STATUS_TONE: Record<ClaimStatus, "ok" | "warn" | "bad"> = {
+/** Claim status → pixel tone (filled ok, hollow review, filled bad). */
+export const CLAIM_TONE: Record<ClaimStatus, "ok" | "review" | "bad"> = {
   verified: "ok",
-  needs_review: "warn",
+  needs_review: "review",
   ungrounded: "bad",
 };
 
@@ -68,6 +80,48 @@ export function warningLabel(code: string): string {
 /** Gate reasons come back as lower-case sentences; capitalise the first letter for display. */
 export function sentence(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+const lower = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+/** "a", "a and b", "a, b and c". */
+export function andList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * One approval-gate reason (apps/api/src/feedback/eligibility.ts) in words: which invariant, how many ungrounded
+ * claims, what the judge said. Unknown reasons pass through capitalised.
+ */
+export function reasonText(reason: string): string {
+  const inv = liveInvariantFailures([reason]);
+  if (inv.length) {
+    return andList(inv.map((id, i) => (i === 0 ? INVARIANT_FAILS[id as InvariantId] ?? id : lower(INVARIANT_FAILS[id as InvariantId] ?? id))));
+  }
+  const ug = /^(\d+) ungrounded claim\(s\)/.exec(reason);
+  if (ug) return Number(ug[1]) === 1 ? "1 ungrounded claim" : `${ug[1]} ungrounded claims`;
+  const judge = /^judge verdict "reject"(?: \((\w+)\))?/.exec(reason);
+  if (judge) {
+    const code = judge[1] as RejectionReason | undefined;
+    return code && code in REJECTION_LABELS ? `The judge rejected it: ${lower(REJECTION_LABELS[code])}` : "The judge rejected it";
+  }
+  if (reason === "no judge verdict for this hunk") return "No judge verdict";
+  if (reason.startsWith("hunk is rejected")) return "Rejected";
+  return sentence(reason);
+}
+
+/** One eval gate reason ("overall judge score 3.17 < 3.5", "surgical_scope scored 2 < 3") in words. */
+export function evalReasonText(reason: string): string {
+  const overall = /^overall judge score ([\d.]+) < ([\d.]+)$/.exec(reason);
+  if (overall) return `judge score ${Number(overall[1]).toFixed(2)} of 5, needs ${overall[2]}`;
+  const dim = /^(\w+) scored ([\d.]+) < ([\d.]+)$/.exec(reason);
+  if (dim) return `${dim[1]!.replace(/_/g, " ")} ${dim[2]} of 5, needs ${dim[3]}`;
+  const inv = /^deterministic invariants failed: (.+)$/.exec(reason);
+  if (inv) return lower(andList(inv[1]!.split(",").map((s) => INVARIANT_FAILS[s.trim() as InvariantId] ?? s.trim())));
+  const ug = /^(\d+) ungrounded claim\(s\)$/.exec(reason);
+  if (ug) return Number(ug[1]) === 1 ? "1 ungrounded claim" : `${ug[1]} ungrounded claims`;
+  return lower(reason);
 }
 
 /**
@@ -96,8 +150,34 @@ export function sectionLabel(hunk: Pick<HunkView, "sectionHeading" | "anchor">):
   return hunk.anchor === "__intro" ? "Page introduction" : "Untitled section";
 }
 
+/** "Profound AEO: Capabilities & Limits | Maintouch" → "Profound AEO: Capabilities & Limits" (the site suffix). */
+export function displayTitle(title: string): string {
+  const t = title.replace(/\s+\|\s+[^|]{1,40}$/, "").trim();
+  return t || title;
+}
+
+/** "Priority 0.31 of 1": the queue's rank, never a bare number. */
+export function priorityLabel(score: number | null): string {
+  return score === null ? "No priority score" : `Priority ${score.toFixed(2)} of 1`;
+}
+
+/** Compact age for queue rows: "now", "12m", "5h", "3d", else "Nov 3". */
+export function age(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const mins = Math.floor((now.getTime() - t) / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d`;
+  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 /* ------------------------------------------------------------------ */
-/* Queue filters                                                       */
+/* Queue filters, ranking and grouping                                 */
 /* ------------------------------------------------------------------ */
 
 export const QUEUE_FILTERS = ["awaiting_approval", "published", "rejected", "all"] as const;
@@ -134,6 +214,251 @@ export function gateBadge(item: Pick<RunListItem, "hunks">): { clean: number; bl
   const eligible = item.hunks.approvalEligible;
   if (eligible === null) return null;
   return { clean: eligible, blocked: Math.max(0, item.hunks.total - eligible) };
+}
+
+/** Edits the gate blocks right now (rejected edits are decided, so they don't count). 0 outside awaiting_approval. */
+export function blockedEdits(item: Pick<RunListItem, "hunks">): number {
+  const eligible = item.hunks.approvalEligible;
+  if (eligible === null) return 0;
+  return Math.max(0, item.hunks.total - item.hunks.rejected - eligible);
+}
+
+export const QUEUE_GROUPS = ["ready", "look", "blocked"] as const;
+export type QueueGroup = (typeof QUEUE_GROUPS)[number];
+
+export const QUEUE_GROUP_LABELS: Record<QueueGroup, string> = {
+  ready: "Ready to approve",
+  look: "Needs a look",
+  blocked: "Blocked",
+};
+
+type QueueItem = Pick<RunListItem, "id" | "state" | "hunks" | "claims" | "eval" | "priorityScore" | "createdAt">;
+
+/**
+ * Where an awaiting run sits in the queue: Blocked when the gate blocks any undecided edit, Needs a look when a claim
+ * needs review or the eval missed its bar, else Ready to approve (every claim verified, gate passed).
+ */
+export function queueGroup(item: Pick<QueueItem, "hunks" | "claims" | "eval">): QueueGroup {
+  if (blockedEdits(item) > 0) return "blocked";
+  if (item.hunks.total === 0 || item.claims.needs_review > 0 || item.claims.ungrounded > 0 || (item.eval && !item.eval.passed)) return "look";
+  return "ready";
+}
+
+/** Awaiting runs rank by what they're worth (priority, then newest); other filters keep the API's newest-first order. */
+export function rankRuns<T extends QueueItem>(items: readonly T[], filter: QueueFilter): T[] {
+  if (filter !== "awaiting_approval") return [...items];
+  return [...items].sort((a, b) => (b.priorityScore ?? -1) - (a.priorityScore ?? -1) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export interface QueueOrder {
+  /** Run ids in display order (within their group). */
+  order: string[];
+  /** Group per run id (awaiting filter only), frozen until the user acts. */
+  groups: Record<string, QueueGroup>;
+  /** Runs that arrived over SSE and wait behind the "N new runs" control. */
+  held: string[];
+}
+
+export const EMPTY_ORDER: QueueOrder = { order: [], groups: {}, held: [] };
+
+/**
+ * Reconcile the displayed queue with a fresh list (research-skills.md R8: background data never moves what the user
+ * is about to click).
+ *   - "reset" (first load, filter change, "show new runs"): rank and group everything.
+ *   - "live" (an SSE refetch): keep order and groups, drop runs that left, hold new ones back.
+ *   - "own" (after the user's own decision): like live, but regroup, since the user caused the change.
+ */
+export function reconcileQueue(prev: QueueOrder, items: readonly QueueItem[], mode: "reset" | "live" | "own", filter: QueueFilter): QueueOrder {
+  const grouped = filter === "awaiting_approval";
+  const groupOf = (list: readonly QueueItem[]) => (grouped ? Object.fromEntries(list.map((i) => [i.id, queueGroup(i)])) : {});
+  if (mode === "reset" || prev.order.length === 0) {
+    return { order: rankRuns(items, filter).map((i) => i.id), groups: groupOf(items), held: [] };
+  }
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const order = prev.order.filter((id) => byId.has(id));
+  const known = new Set(order);
+  const held = rankRuns(
+    items.filter((i) => !known.has(i.id)),
+    filter,
+  ).map((i) => i.id);
+  const kept = order.map((id) => byId.get(id)!);
+  const groups =
+    mode === "own" || !grouped ? groupOf(kept) : Object.fromEntries(kept.map((i) => [i.id, prev.groups[i.id] ?? queueGroup(i)]));
+  return { order, groups, held };
+}
+
+/** The decision load of a queue row, in words. */
+export function decisionLoad(item: Pick<RunListItem, "state" | "hunks" | "reviewNote" | "error">): string {
+  const h = item.hunks;
+  const edits = h.total === 1 ? "1 edit" : `${h.total} edits`;
+  if (h.total === 0) return "No edits proposed";
+  if (item.state === "awaiting_approval") {
+    const decided = h.approved + h.edited + h.rejected;
+    const blocked = blockedEdits(item);
+    const head = decided > 0 ? `${decided} of ${edits} decided` : edits;
+    if (decided === h.total) return `All ${edits} decided`;
+    if (blocked > 0) return `${head}, ${blocked} blocked`;
+    return decided > 0 ? head : `${edits}, all can ship`;
+  }
+  if (item.state === "published" || item.state === "publishing") {
+    const shipped = h.approved + h.edited;
+    return `${shipped} of ${edits} ${item.state === "publishing" ? "publishing" : "shipped"}`;
+  }
+  if (item.state === "rejected") return item.reviewNote ? `Rejected: ${item.reviewNote}` : `Rejected, ${edits}`;
+  if (item.state === "failed") return item.error ? `Failed: ${item.error}` : "Failed";
+  return `${sentence(item.state.replace(/_/g, " "))}, ${edits}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Why this page                                                       */
+/* ------------------------------------------------------------------ */
+
+type Signal = { value: number; text: string };
+
+/**
+ * One line on why the page was picked, from the priority breakdown: the two strongest signals in words with units,
+ * e.g. "4 queries sit in striking distance (positions 10.7 to 16.2) and Maintouch is missing from AI answers for 3
+ * prompts". Null when nothing was recorded.
+ */
+export function whyLine(b: PriorityBreakdown | null, brand = "the brand"): string | null {
+  if (!b) return null;
+  const signals: Signal[] = [];
+  if (b.strikingQueries.length) {
+    const pos = b.strikingQueries.map((q) => q.position);
+    const lo = Math.min(...pos).toFixed(1);
+    const hi = Math.max(...pos).toFixed(1);
+    const n = b.strikingQueries.length;
+    signals.push({
+      value: b.strikingDistance,
+      text: `${n === 1 ? "1 query sits" : `${n} queries sit`} in striking distance (${lo === hi ? `position ${lo}` : `positions ${lo} to ${hi}`})`,
+    });
+  }
+  if (b.matchedAeoPrompts.length) {
+    const missing = b.matchedAeoPrompts.filter((p) => p.mentionRate === 0).length;
+    const n = b.matchedAeoPrompts.length;
+    signals.push({
+      value: b.aeoGap,
+      text:
+        missing > 0
+          ? `${brand} is missing from AI answers for ${missing === 1 ? "1 prompt" : `${missing} prompts`}`
+          : `${brand} is rarely named in AI answers for ${n === 1 ? "1 prompt" : `${n} prompts`}`,
+    });
+  }
+  if (b.gscDecay >= 0.3) signals.push({ value: b.gscDecay, text: `search clicks are decaying (decay ${b.gscDecay.toFixed(2)} of 1)` });
+  if (b.staleness >= 0.3) signals.push({ value: b.staleness, text: `the content is stale (staleness ${b.staleness.toFixed(2)} of 1)` });
+  const top = signals.sort((a, c) => c.value - a.value).slice(0, 2);
+  if (!top.length) return null;
+  return sentence(andList(top.map((s) => s.text)));
+}
+
+/* ------------------------------------------------------------------ */
+/* Run gate                                                            */
+/* ------------------------------------------------------------------ */
+
+export type GateTone = "bad" | "review" | "ok";
+
+/** A gate line: parts, each optionally naming the edits (1-based positions) it's about. */
+export interface GateRow {
+  key: string;
+  tone: GateTone;
+  parts: { text: string; edits: number[] }[];
+}
+
+export interface GateSummary {
+  rows: GateRow[];
+  /** Checks that pass, folded into one line. */
+  passed: string[];
+  /** Edits not rejected. */
+  open: number;
+  /** Open edits the gate clears. */
+  canShip: number;
+  claims: { verified: number; needs_review: number; ungrounded: number };
+}
+
+type GateHunk = Pick<HunkView, "id" | "reviewStatus" | "approvalEligibility" | "claimSummary" | "judgeVerdict" | "section">;
+
+/**
+ * The run's gate, blockers first (research-products.md "premium #6"): page-level problems, then each failing
+ * invariant, judge rejections, ungrounded claims and edits that no longer apply, each naming its edits; then claims
+ * needing review, revise verdicts and the eval bar. What passes folds into `passed`.
+ */
+export function runGate(input: {
+  hunks: readonly GateHunk[];
+  page: { snapshotChangedSinceRun: boolean; locked: boolean };
+  approvalError: string | null;
+  evaluation: { passed: boolean; overallScore: number; gateReasons: string[] } | null;
+}): GateSummary {
+  const open = input.hunks.map((h, i) => ({ h, n: i + 1 })).filter(({ h }) => h.reviewStatus !== "rejected");
+  const rows: GateRow[] = [];
+  const passed: string[] = [];
+  const editsWhere = (pred: (h: GateHunk) => boolean) => open.filter(({ h }) => pred(h)).map(({ n }) => n);
+
+  if (input.approvalError) rows.push({ key: "approval-error", tone: "bad", parts: [{ text: `The gate re-check could not run (${input.approvalError}), so every edit reads as blocked`, edits: [] }] });
+  if (input.page.snapshotChangedSinceRun)
+    rows.push({ key: "stale", tone: "bad", parts: [{ text: "The live page changed after this draft. Publishing will refuse it; start a new refresh", edits: [] }] });
+  if (input.page.locked) rows.push({ key: "locked", tone: "bad", parts: [{ text: "This page is locked. Changes need an owner's sign-off", edits: [] }] });
+
+  for (const id of INVARIANT_IDS) {
+    const edits = editsWhere((h) => liveInvariantFailures(h.approvalEligibility.reasons).includes(id));
+    if (edits.length) rows.push({ key: `inv-${id}`, tone: "bad", parts: [{ text: `${INVARIANT_FAILS[id]} in`, edits }] });
+    else passed.push(INVARIANT_LABELS[id]);
+  }
+
+  const rejects = open.filter(({ h }) => h.approvalEligibility.reasons.some((r) => r.startsWith('judge verdict "reject"')));
+  if (rejects.length) {
+    const code = rejects.length === 1 ? rejects[0]!.h.judgeVerdict?.reasonCode : null;
+    rows.push({
+      key: "judge-reject",
+      tone: "bad",
+      parts: [{ text: "The judge rejected", edits: rejects.map(({ n }) => n) }, ...(code ? [{ text: lower(REJECTION_LABELS[code]), edits: [] }] : [])],
+    });
+  }
+  const noVerdict = editsWhere((h) => h.approvalEligibility.reasons.includes("no judge verdict for this hunk"));
+  if (noVerdict.length) rows.push({ key: "no-verdict", tone: "bad", parts: [{ text: "No judge verdict for", edits: noVerdict }] });
+  if (!rejects.length && !noVerdict.length) passed.push("No judge rejections");
+
+  const stale = editsWhere((h) => h.section.applyError !== null);
+  if (stale.length) rows.push({ key: "apply", tone: "bad", parts: [{ text: "No longer applies to the stored page:", edits: stale }] });
+
+  const claims = { verified: 0, needs_review: 0, ungrounded: 0 };
+  for (const { h } of open) {
+    claims.verified += h.claimSummary.verified;
+    claims.needs_review += h.claimSummary.needs_review;
+    claims.ungrounded += h.claimSummary.ungrounded;
+  }
+  const totalClaims = claims.verified + claims.needs_review + claims.ungrounded;
+  if (totalClaims > 0) {
+    const parts: GateRow["parts"] = [{ text: `${claims.verified} of ${totalClaims} claims verified`, edits: [] }];
+    if (claims.ungrounded) parts.push({ text: `${claims.ungrounded} ungrounded in`, edits: editsWhere((h) => h.claimSummary.ungrounded > 0) });
+    if (claims.needs_review)
+      parts.push({ text: `${claims.needs_review} ${claims.needs_review === 1 ? "needs" : "need"} review in`, edits: editsWhere((h) => h.claimSummary.needs_review > 0) });
+    rows.push({ key: "claims", tone: claims.ungrounded ? "bad" : claims.needs_review ? "review" : "ok", parts });
+  }
+
+  const revise = editsWhere((h) => h.approvalEligibility.warnings.includes("judge_revise"));
+  if (revise.length) rows.push({ key: "judge-revise", tone: "review", parts: [{ text: "The judge asked for a revision on", edits: revise }] });
+
+  const ev = input.evaluation;
+  if (ev && ev.passed) passed.push(`Eval passed, judge score ${ev.overallScore.toFixed(2)} of 5`);
+  else if (ev) {
+    const reasons = ev.gateReasons.filter((r) => !/^deterministic invariants failed|ungrounded claim/.test(r));
+    rows.push({ key: "eval", tone: "review", parts: [{ text: `Eval below the bar: ${(reasons.length ? reasons : ev.gateReasons).map(evalReasonText).join("; ")}`, edits: [] }] });
+  } else rows.push({ key: "eval", tone: "review", parts: [{ text: "This run has no eval yet", edits: [] }] });
+
+  const rank: Record<GateTone, number> = { bad: 0, review: 1, ok: 2 };
+  rows.sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const canShip = open.filter(({ h }) => h.approvalEligibility.eligible).length;
+  return { rows, passed, open: open.length, canShip, claims };
+}
+
+/** Index of the next undecided ("pending") edit after `from`, wrapping around; null when none is left. */
+export function nextUndecided(statuses: readonly string[], from: number): number | null {
+  const n = statuses.length;
+  for (let step = 1; step <= n; step++) {
+    const i = (from + step) % n;
+    if (statuses[i] === "pending") return i;
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */

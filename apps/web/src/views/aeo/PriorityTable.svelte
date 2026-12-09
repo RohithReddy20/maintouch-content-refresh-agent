@@ -1,16 +1,15 @@
 <script lang="ts">
   import { int, pathOf, pct } from "$lib/format";
   import { router } from "$lib/router.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
-  import { countByStatus, parseExclusion, rowStatus, runIdOf, strongestPart, windowLabel, type RowStatus } from "./priority";
+  import { countByStatus, reasonText, rowStatus, runIdOf, statusWords, windowLabel, type RowStatus } from "./priority";
   import ScoreBars from "./ScoreBars.svelte";
   import TrendCell from "./TrendCell.svelte";
   import type { PageGsc, PrioritiesData } from "./types";
 
-  let { ws, data }: { ws: string; data: PrioritiesData } = $props();
+  let { ws, data, brand }: { ws: string; data: PrioritiesData; brand: string } = $props();
 
   const PAGE = 15;
   type Filter = "all" | RowStatus;
@@ -26,11 +25,12 @@
   const ranked = $derived(data.ranked.map((item, i) => ({ item, rank: i + 1, status: rowStatus(item, selectedIds) })));
   const filtered = $derived(filter === "all" ? ranked : ranked.filter((r) => r.status === filter));
   const visible = $derived(filtered.slice(0, shown));
-  const filters = $derived<{ value: Filter; label: string; count: number }[]>([
-    { value: "all", label: "All", count: data.ranked.length },
-    { value: "selected", label: "Selected", count: counts.selected },
-    { value: "excluded", label: "Excluded", count: counts.excluded },
-    { value: "eligible", label: "Eligible", count: counts.eligible },
+  // Counts go in the label: Segmented's faded count style falls under 4.5:1 on white.
+  const filters = $derived<{ value: Filter; label: string }[]>([
+    { value: "all", label: `All ${data.ranked.length}` },
+    { value: "selected", label: `Selected ${counts.selected}` },
+    { value: "excluded", label: `Excluded ${counts.excluded}` },
+    { value: "eligible", label: `Eligible ${counts.eligible}` },
   ]);
 
   const toggle = (id: string) => {
@@ -40,97 +40,90 @@
 
 <div class="toolbar">
   <Segmented options={filters} bind:value={filter} label="Filter ranked pages" onchange={() => (shown = PAGE)} />
-  <span class="small muted">
-    Showing <span class="num">{Math.min(shown, filtered.length)}</span> of <span class="num">{filtered.length}</span>
+  <span class="count">
+    Showing <span class="num">{Math.min(shown, filtered.length)}</span> of <span class="num">{filtered.length}</span> pages
   </span>
 </div>
 
 {#if filtered.length === 0}
-  <p class="small muted none">No pages in this group.</p>
+  <p class="none">No pages in this group. Choose All to see every ranked page.</p>
 {:else}
-  <div class="wrap">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Ranked pages">
     <table class="data prio">
       <caption class="visually-hidden">
-        Blog pages ranked by refresh priority. Score is a weighted sum of four signals, each 0 to 1.
+        Blog pages ranked by refresh priority, out of 1. The reason names the signals behind each score.
       </caption>
       <thead>
         <tr>
-          <th scope="col" class="r">#</th>
-          <th scope="col">Page</th>
-          <th scope="col">Score</th>
-          <th scope="col">Signals</th>
-          <th scope="col">Clicks and impressions</th>
-          <th scope="col">Status</th>
-          <th scope="col"><span class="visually-hidden">Details</span></th>
+          <th scope="col" class="r rank-col">Rank</th>
+          <th scope="col" class="page-col">Page</th>
+          <th scope="col">Why it ranks</th>
+          <th scope="col" class="r trend-col">Search traffic</th>
+          <th scope="col" class="r score-col">Priority</th>
+          <th scope="col" class="status-col">Status</th>
         </tr>
       </thead>
       <tbody>
         {#each visible as { item, rank, status } (item.pageId)}
           {@const b = item.breakdown}
           {@const runId = runIdOf(b.exclusionReasons)}
-          {@const strongest = strongestPart(b)}
+          {@const words = statusWords(status, b.exclusionReasons, data.limit)}
           {@const detailId = `${uid}-d-${item.pageId}`}
           <tr data-testid="priority-row" data-page-id={item.pageId} data-status={status} data-run-id={runId ?? undefined} class={status}>
-            <td class="r num rank">{rank}</td>
-            <td class="page">
-              <a class="path mono" href={item.url} target="_blank" rel="noopener noreferrer">
+            <td class="r rank" data-label="Rank"><span class="num">{rank}</span></td>
+            <td class="page" data-label="Page">
+              <a class="path" href={item.url} target="_blank" rel="noopener noreferrer">
                 {pathOf(item.url)}<span class="visually-hidden"> (opens in a new tab)</span>
               </a>
-              <span class="title xsmall muted">{item.title}</span>
+              <span class="page-title">{item.title}</span>
             </td>
-            <td class="score">
-              <span class="num total">{item.score.toFixed(3)}</span>
-              {#if strongest}<span class="xsmall muted" title="Largest raw component; the total weights the four signals differently">highest signal: {strongest.label}</span>{/if}
+            <td class="why" data-label="Why it ranks">
+              <p>{reasonText(b, brand)}</p>
+              <button type="button" class="toggle" aria-expanded={!!open[item.pageId]} aria-controls={detailId} onclick={() => toggle(item.pageId)}>
+                {open[item.pageId] ? "Hide details" : "Show details"}<span class="visually-hidden"> for {pathOf(item.url)}</span>
+              </button>
             </td>
-            <td><ScoreBars breakdown={b} /></td>
-            <td>
+            <td class="r trend" data-label="Search traffic">
               <TrendCell {ws} pageId={item.pageId} gscMode={data.gscMode} onloaded={(g) => (trends[item.pageId] = g)} />
             </td>
-            <td class="status">
-              {#if status === "selected"}
-                <Badge tone="ok">Selected</Badge>
-              {:else if status === "excluded"}
-                <Badge>Excluded</Badge>
-                <ul class="reasons">
-                  {#each b.exclusionReasons as reason (reason)}
-                    {@const r = parseExclusion(reason)}
-                    <li data-kind={r.kind}>
-                      <span class="rlabel">{r.label}</span>
-                      {#if r.detail}<span class="muted">{r.detail}</span>{/if}
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <span class="small muted">Eligible, below the cutoff</span>
-              {/if}
-              {#if runId}
-                <a class="run-link small" href={router.href("inbox", runId)} data-testid="priority-run-link">Open run</a>
-              {/if}
+            <td class="r score" data-label="Priority">
+              <span class="num total">{item.score.toFixed(2)}</span> <span class="of">of 1</span>
             </td>
-            <td class="more">
-              <Button variant="ghost" size="sm" aria-expanded={!!open[item.pageId]} aria-controls={detailId} onclick={() => toggle(item.pageId)}>
-                {open[item.pageId] ? "Hide" : "Why"}<span class="visually-hidden"> for {pathOf(item.url)}</span>
-              </Button>
+            <td class="status" data-label="Status">
+              <ul class="words">
+                {#each words as w, j (j)}
+                  <li class={w.tone}>
+                    {#if w.tone !== "eligible"}<i class="sq {w.tone}" aria-hidden="true"></i>{/if}{w.text}
+                  </li>
+                {/each}
+              </ul>
+              {#if runId}
+                <a class="run-link" href={router.href("inbox", runId)} data-testid="priority-run-link">Review the run in the inbox</a>
+              {/if}
             </td>
           </tr>
           {#if open[item.pageId]}
             {@const g = trends[item.pageId]}
             <tr class="detail-row">
-              <td></td>
               <td colspan="6">
-                <div id={detailId} class="why" role="region" aria-label={`Why ${pathOf(item.url)} ranks here`}>
+                <div id={detailId} class="detail" role="region" aria-label={`Why ${pathOf(item.url)} ranks here`}>
+                  <div>
+                    <h4>Score signals</h4>
+                    <ScoreBars breakdown={b} />
+                  </div>
                   <div>
                     <h4>Buyer prompts this page could answer</h4>
                     {#if b.matchedAeoPrompts.length === 0}
-                      <p class="small muted">No prompt above the relevance floor, so the AEO gap is 0.</p>
+                      <p class="muted-s">No prompt is relevant enough, so the AEO gap is 0 of 1.</p>
                     {:else}
                       <ul class="list">
                         {#each b.matchedAeoPrompts as m (m.promptId)}
                           <li>
-                            <span class="small">{m.text}</span>
-                            <span class="xsmall muted">
-                              relevance <span class="num">{m.relevance.toFixed(2)}</span> · brand named in
-                              <span class="num">{pct(m.mentionRate)}</span> of answers
+                            <span>{m.text}</span>
+                            <span class="muted-s">
+                              Relevance <span class="num">{m.relevance.toFixed(2)}</span> of 1. {brand} named in
+                              <span class="num">{pct(m.mentionRate)}</span> of answers.
                             </span>
                           </li>
                         {/each}
@@ -140,7 +133,7 @@
                   <div>
                     <h4>Striking-distance queries</h4>
                     {#if b.strikingQueries.length === 0}
-                      <p class="small muted">No query averages position 8 to 20 with enough impressions.</p>
+                      <p class="muted-s">No query averages position 8 to 20 with enough impressions.</p>
                     {:else}
                       <table class="data mini">
                         <thead>
@@ -159,30 +152,31 @@
                     {#if g}
                       <table class="data mini">
                         <thead>
-                          <tr><th scope="col">Window</th><th scope="col" class="r">Clicks</th><th scope="col" class="r">Impressions</th><th scope="col" class="r">CTR</th></tr>
+                          <tr>
+                            <th scope="col">Window</th>
+                            <th scope="col" class="r">Clicks</th>
+                            <th scope="col" class="r">Impressions</th>
+                            <th scope="col" class="r">CTR</th>
+                          </tr>
                         </thead>
                         <tbody>
-                          <tr>
-                            <td>{windowLabel(g.firstWindow)}</td>
-                            <td class="r num">{int(g.firstWindow.clicks)}</td>
-                            <td class="r num">{int(g.firstWindow.impressions)}</td>
-                            <td class="r num">{pct(g.firstWindow.ctr, 1)}</td>
-                          </tr>
-                          <tr>
-                            <td>{windowLabel(g.lastWindow)}</td>
-                            <td class="r num">{int(g.lastWindow.clicks)}</td>
-                            <td class="r num">{int(g.lastWindow.impressions)}</td>
-                            <td class="r num">{pct(g.lastWindow.ctr, 1)}</td>
-                          </tr>
+                          {#each [g.firstWindow, g.lastWindow] as w, j (j)}
+                            <tr>
+                              <td>{windowLabel(w)}</td>
+                              <td class="r num">{int(w.clicks)}</td>
+                              <td class="r num">{int(w.impressions)}</td>
+                              <td class="r num">{pct(w.ctr, 1)}</td>
+                            </tr>
+                          {/each}
                         </tbody>
                       </table>
-                      <p class="xsmall muted"><span class="num">{g.weeks}</span> weeks of {g.source === "live_oauth" ? "live" : "fixture"} rows.</p>
+                      <p class="muted-s"><span class="num">{g.weeks}</span> weeks of {g.source === "live_oauth" ? "live" : "fixture"} rows.</p>
                     {:else if g === null}
-                      <p class="small muted">No Search Console rows for this page.</p>
+                      <p class="muted-s">No Search Console rows for this page.</p>
                     {:else}
-                      <p class="small muted">Loading…</p>
+                      <p class="muted-s">Loading…</p>
                     {/if}
-                    <p class="xsmall"><ExternalLink href={item.url}>Open the live page</ExternalLink></p>
+                    <p class="muted-s"><ExternalLink href={item.url}>Open the live page</ExternalLink></p>
                   </div>
                 </div>
               </td>
@@ -195,9 +189,9 @@
   {#if filtered.length > shown}
     <div class="more-row">
       <Button size="sm" onclick={() => (shown += PAGE)}>
-        Show {Math.min(PAGE, filtered.length - shown)} more
+        Show {Math.min(PAGE, filtered.length - shown)} more pages
       </Button>
-      <span class="xsmall muted"><span class="num">{filtered.length - shown}</span> not shown</span>
+      <span class="count"><span class="num">{filtered.length - shown}</span> not shown</span>
     </div>
   {/if}
 {/if}
@@ -211,90 +205,151 @@
     flex-wrap: wrap;
     margin-bottom: var(--s-3);
   }
+  .count {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+  }
   .none {
     padding: var(--s-4) 0;
+    color: var(--text-2);
   }
-  .wrap {
-    overflow-x: auto;
+  /* Contains the visually-hidden text in the rows, so it scrolls with the table instead of widening the page. */
+  .table-scroll {
+    position: relative;
   }
-  .prio td {
-    vertical-align: top;
+  .prio {
+    min-width: 58rem;
+  }
+  .rank-col {
+    width: 3.25rem;
+  }
+  .page-col {
+    width: 21%;
+  }
+  .trend-col {
+    width: 10.5rem;
+  }
+  .score-col {
+    width: 5.75rem;
+  }
+  .status-col {
+    width: 13.5rem;
   }
   .rank {
-    color: var(--faint);
-    width: 2em;
-  }
-  .page {
-    max-width: 320px;
+    color: var(--text-2);
   }
   .path {
     display: block;
-    font-size: var(--t-sm);
+    font-weight: 500;
     overflow-wrap: anywhere;
-    color: var(--ink);
-    text-decoration: none;
+    text-decoration-color: var(--line-strong);
   }
-  .path:hover {
-    color: var(--act);
-    text-decoration: underline;
-  }
-  .title {
+  .page-title {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
     margin-top: 2px;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
   .score {
     white-space: nowrap;
   }
   .total {
-    display: block;
-    font-size: var(--t-md);
     font-weight: 600;
+  }
+  .of {
+    font-size: var(--t-meta);
+    color: var(--text-2);
   }
   tr.excluded .total,
   tr.excluded .path {
-    color: var(--graphite);
+    color: var(--text-2);
   }
-  .status {
-    min-width: 170px;
-  }
-  .reasons {
+  .words {
     list-style: none;
-    margin: var(--s-1) 0 0;
+    margin: 0;
     padding: 0;
     display: grid;
     gap: 2px;
-    font-size: var(--t-xs);
   }
-  .reasons li {
-    overflow-wrap: anywhere;
+  .words li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-2);
   }
-  .rlabel {
-    font-weight: 500;
+  .words li.eligible {
+    color: var(--text-2);
+  }
+  .sq {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-px);
+    transform: translateY(-1px);
+  }
+  .sq.selected {
+    background: var(--ink);
+  }
+  /* A refresh waiting for your approval is your move. */
+  .sq.awaiting {
+    background: var(--signal);
+  }
+  .sq.held {
+    box-shadow: inset 0 0 0 1.5px var(--line-input);
   }
   .run-link {
     display: inline-block;
     margin-top: var(--s-1);
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
   }
-  .more {
-    text-align: right;
+  .toggle {
+    margin-top: var(--s-1);
+    padding: 0;
+    min-height: 24px;
+    border: 0;
+    background: transparent;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+    transition: color var(--d-hover) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .toggle:hover {
+      color: var(--ink);
+    }
+  }
+  @media (pointer: coarse) {
+    .toggle {
+      min-height: 44px;
+    }
   }
   .detail-row td {
-    background: var(--canvas);
+    background: var(--surface);
   }
-  .why {
+  .detail {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
     gap: var(--s-5);
     padding: var(--s-2) 0;
   }
-  .why h4 {
-    font-size: var(--t-sm);
+  .detail h4 {
+    font-size: var(--t-ui);
     font-weight: 600;
     margin: 0 0 var(--s-2);
+  }
+  .muted-s {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
   .list {
     list-style: none;
@@ -308,17 +363,77 @@
     gap: 2px;
   }
   .mini {
-    font-size: var(--t-xs);
+    font-size: var(--t-meta);
     margin-bottom: var(--s-2);
   }
   .mini th,
   .mini td {
-    padding: 3px var(--s-2) 3px 0;
+    padding: var(--s-1) var(--s-2) var(--s-1) 0;
   }
   .more-row {
     display: flex;
     align-items: center;
     gap: var(--s-3);
     padding-top: var(--s-3);
+  }
+
+  /* Below 600px each ranked page is a label/value stack; nothing scrolls sideways. */
+  @media (max-width: 599px) {
+    .prio {
+      min-width: 0;
+    }
+    .prio > thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+    .prio,
+    .prio > tbody,
+    .prio > tbody > tr,
+    .prio > tbody > tr > td {
+      display: block;
+    }
+    .prio > tbody > tr[data-testid="priority-row"] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--s-2) var(--s-3);
+      padding: var(--s-3) 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .prio > tbody > tr > td {
+      padding: 0;
+      border: 0;
+      text-align: left;
+    }
+    .prio > tbody > tr > td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: var(--t-meta);
+      line-height: var(--lh-meta);
+      color: var(--text-2);
+    }
+    .rank {
+      grid-column: 1;
+    }
+    .rank::before {
+      display: inline !important;
+      margin-right: var(--s-1);
+    }
+    .score {
+      grid-column: 2;
+      grid-row: 1;
+      text-align: right;
+    }
+    .page,
+    .why,
+    .trend,
+    .status {
+      grid-column: 1 / -1;
+    }
+    .detail-row td {
+      padding: var(--s-3) 0;
+    }
   }
 </style>

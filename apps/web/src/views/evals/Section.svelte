@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  /** One block of the Evals page: a Switzer heading, a one-line lede, optional meta on the right. Separated by a rule. */
   let {
     id,
     title,
@@ -14,40 +15,42 @@
 <section class="block" {id} aria-labelledby="{id}-title" data-testid={testid}>
   <header>
     <div class="titles">
-      <h2 id="{id}-title">{title}</h2>
-      {#if lede}<p class="muted lede">{lede}</p>{/if}
+      <h2 id="{id}-title" tabindex="-1">{title}</h2>
+      {#if lede}<p class="lede">{lede}</p>{/if}
     </div>
-    {#if meta}<div class="meta small muted">{@render meta()}</div>{/if}
+    {#if meta}<div class="meta">{@render meta()}</div>{/if}
   </header>
   {@render children()}
 </section>
 
 <style>
   .block {
-    border-top: 1px solid var(--hair-strong);
-    padding-top: var(--s-5);
+    border-top: 1px solid var(--line-strong);
+    padding-top: var(--s-6);
     margin-top: var(--s-8);
     min-width: 0;
+    scroll-margin-top: var(--s-4);
   }
   header {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: var(--s-4);
+    gap: var(--s-2) var(--s-6);
     flex-wrap: wrap;
     margin-bottom: var(--s-5);
   }
-  h2 {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: var(--t-xl);
-    letter-spacing: -0.005em;
+  .titles {
+    display: grid;
+    gap: var(--s-1);
+    min-width: 0;
   }
   .lede {
-    margin-top: var(--s-1);
-    max-width: 72ch;
+    color: var(--text-2);
+    max-width: var(--measure);
   }
   .meta {
-    text-align: right;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
 </style>

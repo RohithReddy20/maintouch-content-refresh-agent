@@ -1,53 +1,64 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
   import type { ClaimView } from "$lib/api";
-    import Badge from "$lib/ui/Badge.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
-  import { CLAIM_STATUS_LABELS, CLAIM_STATUS_TONE, shortUrl } from "./logic";
+  import { CLAIM_STATUS_LABELS, CLAIM_TONE, shortUrl } from "./logic";
+  import type { NumberedClaim } from "./proof";
 
-  let { claims }: { claims: ClaimView[] } = $props();
+  /**
+   * Each claim, numbered to its place in the diff: verdict word (with its pixel), the claim, its source and the
+   * evidence snippet. Hovering or focusing a row highlights its sentence (and pixel) through `onactive`.
+   */
+  let {
+    items,
+    active = null,
+    onactive,
+  }: { items: NumberedClaim<ClaimView>[]; active?: string | null; onactive: (id: string | null) => void } = $props();
 
-  // Worst first: what blocks or needs a look comes before what is already grounded.
-  const ORDER = { ungrounded: 0, needs_review: 1, verified: 2 } as const;
-  const sorted = $derived([...claims].sort((a, b) => ORDER[a.status] - ORDER[b.status]));
+  const track =
+    (id: string): Attachment<HTMLElement> =>
+    (node) => {
+      const on = () => onactive(id);
+      const off = () => onactive(null);
+      node.addEventListener("mouseenter", on);
+      node.addEventListener("mouseleave", off);
+      node.addEventListener("focusin", on);
+      node.addEventListener("focusout", off);
+      return () => {
+        node.removeEventListener("mouseenter", on);
+        node.removeEventListener("mouseleave", off);
+        node.removeEventListener("focusin", on);
+        node.removeEventListener("focusout", off);
+      };
+    };
 </script>
 
-{#if claims.length === 0}
-  <p class="muted small">No factual claims in this change.</p>
-{:else}
-  <ul class="claims">
-    {#each sorted as c (c.id)}
-      <li class="claim {c.status}" data-testid="claim" data-status={c.status}>
-        <div class="meta">
-          <Badge tone={CLAIM_STATUS_TONE[c.status]}>{CLAIM_STATUS_LABELS[c.status]}</Badge>
-          <span class="xsmall muted">{c.claimType}</span>
-          {#if c.downgradedFrom}
-            <span class="xsmall muted">downgraded from {CLAIM_STATUS_LABELS[c.downgradedFrom].toLowerCase()}</span>
-          {/if}
-          {#if c.origin === "deterministic"}
-            <span class="xsmall muted" title="Raised by the deterministic number and name check, not the LLM verifier">deterministic check</span>
-          {/if}
-        </div>
-        <p class="text">{c.claim}</p>
-        {#if c.evidenceSnippet}
-          <blockquote>
-            <p>“{c.evidenceSnippet}”</p>
-            {#if c.sourceUrl}
-              <footer class="xsmall">
-                <ExternalLink href={c.sourceUrl}>{shortUrl(c.sourceUrl)}</ExternalLink>
-                {#if c.evidenceVerbatim}<span class="faint">{" · found verbatim"}</span>{/if}
-              </footer>
-            {/if}
-          </blockquote>
-        {:else if c.sourceUrl}
-          <p class="xsmall"><ExternalLink href={c.sourceUrl}>{shortUrl(c.sourceUrl)}</ExternalLink></p>
+<ol class="claims">
+  {#each items as { claim: c, n } (c.id)}
+    <li class="claim" class:on={active === c.id} data-testid="claim" data-status={c.status} {@attach track(c.id)}>
+      <span class="n num" aria-hidden="true">{n}</span>
+      <div class="body">
+        <p class="head">
+          <span class="verdict {CLAIM_TONE[c.status]}"><span class="px" aria-hidden="true"></span>{CLAIM_STATUS_LABELS[c.status]}</span>
+          <span class="text"><span class="visually-hidden">Claim {n}: </span>{c.claim}</span>
+        </p>
+        {#if c.sourceUrl || c.evidenceSnippet}
+          <p class="source">
+            {#if c.sourceUrl}<span class="url"><ExternalLink href={c.sourceUrl}>{shortUrl(c.sourceUrl)}</ExternalLink></span>{/if}
+            {#if c.evidenceSnippet}<span class="snippet" title={c.evidenceSnippet}>“{c.evidenceSnippet}”</span>{/if}
+          </p>
         {/if}
-        {#if c.status !== "verified" && c.reasoning}
-          <p class="xsmall muted why">{c.reasoning}</p>
+        {#if c.status !== "verified" && (c.reasoning || c.downgradedFrom || c.origin === "deterministic")}
+          <p class="why">
+            {#if c.downgradedFrom}Downgraded from {CLAIM_STATUS_LABELS[c.downgradedFrom].toLowerCase()}.{" "}{/if}
+            {#if c.origin === "deterministic"}Raised by the number and name check.{" "}{/if}
+            {c.reasoning}
+          </p>
         {/if}
-      </li>
-    {/each}
-  </ul>
-{/if}
+      </div>
+    </li>
+  {/each}
+</ol>
 
 <style>
   .claims {
@@ -55,49 +66,130 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--s-3);
   }
   .claim {
-    padding-left: var(--s-3);
-    border-left: 2px solid var(--hair-strong);
     display: grid;
-    gap: var(--s-1);
-  }
-  .verified {
-    border-left-color: var(--ok-line);
-  }
-  .needs_review {
-    border-left-color: var(--warn);
-  }
-  .ungrounded {
-    border-left-color: var(--bad);
-  }
-  .meta {
-    display: flex;
-    align-items: center;
+    grid-template-columns: 20px minmax(0, 1fr);
     gap: var(--s-2);
-    flex-wrap: wrap;
+    padding: 6px var(--s-2) 6px 0;
+    border-top: 1px solid var(--line);
+    border-radius: var(--r-1);
+    transition: background-color var(--d-hover) var(--ease-out);
+  }
+  .claim:first-child {
+    border-top: 0;
+  }
+  .claim.on {
+    background: var(--wash);
+  }
+  .n {
+    justify-self: end;
+    font-size: var(--t-meta);
+    line-height: var(--lh-ui);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .on .n {
+    color: var(--ink);
+  }
+  .body {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .head {
+    display: flex;
+    gap: var(--s-2);
+    align-items: baseline;
+    min-width: 0;
+  }
+  .verdict {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--t-meta);
+    font-weight: 600;
+    width: 92px;
+  }
+  .verdict .px {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-px);
+  }
+  .ok {
+    color: var(--ok);
+  }
+  .ok .px {
+    background: var(--ok-fill);
+  }
+  .review {
+    color: var(--review);
+  }
+  .review .px {
+    box-shadow: inset 0 0 0 1.5px var(--review-ring);
+  }
+  .bad {
+    color: var(--bad);
+  }
+  .bad .px {
+    background: var(--bad-fill);
   }
   .text {
-    font-size: var(--t-sm);
+    min-width: 0;
   }
-  blockquote {
-    margin: 0;
-    padding: var(--s-1) var(--s-3);
-    background: var(--wash);
-    border-radius: var(--r-sm);
+  .source {
+    display: flex;
+    gap: var(--s-2);
+    min-width: 0;
+    padding-left: calc(92px + var(--s-2));
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
-  blockquote p {
-    font-family: var(--font-display);
-    font-size: var(--t-sm);
-    color: var(--graphite);
-    font-style: italic;
-    overflow-wrap: anywhere;
+  .url {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  blockquote footer {
-    margin-top: 2px;
+  .snippet {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .why {
-    max-width: 72ch;
+    padding-left: calc(92px + var(--s-2));
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    max-width: var(--measure);
+  }
+  @media (max-width: 599px) {
+    .head {
+      display: grid;
+      gap: 0;
+    }
+    .source,
+    .why {
+      padding-left: 0;
+    }
+    .source {
+      flex-direction: column;
+      gap: 0;
+    }
+    .url {
+      max-width: 100%;
+    }
+    .snippet {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
   }
 </style>

@@ -5,6 +5,7 @@
   import { resource } from "$lib/resource.svelte";
   import { router, VIEW_LABELS } from "$lib/router.svelte";
   import { live } from "$lib/sse.svelte";
+  import PageHeader from "$lib/ui/PageHeader.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import FactStore from "./FactStore.svelte";
   import LocksSection from "./LocksSection.svelte";
@@ -66,27 +67,58 @@
     const f = health.data?.siteFindings;
     return f ? f.cannibalizationClusters.length + (f.offerCopy ? 1 : 0) : null;
   });
+  const pendingRules = $derived(brand.data?.rules.pending ?? null);
 
-  const sections = $derived([
-    { id: "findings", label: "Site findings", meta: findingsCount === null ? null : int(findingsCount) },
-    { id: "rules", label: "Proposed rules", meta: brand.data ? int(brand.data.rules.pending) : null, hint: "pending" },
-    { id: "profile", label: "Brand profile", meta: brand.data ? `v${brand.data.profile.version}` : null },
-    { id: "facts", label: "Fact store", meta: brand.data ? int(brand.data.facts.total) : null },
-    { id: "locks", label: "Locks and guardrails", meta: int(current.lockedPaths.length) },
-    { id: "settings", label: "Workspace settings", meta: null },
-  ]);
-
-  let activeSection = $state("findings");
-  let root = $state<HTMLElement | null>(null);
-
-  function reducedMotion(): boolean {
-    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  interface IndexEntry {
+    id: string;
+    label: string;
+    count: string | null;
+    /** Accessible wording for the count. */
+    countLabel?: string;
+    /** Orange: something here waits for your decision. */
+    yours?: boolean;
   }
 
+  // Your move first (DESIGN_PLAN §1), then what the agent believes, then settings.
+  const groups = $derived<{ label: string; entries: IndexEntry[] }[]>([
+    {
+      label: "Your move",
+      entries: [
+        {
+          id: "rules",
+          label: "Proposed rules",
+          count: pendingRules ? int(pendingRules) : null,
+          countLabel: `${pendingRules ?? 0} waiting for your decision`,
+          yours: !!pendingRules,
+        },
+        {
+          id: "findings",
+          label: "Site problems",
+          count: findingsCount === null ? null : int(findingsCount),
+          countLabel: `${findingsCount ?? 0} problems`,
+        },
+      ],
+    },
+    {
+      label: "What the agent believes",
+      entries: [
+        { id: "profile", label: "Brand profile", count: brand.data ? `v${brand.data.profile.version}` : null, countLabel: "active version" },
+        { id: "facts", label: "Fact store", count: brand.data ? int(brand.data.facts.total) : null, countLabel: "facts" },
+        { id: "locks", label: "Locks and banned claims", count: int(current.lockedPaths.length), countLabel: "locked pages" },
+        { id: "settings", label: "Workspace settings", count: null },
+      ],
+    },
+  ]);
+  const sectionIds = $derived(groups.flatMap((g) => g.entries.map((e) => e.id)));
+
+  let activeSection = $state("rules");
+  let root = $state<HTMLElement | null>(null);
+
+  // Jumps are instant: no smooth scroll on navigation (R1).
   function jump(event: MouseEvent, id: string) {
     event.preventDefault();
     activeSection = id;
-    document.getElementById(`brand-${id}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    document.getElementById(`brand-${id}`)?.scrollIntoView({ block: "start" });
     document.getElementById(`brand-${id}-title`)?.focus({ preventScroll: true });
   }
 
@@ -95,19 +127,20 @@
     if (!root || !ready) return;
     const scroller = root.closest("main");
     if (!scroller) return;
+    const ids = sectionIds;
     const onScroll = () => {
       const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
       if (atBottom) {
-        activeSection = sections[sections.length - 1]!.id;
+        activeSection = ids[ids.length - 1]!;
         return;
       }
       const line = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.3;
-      let current = sections[0]!.id;
-      for (const s of sections) {
-        const el = document.getElementById(`brand-${s.id}`);
-        if (el && el.getBoundingClientRect().top <= line) current = s.id;
+      let found = ids[0]!;
+      for (const id of ids) {
+        const el = document.getElementById(`brand-${id}`);
+        if (el && el.getBoundingClientRect().top <= line) found = id;
       }
-      activeSection = current;
+      activeSection = found;
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
@@ -125,34 +158,39 @@
 </script>
 
 <div class="brand" bind:this={root} data-testid={ready ? "view-brand" : undefined} aria-busy={!ready}>
-  <header class="head">
-    <h1 class="display">{VIEW_LABELS.brand}</h1>
-    <p class="muted">
-      What the agent may say about {current.name}, what it has learned from rejected edits, and the site-wide problems a single refresh
-      can't fix.
-    </p>
-  </header>
+  <div class="head">
+    <PageHeader
+      title={VIEW_LABELS.brand}
+      lede="What the agent may say about {current.name}, and what your rejections have taught it."
+    />
+  </div>
 
   <nav class="index" aria-label="Sections on this page">
-    <ol>
-      {#each sections as s (s.id)}
-        <li>
-          <a
-            href={router.href("brand", null, { section: s.id })}
-            class:on={activeSection === s.id}
-            aria-current={activeSection === s.id ? "location" : undefined}
-            onclick={(e) => jump(e, s.id)}
-          >
-            <span>{s.label}</span>
-            {#if s.meta !== null}<span class="num meta" title={"hint" in s ? `${s.meta} ${s.hint}` : undefined}>{s.meta}</span>{/if}
-          </a>
-        </li>
-      {/each}
-    </ol>
+    {#each groups as g (g.label)}
+      <p class="group">{g.label}</p>
+      <ul>
+        {#each g.entries as e (e.id)}
+          <li>
+            <a
+              href={router.href("brand", null, { section: e.id })}
+              class:on={activeSection === e.id}
+              aria-current={activeSection === e.id ? "location" : undefined}
+              onclick={(ev) => jump(ev, e.id)}
+            >
+              <span>{e.label}</span>
+              {#if e.count !== null}
+                <span class="count num" class:yours={e.yours}>
+                  {e.count}{#if e.countLabel}<span class="visually-hidden"> {e.countLabel}</span>{/if}
+                </span>
+              {/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/each}
   </nav>
 
   <div class="content">
-    <SiteFindings {health} />
     <RulesQueue
       {workspaceId}
       counts={brand.data?.rules ?? null}
@@ -160,6 +198,7 @@
       activeVersion={brand.data?.profile.version ?? null}
       ondecided={onDecided}
     />
+    <SiteFindings {health} />
     <ProfileSection {brand} {versions} />
     <FactStore {workspaceId} summary={brand.data?.facts ?? null} />
     <LocksSection {workspaceId} lockedPaths={current.lockedPaths} revision={profileRevision} />
@@ -169,94 +208,133 @@
 
 <style>
   .brand {
-    /* Contain absolutely positioned descendants (visually-hidden link text) inside main's scroll box. */
+    /* Contain absolutely positioned descendants (visually-hidden text, leaving rows) inside main's scroll box. */
     position: relative;
     display: grid;
-    grid-template-columns: 188px minmax(0, 1fr);
+    grid-template-columns: 208px minmax(0, 1fr);
     grid-template-areas:
       "head head"
       "index content";
     column-gap: var(--s-7);
-    row-gap: var(--s-6);
-    max-width: 1240px;
-    padding: var(--s-6) var(--s-7) var(--s-8);
+    row-gap: var(--s-7);
+    max-width: 1280px;
+    padding: var(--s-7) var(--s-7) var(--s-8);
   }
   .head {
     grid-area: head;
-    display: grid;
-    gap: var(--s-1);
-    max-width: 80ch;
+    min-width: 0;
   }
   .index {
     grid-area: index;
     position: sticky;
-    top: var(--s-6);
+    top: var(--s-7);
     align-self: start;
+    display: grid;
+    gap: var(--s-1);
   }
-  .index ol {
+  .group {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    padding: 0 var(--s-3);
+  }
+  .group:not(:first-child) {
+    margin-top: var(--s-4);
+  }
+  .index ul {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
     gap: 1px;
-    border-left: 1px solid var(--hair);
   }
   .index a {
+    position: relative;
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: var(--s-2);
-    padding: 5px var(--s-3);
-    margin-left: -1px;
-    border-left: 2px solid transparent;
-    color: var(--graphite);
+    min-height: 32px;
+    padding: 0 var(--s-2) 0 var(--s-3);
+    border-radius: var(--r-1);
+    color: var(--text-2);
     text-decoration: none;
-    font-size: var(--t-sm);
+    font-weight: 500;
+    transition:
+      background-color var(--d-hover) var(--ease-out),
+      color var(--d-hover) var(--ease-out);
   }
-  .index a:hover {
-    color: var(--ink);
-    background: var(--wash);
+  @media (hover: hover) and (pointer: fine) {
+    .index a:hover {
+      color: var(--ink);
+      background: var(--wash);
+    }
   }
+  /* Where you are: ink text and a 2px ink bar, like the sidebar. Orange stays for "your move". */
   .index a.on {
     color: var(--ink);
-    border-left-color: var(--ink);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .index a.on::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background: var(--ink);
+  }
+  .count {
+    font-size: var(--t-meta);
+    color: var(--text-2);
     font-weight: 500;
   }
-  .meta {
-    color: var(--faint);
-    font-size: var(--t-xs);
+  .count.yours {
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: var(--r-1);
+    background: var(--signal);
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
   }
   .content {
     grid-area: content;
     display: grid;
-    gap: var(--s-8);
+    gap: var(--s-6);
     min-width: 0;
   }
   .content > :global(section:first-child) {
     border-top: 0;
     padding-top: 0;
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 1279px) {
+    .brand {
+      padding: var(--s-6) var(--s-6) var(--s-8);
+      column-gap: var(--s-6);
+    }
+  }
+  /* Below 1200px the page itself is the index: one column, no sideways nav. */
+  @media (max-width: 1199px) {
     .brand {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
         "head"
-        "index"
         "content";
-      padding: var(--s-5) var(--s-5) var(--s-8);
     }
     .index {
-      position: static;
+      display: none;
     }
-    .index ol {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--s-1) var(--s-3);
-      border-left: 0;
+  }
+  @media (max-width: 899px) {
+    .brand {
+      padding: var(--s-4) var(--s-4) var(--s-8);
+      row-gap: var(--s-6);
     }
-    .index a {
-      border-left: 0;
-      padding: 2px 0;
-      margin: 0;
+    .content {
+      gap: var(--s-5);
     }
   }
 </style>

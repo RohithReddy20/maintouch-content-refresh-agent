@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { stabilityDots, stabilityTone } from "./aeo";
+  import PixelStrip, { type PixelCell } from "$lib/ui/PixelStrip.svelte";
+  import { sampleTones, stabilityDots, stabilityTone } from "./aeo";
   import type { MatrixSlot } from "./types";
 
   let {
@@ -19,18 +20,25 @@
   } = $props();
 
   const tone = $derived(stabilityTone(cell.mentions, cell.okRuns));
-  const dots = $derived(stabilityDots(cell.mentions, cell.okRuns));
+  // One pixel per sample in run order (DESIGN_PLAN §6): filled = named, hollow = not named, red = the probe failed.
+  const pixels = $derived<PixelCell[]>(
+    cell.samples.length > 0
+      ? sampleTones(cell.samples).map((t) => ({ tone: t }))
+      : stabilityDots(cell.mentions, cell.okRuns).map((named) => ({ tone: named ? "ok" : "idle" })),
+  );
   const errored = $derived(cell.runs - cell.okRuns);
-  // Static label: aria-expanded carries the open/closed state.
+  // Static label: aria-expanded carries the open or closed state.
   const aria = $derived(
     `Prompt ${promptIndex}, ${engineLabel}: named in ${cell.mentions} of ${cell.okRuns} answers, ` +
-      `brand domain cited in ${cell.cited}, ${cell.runs} samples. Answers`,
+      `domain cited in ${cell.cited}` +
+      (errored > 0 ? `, ${errored} failed` : "") +
+      `. Answers`,
   );
 </script>
 
 <button
   type="button"
-  class="cell {tone}"
+  class="cell"
   aria-expanded={expanded}
   aria-controls={controls}
   aria-label={aria}
@@ -41,120 +49,79 @@
   data-tone={tone}
   onclick={ontoggle}
 >
-  <span class="top">
-    <span class="k num">{tone === "none" ? "—" : cell.label}</span>
-    <span class="dots" aria-hidden="true">
-      {#each dots as filled, i (i)}<span class="dot" class:filled></span>{/each}
-    </span>
-    <span class="chev" aria-hidden="true"></span>
-  </span>
-  <span class="meta-line">
+  <span class="main">
+    <PixelStrip cells={pixels} size="sm" label={`${cell.mentions} of ${cell.okRuns} named`} />
     {#if tone === "none"}
-      no successful sample
+      <span class="word">No answer</span>
     {:else}
-      <span class="num">{cell.cited}</span> cited · <span class="num">{cell.runs}</span> samples
+      <span class="k num">{cell.mentions}/{cell.okRuns}</span>
+      <span class="word">named</span>
     {/if}
   </span>
-  {#if errored > 0 || cell.fallbackRuns > 0}
-    <span class="meta">
-      {#if errored > 0}<span class="err"><span class="num">{errored}</span> errored</span>{/if}
-      {#if cell.fallbackRuns > 0}<span><span class="num">{cell.fallbackRuns}</span> via fallback</span>{/if}
-    </span>
-  {/if}
+  <span class="meta">
+    <span>Domain cited in <span class="num">{cell.cited}</span></span>
+    {#if errored > 0}<span class="bad-text"><span class="num">{errored}</span> failed</span>{/if}
+    {#if cell.fallbackRuns > 0}<span><span class="num">{cell.fallbackRuns}</span> by fallback</span>{/if}
+  </span>
+  <svg class="chev" class:up={expanded} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+    <path d="M1.5 3.5L5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+  </svg>
 </button>
 
 <style>
   .cell {
+    position: relative;
     display: grid;
-    gap: 2px;
+    gap: var(--s-1);
     width: 100%;
+    min-height: 44px;
     text-align: left;
-    padding: var(--s-2) var(--s-3);
-    background: var(--card);
-    border: 1px solid var(--hair);
-    border-radius: var(--r-sm);
-    cursor: pointer;
-    transition: border-color 120ms ease, background-color 120ms ease;
+    padding: var(--s-2) var(--s-6) var(--s-2) var(--s-3);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    transition:
+      background-color var(--d-hover) var(--ease-out),
+      border-color var(--d-hover) var(--ease-out);
   }
-  .cell:hover {
-    border-color: var(--hair-strong);
-    background: var(--wash);
+  @media (hover: hover) and (pointer: fine) {
+    .cell:hover {
+      background: var(--wash);
+      border-color: var(--line-strong);
+    }
   }
   .cell[aria-expanded="true"] {
     border-color: var(--ink);
   }
-  .top {
+  .main {
     display: flex;
     align-items: center;
     gap: var(--s-2);
   }
   .k {
-    font-size: var(--t-lg);
+    font-size: var(--t-read);
+    line-height: var(--lh-ui);
     font-weight: 600;
-    color: var(--graphite);
   }
-  .gap .k {
-    color: var(--bad);
-  }
-  .partial {
-    background: var(--warn-tint);
-    border-color: var(--warn-line);
-  }
-  .partial .k {
-    color: var(--warn);
-  }
-  .full {
-    background: var(--ok-tint);
-    border-color: var(--ok-line);
-  }
-  .full .k {
-    color: var(--ok);
-  }
-  .dots {
-    display: inline-flex;
-    gap: 3px;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 1.5px solid var(--hair-strong);
-  }
-  .gap .dot {
-    border-color: var(--bad-line);
-  }
-  .partial .dot.filled {
-    background: var(--warn);
-    border-color: var(--warn);
-  }
-  .full .dot.filled {
-    background: var(--ok);
-    border-color: var(--ok);
-  }
-  .chev {
-    margin-left: auto;
-    width: 7px;
-    height: 7px;
-    border-right: 1.5px solid var(--faint);
-    border-bottom: 1.5px solid var(--faint);
-    transform: rotate(45deg) translate(-2px, -2px);
-    transition: transform 120ms ease;
-  }
-  .cell[aria-expanded="true"] .chev {
-    transform: rotate(-135deg) translate(-1px, -1px);
-  }
-  .meta-line {
-    font-size: var(--t-xs);
-    color: var(--graphite);
+  .word {
+    color: var(--text-2);
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--s-2);
-    font-size: var(--t-xs);
-    color: var(--graphite);
+    gap: 0 var(--s-3);
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
-  .err {
-    color: var(--bad);
+  .chev {
+    position: absolute;
+    top: 50%;
+    right: var(--s-3);
+    margin-top: -5px;
+    color: var(--text-2);
+  }
+  .chev.up {
+    transform: rotate(180deg);
   }
 </style>

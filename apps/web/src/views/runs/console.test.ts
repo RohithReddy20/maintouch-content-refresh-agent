@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   activeLocks,
+  alertFixView,
+  alertImpact,
   alertKindLabel,
   avgRunCost,
+  clip,
   buildTimeline,
   clock,
   describeCron,
@@ -10,6 +13,7 @@ import {
   estimateLevel,
   groupAlerts,
   guardFeedback,
+  healthSentence,
   isBrandAlert,
   parsePageTarget,
   parseUrlList,
@@ -17,10 +21,15 @@ import {
   stageLabel,
   publicationRefs,
   queueTotals,
+  runStateTone,
   severityTone,
+  severityWord,
   sortBySeverity,
   statusTone,
+  stepCells,
   timelineSummary,
+  triggerMove,
+  usd2,
 } from "./console";
 
 const step = (
@@ -67,14 +76,15 @@ describe("health", () => {
     ]);
   });
 
-  it("maps status and severity to semantic tones", () => {
+  it("maps status and severity to state marks (review is hollow ochre, info is ink)", () => {
     expect(statusTone("ok")).toBe("ok");
-    expect(statusTone("degraded")).toBe("warn");
+    expect(statusTone("degraded")).toBe("review");
     expect(statusTone("critical")).toBe("bad");
-    expect(statusTone("weird")).toBe("neutral");
+    expect(statusTone("weird")).toBe("idle");
     expect(severityTone("critical")).toBe("bad");
-    expect(severityTone("warning")).toBe("warn");
-    expect(severityTone("info")).toBe("info");
+    expect(severityTone("warning")).toBe("review");
+    expect(severityTone("info")).toBe("ink");
+    expect(severityWord("warning")).toBe("Warning");
   });
 
   it("routes site-level content findings to the brand view", () => {
@@ -329,5 +339,101 @@ describe("alert kinds", () => {
   it("labels known kinds and falls back to sentence case", () => {
     expect(alertKindLabel("cannibalization_cluster")).toBe("Cannibalization clusters");
     expect(alertKindLabel("disk_full")).toBe("Disk full");
+  });
+});
+
+describe("health sentence", () => {
+  const now = new Date("2026-12-04T16:00:00.000Z");
+  const worker = { enabled: true, started: true, workersRunning: true };
+  const crawl = { lastCrawlAt: "2026-12-04T12:00:00.000Z", stale: false };
+
+  it("reads as one line of facts when the machine is healthy", () => {
+    expect(healthSentence({ worker, dbOk: true, crawl, alerts: [{ kind: "gsc_fixture_mode", severity: "info" }], now })).toBe(
+      "Worker running, last crawl 4 hours ago, no failed runs.",
+    );
+  });
+
+  it("counts site findings separately: they wait on a person, not on the machine", () => {
+    const alerts = [
+      { kind: "offer_copy_contradiction", severity: "warning" },
+      { kind: "cannibalization_cluster", severity: "warning" },
+      { kind: "cannibalization_cluster", severity: "warning" },
+    ];
+    expect(healthSentence({ worker, dbOk: true, crawl, alerts, now })).toBe(
+      "Worker running, last crawl 4 hours ago, no failed runs. 3 site findings need a decision in Brand & rules.",
+    );
+  });
+
+  it("names each machine problem with its count, worst first", () => {
+    const s = healthSentence({
+      worker: { enabled: true, started: true, workersRunning: false },
+      dbOk: true,
+      crawl: { lastCrawlAt: "2026-11-20T16:00:00.000Z", stale: true },
+      alerts: [
+        { kind: "runs_failed", severity: "critical", evidence: { total: 3, failures: [] } },
+        { kind: "jobs_dead_lettered", severity: "warning", evidence: { queue: "refresh-advance", count: 1, lastError: null } },
+      ],
+      now,
+    });
+    expect(s).toBe("The worker isn't picking up jobs, 3 runs failed in the last 7 days, 1 job ran out of retries and the last crawl was 2 weeks ago.");
+  });
+
+  it("says when the worker is off or the site was never crawled", () => {
+    expect(healthSentence({ worker: { enabled: false }, dbOk: true, crawl: { lastCrawlAt: null, stale: true }, alerts: [], now })).toBe(
+      "The worker is off, so crawls and refreshes won't run and the site has never been crawled.",
+    );
+  });
+
+  it("explains each alert's impact and where it gets fixed", () => {
+    expect(alertImpact({ kind: "offer_copy_contradiction", severity: "warning", evidence: { affectedPages: 40 } })).toMatch(/^40 pages advertise/);
+    expect(alertImpact({ kind: "cannibalization_cluster", severity: "warning" }, 10)).toMatch(/^10 groups of pages/);
+    expect(alertImpact({ kind: "runs_failed", severity: "warning", evidence: { total: 1 } })).toBe("1 page wasn't refreshed because its run failed.");
+    expect(alertImpact({ kind: "unknown", severity: "info" })).toBeNull();
+    expect(alertFixView("cannibalization_cluster")?.view).toBe("brand");
+    expect(alertFixView("gsc_fixture_mode")?.view).toBe("aeo");
+    expect(alertFixView("crawl_stale")).toBeNull();
+  });
+});
+
+describe("runs and spend", () => {
+  it("gives awaiting approval the signal mark and in-flight states ink", () => {
+    expect(runStateTone("awaiting_approval")).toBe("signal");
+    expect(runStateTone("published")).toBe("ok");
+    expect(runStateTone("rejected")).toBe("bad");
+    expect(runStateTone("drafting")).toBe("ink");
+    expect(runStateTone("queued")).toBe("idle");
+  });
+
+  it("draws one pixel per step attempt and keeps failures in view when capped", () => {
+    expect(stepCells({ attempts: 5, failed: 1, running: 1 }).cells.map((c) => c.tone)).toEqual(["ok", "ok", "ok", "idle", "bad"]);
+    const capped = stepCells({ attempts: 300, failed: 4, running: 0 }, 100);
+    expect(capped.cells).toHaveLength(100);
+    expect(capped.cells.filter((c) => c.tone === "bad")).toHaveLength(4);
+    expect(capped.hidden).toBe(200);
+  });
+
+  it("formats dollars with exactly 2 decimals", () => {
+    expect(usd2(23.31974)).toBe("$23.32");
+    expect(usd2(0.026696)).toBe("$0.03");
+    expect(usd2(0.0012)).toBe("<$0.01");
+    expect(usd2(0)).toBe("$0.00");
+    expect(usd2(null)).toBe("—");
+  });
+
+  it("picks the one trigger that is your move", () => {
+    expect(triggerMove({ crawlStale: true, awaiting: 5, executing: 0 })).toBe("crawl");
+    expect(triggerMove({ crawlStale: false, awaiting: 0, executing: 0 })).toBe("refresh");
+    expect(triggerMove({ crawlStale: false, awaiting: 5, executing: 0 })).toBeNull();
+    expect(triggerMove({ crawlStale: false, awaiting: 0, executing: 1 })).toBeNull();
+  });
+});
+
+describe("clip", () => {
+  it("cuts prose at a sentence or clause boundary, never mid-word", () => {
+    expect(clip("Short.", 40)).toBe("Short.");
+    expect(clip("40 of 97 pages contradict /pricing (some offers): free tier on 34; free period on 38.", 60)).toBe(
+      "40 of 97 pages contradict /pricing (some offers).",
+    );
+    expect(clip("one two three four five six seven", 15)).toBe("one two three…");
   });
 });

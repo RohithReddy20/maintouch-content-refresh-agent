@@ -79,7 +79,7 @@ function str(o: Record<string, unknown>, key: string): string | null {
   return typeof v === "string" && v.trim() ? v : null;
 }
 
-const GUIDANCE_ONLY = "Guidance only: the drafter and the judge read it, and no invariant checks it.";
+const GUIDANCE_ONLY = "Guidance only: the drafter and the judge read it, and no automatic check enforces it.";
 
 const GUIDELINE_SUMMARIES: Record<string, string> = {
   drafting_guideline: "Adds a drafting guideline to the voice guidelines the drafter follows.",
@@ -111,7 +111,7 @@ export function describeRulePayload(payload: unknown, ruleType?: string | null):
         quoted: pattern,
         quotedIsPattern: regex,
         enforced: true,
-        enforcement: "The banned-claims invariant blocks any hunk that contains it.",
+        enforcement: "The banned-claims check blocks any edit that contains it.",
         applicable: true,
       };
     }
@@ -124,7 +124,7 @@ export function describeRulePayload(payload: unknown, ruleType?: string | null):
         quoted: str(p, "reason"),
         quotedIsPattern: false,
         enforced: true,
-        enforcement: "The locked-content invariant blocks any hunk that edits it.",
+        enforcement: "The locked-content check blocks any edit to it.",
         applicable: true,
       };
     }
@@ -136,7 +136,7 @@ export function describeRulePayload(payload: unknown, ruleType?: string | null):
         quoted: null,
         quotedIsPattern: false,
         enforced: true,
-        enforcement: "The locked-content invariant blocks every hunk on it.",
+        enforcement: "The locked-content check blocks every edit on it.",
         applicable: true,
       };
     }
@@ -169,6 +169,61 @@ export function describeRulePayload(payload: unknown, ruleType?: string | null):
   }
 }
 
+export interface RuleDirective {
+  /** The rule as an instruction to the agent, e.g. "Never make this claim". */
+  text: string;
+  /** The words the rule is about (a phrase, pattern or guideline), quoted under the instruction. */
+  quote: string | null;
+  /** True when `quote` is a regular expression (render as code). */
+  pattern: boolean;
+}
+
+const GUIDELINE_DIRECTIVES: Record<string, string> = {
+  drafting_guideline: "Follow this drafting guideline",
+  cannibalization_guideline: "Follow this guideline so pages don't compete",
+};
+
+/**
+ * What the reviewer is deciding, said as the instruction the agent would follow. Leads the rule row: the rule text
+ * comes before where it came from (research-products.md, "Brand and rules").
+ */
+export function ruleDirective(payload: unknown, ruleType?: string | null, sectionHeading?: string | null): RuleDirective {
+  const none: RuleDirective = { text: "This rule has no change the agent can apply", quote: null, pattern: false };
+  if (typeof payload !== "object" || payload === null) return none;
+  const p = payload as Record<string, unknown>;
+  switch (p.op) {
+    case "add_banned_claim": {
+      const pattern = str(p, "pattern");
+      if (!pattern) return none;
+      return isRegexPattern(pattern)
+        ? { text: "Never write anything that matches this pattern", quote: pattern, pattern: true }
+        : { text: "Never make this claim", quote: pattern, pattern: false };
+    }
+    case "add_locked_section": {
+      const path = str(p, "path");
+      const anchor = str(p, "anchor");
+      if (!path || !anchor) return none;
+      const heading = sectionHeading?.trim();
+      return { text: `Never edit ${heading ? `“${heading}”` : `section #${anchor}`} on ${path} again`, quote: null, pattern: false };
+    }
+    case "add_locked_page": {
+      const path = str(p, "path");
+      return path ? { text: `Never edit ${path} again`, quote: null, pattern: false } : none;
+    }
+    case "add_voice_guideline": {
+      const text = str(p, "text");
+      if (!text) return none;
+      return { text: (ruleType && GUIDELINE_DIRECTIVES[ruleType]) || "Follow this voice guideline", quote: text, pattern: false };
+    }
+    case "add_competitor_framing": {
+      const text = str(p, "text");
+      return text ? { text: "Frame competitors this way", quote: text, pattern: false } : none;
+    }
+    default:
+      return none;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Offer-copy finding                                                  */
 /* ------------------------------------------------------------------ */
@@ -182,6 +237,29 @@ export function decisionProse(decision: string | null | undefined, routeTo: stri
   const r = routeTo ? (OWNERS[routeTo] ?? humanize(routeTo).toLowerCase()) : null;
   if (d && r) return `${d}; routed to ${r}`;
   return d ?? (r ? `Routed to ${r}` : "No decision recorded");
+}
+
+/** "The pricing owner", for a routeTo code. */
+export function ownerLabel(routeTo: string | null | undefined): string {
+  if (!routeTo) return "No owner recorded";
+  const o = OWNERS[routeTo] ?? humanize(routeTo).toLowerCase();
+  return o.charAt(0).toUpperCase() + o.slice(1);
+}
+
+/** What the decision means for refresh runs, in a sentence. */
+export function decisionMeaning(decision: string | null | undefined): string {
+  if (decision === "keep_offer_copy_locked") {
+    return "Offer copy stays locked in refresh runs: the locked-content check blocks any edit to these lines.";
+  }
+  return decision ? `${humanize(decision)}.` : "No decision recorded.";
+}
+
+/** The one site-level fix the owner makes for an offer-copy contradiction. */
+export function offerNextStep(affected: number, pageWord: string, pricingPath: string): string {
+  return (
+    `Update the offer lines on the ${int(affected)} ${pageWord} in one coordinated edit so they match ${pricingPath}. ` +
+    `If ${pricingPath} is what's out of date, add the missing offer there and to the fact store first.`
+  );
 }
 
 export interface ExampleSentence {

@@ -1,119 +1,162 @@
 <script lang="ts">
-  import { router, VIEW_LABELS, VIEWS } from "../router.svelte";
+  import { NAV_ORDER, router, VIEW_LABELS } from "../router.svelte";
   import { workspace } from "../workspace.svelte";
+  import Mark from "./Mark.svelte";
 
-  const HINTS: Record<(typeof VIEWS)[number], string> = {
-    inbox: "Review and publish proposed edits",
-    brand: "Site findings, rules, facts, settings",
-    runs: "Health, queue, steps, costs",
-    aeo: "AI answers and refresh priorities",
-    evals: "Rounds, controls, regressions",
-  };
-  const awaiting = $derived(workspace.current?.runs.byState.awaiting_approval ?? 0);
+  const ws = $derived(workspace.current);
+  const awaiting = $derived(ws?.runs.byState.awaiting_approval ?? 0);
+  const host = $derived.by(() => {
+    if (!ws) return "";
+    try {
+      return new URL(ws.siteUrl).host;
+    } catch {
+      return ws.siteUrl;
+    }
+  });
 </script>
 
-<nav class="rail" aria-label="Views">
-  <p class="brand">Refresh desk</p>
+<!-- Desktop sidebar: the desk, the workspace you're working in, then the five views in the order of the job. -->
+<nav class="sidebar" aria-label="Views">
+  <a class="brand" href={router.href("inbox")}>
+    <Mark />
+    <span>Refresh desk</span>
+  </a>
+
+  <div class="ws">
+    {#if workspace.list.length > 1}
+      <label class="meta muted" for="ws-select">Workspace</label>
+      <select id="ws-select" onchange={(e) => workspace.select(e.currentTarget.value)}>
+        {#each workspace.list as w (w.id)}
+          <option value={w.id} selected={w.id === workspace.id}>{w.name} · {w.siteUrl.replace(/^https?:\/\//, "")}</option>
+        {/each}
+      </select>
+    {:else if ws}
+      <p class="ws-name" data-testid="workspace-name">{ws.name}</p>
+      <p class="meta muted">{host}</p>
+    {/if}
+  </div>
+
   <ul>
-    {#each VIEWS as v (v)}
+    {#each NAV_ORDER as v (v)}
       <li>
         <a href={router.href(v)} class:on={router.view === v} aria-current={router.view === v ? "page" : undefined} data-testid="nav-{v}">
-          <span class="label">
-            {VIEW_LABELS[v]}
-            {#if v === "inbox" && awaiting}<span class="num count">{awaiting}</span>{/if}
-          </span>
-          <span class="hint">{HINTS[v]}</span>
+          <span>{VIEW_LABELS[v]}</span>
+          {#if v === "inbox" && awaiting}
+            <span class="count num" aria-label="{awaiting} awaiting your approval">{awaiting}</span>
+          {/if}
         </a>
       </li>
     {/each}
   </ul>
+
+  {#if ws}
+    <div class="foot meta">
+      <p class="muted">Content refresh agent</p>
+      <p class="muted"><span class="num">{ws.pages.total}</span> pages · <span class="num">{ws.runs.total}</span> runs</p>
+    </div>
+  {/if}
 </nav>
 
 <style>
-  .rail {
-    width: var(--rail-w);
+  .sidebar {
+    width: var(--sidebar-w);
     flex-shrink: 0;
-    border-right: 1px solid var(--hair);
-    background: var(--canvas);
-    padding: var(--s-4) var(--s-3);
     display: flex;
     flex-direction: column;
-    gap: var(--s-4);
+    gap: var(--s-5);
+    padding: var(--s-4) var(--s-3);
+    border-right: 1px solid var(--line);
+    background: var(--canvas);
+    overflow-y: auto;
   }
   .brand {
-    font-family: var(--font-display);
-    font-size: var(--t-lg);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: var(--s-1) var(--s-2);
     font-weight: 600;
-    padding: 0 var(--s-2);
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+  .ws {
+    display: grid;
+    gap: 2px;
+    padding: var(--s-3) var(--s-2);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .ws select {
+    margin-top: var(--s-1);
+    width: 100%;
+  }
+  .ws-name {
+    font-weight: 600;
   }
   ul {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 2px;
-  }
-  a {
-    display: grid;
     gap: 1px;
-    padding: var(--s-2);
-    border-radius: var(--r-sm);
-    text-decoration: none;
-    color: var(--ink);
-    border-left: 2px solid transparent;
   }
-  a:hover {
-    background: var(--wash);
-  }
-  a.on {
-    background: var(--card);
-    border-left-color: var(--act);
-    box-shadow: inset 0 0 0 1px var(--hair);
-  }
-  .label {
+  li a {
+    position: relative;
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    gap: var(--s-2);
+    min-height: 34px;
+    padding: 0 var(--s-2) 0 var(--s-3);
+    border-radius: var(--r-1);
+    text-decoration: none;
+    color: var(--text-2);
     font-weight: 500;
+    transition:
+      background-color var(--d-hover) var(--ease-out),
+      color var(--d-hover) var(--ease-out);
   }
-  .hint {
-    font-size: var(--t-xs);
-    color: var(--graphite);
+  @media (hover: hover) and (pointer: fine) {
+    li a:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
   }
+  /* Active: ink text on white with a 2px ink bar. Orange is reserved for "your move". */
+  li a.on {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  li a.on::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background: var(--ink);
+  }
+  /* Awaiting your decision: the one orange element in the nav. */
   .count {
-    color: var(--act);
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: var(--r-1);
+    background: var(--signal);
+    color: var(--ink);
+    font-size: var(--t-meta);
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
   }
-  @media (max-width: 900px) {
-    .rail {
-      width: 100%;
-      flex-direction: row;
-      align-items: center;
-      gap: var(--s-3);
-      padding: var(--s-2) var(--s-3);
-      border-right: 0;
-      border-bottom: 1px solid var(--hair);
-      overflow-x: auto;
-    }
-    .brand {
-      flex-shrink: 0;
-      padding: 0;
-    }
-    ul {
-      display: flex;
-      gap: var(--s-1);
-    }
-    a {
-      white-space: nowrap;
-      border-left: 0;
-      border-bottom: 2px solid transparent;
-    }
-    a.on {
-      border-bottom-color: var(--act);
-    }
-    .hint {
+  .foot {
+    margin-top: auto;
+    display: grid;
+    gap: 2px;
+    padding: 0 var(--s-2);
+  }
+  @media (max-width: 899px) {
+    .sidebar {
       display: none;
-    }
-    .label {
-      gap: var(--s-2);
     }
   }
 </style>

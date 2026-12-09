@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { change, countByStatus, parseExclusion, rowStatus, runIdOf, scoreParts, shortDay, strongestPart, windowLabel } from "./priority";
+import {
+  change,
+  countByStatus,
+  parseExclusion,
+  reasonText,
+  rowStatus,
+  runIdOf,
+  scoreParts,
+  shortDay,
+  statusWords,
+  strongestPart,
+  windowLabel,
+} from "./priority";
 
 describe("exclusion reasons", () => {
   it("run lock carries the state and run id", () => {
@@ -73,5 +85,52 @@ describe("trend", () => {
     expect(shortDay("2026-08-10")).toBe("Aug 10");
     expect(windowLabel({ from: "2026-08-10", to: "2026-08-31" })).toBe("Aug 10 to Aug 31");
     expect(windowLabel({ from: "2026-11-23", to: "2026-11-23" })).toBe("Nov 23");
+  });
+});
+
+describe("reason in words", () => {
+  const base = { gscDecay: 0, strikingDistance: 0, aeoGap: 0, staleness: 0, strikingQueries: [], matchedAeoPrompts: [] };
+  it("names each signal with its unit, strongest first", () => {
+    expect(
+      reasonText(
+        {
+          gscDecay: 0.509,
+          strikingDistance: 0.7173,
+          aeoGap: 0.3333,
+          staleness: 0.0082,
+          strikingQueries: [1, 2, 3, 4],
+          matchedAeoPrompts: [{ mentionRate: 0 }, { mentionRate: 0 }, { mentionRate: 0 }],
+        },
+        "Maintouch",
+      ),
+    ).toBe("4 queries in striking distance, search clicks declining, missing from AI answers to 3 related buyer prompts");
+  });
+
+  it("singular units, partial mentions and the no-signal case", () => {
+    expect(reasonText({ ...base, strikingDistance: 0.2, strikingQueries: [1] }, "Acme")).toBe("1 query in striking distance");
+    expect(reasonText({ ...base, aeoGap: 0.3, matchedAeoPrompts: [{ mentionRate: 0.5 }] }, "Acme")).toBe(
+      "Acme rarely named for 1 related buyer prompt",
+    );
+    expect(reasonText({ ...base, staleness: 0.4 }, "Acme")).toBe("Not updated recently");
+    expect(reasonText(base, "Acme")).toBe("No strong signal; ranked on small differences");
+  });
+});
+
+describe("status in words", () => {
+  it("selection, approval wait, cooldown, locks and clusters", () => {
+    expect(statusWords("selected", [], 5)).toEqual([{ tone: "selected", text: "In the next batch" }]);
+    expect(statusWords("eligible", [], 5)).toEqual([{ tone: "eligible", text: "Eligible, below the top 5" }]);
+    expect(statusWords("excluded", ["active_run:awaiting_approval:r-1"], 5)).toEqual([
+      { tone: "awaiting", text: "Refresh awaiting your approval" },
+    ]);
+    expect(statusWords("excluded", ["active_run:drafting:r-1"], 5)[0]?.text).toBe("Refresh in progress, drafting");
+    expect(statusWords("excluded", ["cooldown_until:2026-12-30"], 5)[0]?.text).toBe("Cooling down until Dec 30");
+    expect(statusWords("excluded", ["locked_page:legal review"], 5)[0]?.text).toBe("Locked page (legal review)");
+    expect(statusWords("excluded", ["cannibalization_cluster_in_flight:https://x.test/blogs/a"], 5)[0]?.text).toBe(
+      "Waits for /blogs/a in the same topic, being refreshed",
+    );
+    expect(statusWords("excluded", ["cannibalization_cluster_with:https://x.test/blogs/b"], 5)[0]?.text).toBe(
+      "Same topic as /blogs/b, which is selected",
+    );
   });
 });

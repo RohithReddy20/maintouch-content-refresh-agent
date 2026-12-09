@@ -1,18 +1,31 @@
 import type { InvariantReport } from "@maintouch/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
+  age,
+  andList,
   coalesce,
+  decisionLoad,
+  displayTitle,
+  EMPTY_ORDER,
+  evalReasonText,
   filterCount,
   filterStates,
   gateBadge,
   invariantChecklist,
   liveInvariantFailures,
+  nextUndecided,
   parseFilter,
+  priorityLabel,
   publicationRefs,
+  queueGroup,
+  reasonText,
+  reconcileQueue,
+  runGate,
   sectionLabel,
   shortUrl,
   splitSignals,
   warningLabel,
+  whyLine,
 } from "./logic";
 
 const report = (failing: { id: InvariantReport["checks"][number]["id"]; hunks: number[]; details: string }[]): InvariantReport => ({
@@ -153,5 +166,181 @@ describe("coalesce", () => {
     vi.advanceTimersByTime(200);
     expect(fn).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+const counts = (o: Partial<{ total: number; pending: number; approved: number; rejected: number; edited: number; approvalEligible: number | null }> = {}) => ({
+  total: 4,
+  pending: 4,
+  approved: 0,
+  rejected: 0,
+  edited: 0,
+  invariantFailures: 0,
+  judgeRejects: 0,
+  approvalEligible: 4,
+  ...o,
+});
+const item = (id: string, o: { score?: number | null; created?: string; hunks?: ReturnType<typeof counts>; needs?: number; ungrounded?: number; evalPassed?: boolean } = {}) => ({
+  id,
+  state: "awaiting_approval" as const,
+  priorityScore: o.score === undefined ? 0.3 : o.score,
+  createdAt: o.created ?? "2026-12-04T10:00:00.000Z",
+  hunks: o.hunks ?? counts(),
+  claims: { verified: 5, needs_review: o.needs ?? 0, ungrounded: o.ungrounded ?? 0 },
+  eval: o.evalPassed === undefined ? null : { id: "e", overallScore: 4, passed: o.evalPassed, gateReasons: [] },
+});
+
+describe("queue grouping and ranking", () => {
+  it("groups awaiting runs into ready, needs a look and blocked", () => {
+    expect(queueGroup(item("a", { evalPassed: true }))).toBe("ready");
+    expect(queueGroup(item("b", { needs: 1, evalPassed: true }))).toBe("look");
+    expect(queueGroup(item("c", { evalPassed: false }))).toBe("look");
+    expect(queueGroup(item("d", { hunks: counts({ approvalEligible: 1 }) }))).toBe("blocked");
+    // A rejected edit is decided: it no longer blocks.
+    expect(queueGroup(item("e", { hunks: counts({ rejected: 1, pending: 3, approvalEligible: 3 }) }))).toBe("ready");
+  });
+
+  it("ranks by priority on first load and holds SSE arrivals back", () => {
+    const a = item("a", { score: 0.2 });
+    const b = item("b", { score: 0.4 });
+    const c = item("c", { score: null });
+    const first = reconcileQueue(EMPTY_ORDER, [a, b, c], "reset", "awaiting_approval");
+    expect(first.order).toEqual(["b", "a", "c"]);
+    expect(first.held).toEqual([]);
+
+    // A new, higher-priority run arrives over SSE and a run's group changes: nothing moves.
+    const d = item("d", { score: 0.9 });
+    const aBlocked = { ...a, hunks: counts({ approvalEligible: 2 }) };
+    const live = reconcileQueue(first, [d, b, aBlocked, c], "live", "awaiting_approval");
+    expect(live.order).toEqual(["b", "a", "c"]);
+    expect(live.held).toEqual(["d"]);
+    expect(live.groups.a).toBe(first.groups.a);
+
+    // The user's own decision regroups in place; a run that left drops out at once.
+    const own = reconcileQueue(live, [d, aBlocked, c], "own", "awaiting_approval");
+    expect(own.order).toEqual(["a", "c"]);
+    expect(own.groups.a).toBe("blocked");
+    expect(own.held).toEqual(["d"]);
+
+    expect(reconcileQueue(own, [d, aBlocked, c], "reset", "awaiting_approval").order).toEqual(["d", "a", "c"]);
+  });
+
+  it("keeps newest-first order outside the awaiting filter", () => {
+    const r = reconcileQueue(EMPTY_ORDER, [item("x", { score: 0.1 }), item("y", { score: 0.9 })], "reset", "rejected");
+    expect(r.order).toEqual(["x", "y"]);
+    expect(r.groups).toEqual({});
+  });
+
+  it("phrases decision load, priority and age with their units", () => {
+    expect(decisionLoad({ state: "awaiting_approval", hunks: counts({ approvalEligible: 1 }), reviewNote: null, error: null })).toBe("4 edits, 3 blocked");
+    expect(decisionLoad({ state: "awaiting_approval", hunks: counts(), reviewNote: null, error: null })).toBe("4 edits, all can ship");
+    expect(decisionLoad({ state: "awaiting_approval", hunks: counts({ approved: 2, pending: 2, approvalEligible: 3 }), reviewNote: null, error: null })).toBe(
+      "2 of 4 edits decided, 1 blocked",
+    );
+    expect(decisionLoad({ state: "published", hunks: counts({ approved: 3, approvalEligible: null }), reviewNote: null, error: null })).toBe("3 of 4 edits shipped");
+    expect(priorityLabel(0.3135)).toBe("Priority 0.31 of 1");
+    expect(priorityLabel(null)).toBe("No priority score");
+    const now = new Date("2026-12-04T12:00:00.000Z");
+    expect(age("2026-12-04T11:59:40.000Z", now)).toBe("now");
+    expect(age("2026-12-04T11:48:00.000Z", now)).toBe("12m");
+    expect(age("2026-12-04T07:00:00.000Z", now)).toBe("5h");
+    expect(age("2026-12-01T12:00:00.000Z", now)).toBe("3d");
+  });
+});
+
+describe("words for reasons", () => {
+  it("phrases gate and eval reasons", () => {
+    expect(reasonText("invariants failed: locked_content_untouched, diff_budget")).toBe("Changes locked content and goes over the diff budget");
+    expect(reasonText('3 ungrounded claim(s): "a"; "b"; "c"')).toBe("3 ungrounded claims");
+    expect(reasonText('judge verdict "reject" (locked_cta_touched): Modifies locked pricing')).toBe("The judge rejected it: touches a locked CTA or pricing line");
+    expect(reasonText("no judge verdict for this hunk")).toBe("No judge verdict");
+    expect(evalReasonText("overall judge score 3.17 < 3.5")).toBe("judge score 3.17 of 5, needs 3.5");
+    expect(evalReasonText("surgical_scope scored 2 < 3")).toBe("surgical scope 2 of 5, needs 3");
+    expect(andList(["a", "b", "c"])).toBe("a, b and c");
+  });
+
+  it("strips the site suffix from a page title", () => {
+    expect(displayTitle("Profound AEO: Capabilities & Limits Dec 2026 | Maintouch")).toBe("Profound AEO: Capabilities & Limits Dec 2026");
+    expect(displayTitle("No suffix here")).toBe("No suffix here");
+  });
+
+  it("says why a page was picked from its two strongest signals", () => {
+    const b = {
+      total: 0.31,
+      gscDecay: 0.06,
+      strikingDistance: 0.94,
+      aeoGap: 0.34,
+      staleness: 0.01,
+      excluded: false,
+      exclusionReasons: [],
+      strikingQueries: [
+        { query: "q1", position: 14.8, impressions: 9507 },
+        { query: "q2", position: 10.7, impressions: 3826 },
+      ],
+      matchedAeoPrompts: [
+        { promptId: "p1", text: "x", relevance: 0.34, mentionRate: 0 },
+        { promptId: "p2", text: "y", relevance: 0.31, mentionRate: 0 },
+      ],
+    };
+    expect(whyLine(b, "Maintouch")).toBe("2 queries sit in striking distance (positions 10.7 to 14.8) and Maintouch is missing from AI answers for 2 prompts");
+    expect(whyLine({ ...b, strikingQueries: [], matchedAeoPrompts: [], gscDecay: 0.5 })).toBe("Search clicks are decaying (decay 0.50 of 1)");
+    expect(whyLine(null)).toBeNull();
+  });
+});
+
+describe("runGate", () => {
+  const hunk = (id: string, o: { status?: "pending" | "approved" | "rejected" | "edited"; reasons?: string[]; warnings?: string[]; v?: number; nr?: number; ug?: number } = {}) => ({
+    id,
+    reviewStatus: o.status ?? "pending",
+    approvalEligibility: { eligible: !(o.reasons ?? []).length, reasons: o.reasons ?? [], warnings: o.warnings ?? [] },
+    claimSummary: { verified: o.v ?? 2, needs_review: o.nr ?? 0, ungrounded: o.ug ?? 0 },
+    judgeVerdict: (o.reasons ?? []).some((r) => r.startsWith("judge")) ? { verdict: "reject" as const, reasonCode: "locked_cta_touched" as const, note: "" } : null,
+    section: { diff: "", sectionAnchor: "x", applyError: null },
+  });
+
+  it("lists blockers first with their edits and folds what passed", () => {
+    const g = runGate({
+      hunks: [
+        hunk("1", { reasons: ["invariants failed: locked_content_untouched"] }),
+        hunk("2", { reasons: ["invariants failed: locked_content_untouched", 'judge verdict "reject" (locked_cta_touched): x'], nr: 1 }),
+        hunk("3", { warnings: ["judge_revise"] }),
+        hunk("4", { status: "rejected", reasons: ["hunk is rejected (not in the set that would ship)"], ug: 3 }),
+      ],
+      page: { snapshotChangedSinceRun: false, locked: false },
+      approvalError: null,
+      evaluation: { passed: false, overallScore: 3.17, gateReasons: ["overall judge score 3.17 < 3.5"] },
+    });
+    expect(g.open).toBe(3);
+    expect(g.canShip).toBe(1);
+    expect(g.rows.map((r) => [r.key, r.tone])).toEqual([
+      ["inv-locked_content_untouched", "bad"],
+      ["judge-reject", "bad"],
+      ["claims", "review"],
+      ["judge-revise", "review"],
+      ["eval", "review"],
+    ]);
+    expect(g.rows[0]!.parts[0]).toEqual({ text: "Changes locked content in", edits: [1, 2] });
+    expect(g.rows[1]!.parts.map((p) => p.text)).toEqual(["The judge rejected", "touches a locked CTA or pricing line"]);
+    // Claims of the rejected edit no longer count.
+    expect(g.claims).toEqual({ verified: 6, needs_review: 1, ungrounded: 0 });
+    expect(g.passed).toHaveLength(5);
+  });
+
+  it("passes cleanly when nothing blocks", () => {
+    const g = runGate({
+      hunks: [hunk("1"), hunk("2")],
+      page: { snapshotChangedSinceRun: false, locked: false },
+      approvalError: null,
+      evaluation: { passed: true, overallScore: 4.17, gateReasons: [] },
+    });
+    expect(g.rows.map((r) => [r.key, r.tone])).toEqual([["claims", "ok"]]);
+    expect(g.passed).toContain("Eval passed, judge score 4.17 of 5");
+    expect(g.passed).toHaveLength(8);
+  });
+
+  it("finds the next undecided edit, wrapping around", () => {
+    expect(nextUndecided(["approved", "pending", "rejected", "pending"], 1)).toBe(3);
+    expect(nextUndecided(["pending", "approved", "pending"], 2)).toBe(0);
+    expect(nextUndecided(["approved", "rejected"], 0)).toBeNull();
   });
 });

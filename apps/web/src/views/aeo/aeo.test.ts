@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  batchTones,
   categoryLabel,
   engineColumns,
   groupExcluded,
+  highlightSegments,
   isFullAnswer,
   mentionHeadline,
+  modelName,
+  namedHeadline,
+  plainAnswer,
+  providerName,
+  sampleTones,
   samplesBySlot,
   shortId,
   slotOrder,
   stabilityDots,
   stabilityTone,
+  urlLabel,
 } from "./aeo";
 
 const sample = (engine: string, model: string, engineFamily: string, fallbackFrom: string | null = null) => ({
@@ -122,5 +130,72 @@ describe("headline and labels", () => {
     expect(shortId(null)).toBe("—");
     expect(isFullAnswer("short", 5)).toBe(true);
     expect(isFullAnswer("x".repeat(360), 3018)).toBe(false);
+  });
+});
+
+describe("hero and engine names", () => {
+  it("the hero line counts successful answers", () => {
+    expect(namedHeadline(0, 48)).toBe("Named in 0 of 48 answers");
+    expect(namedHeadline(1, 1)).toBe("Named in 1 of 1 answer");
+    expect(namedHeadline(0, 0)).toBe("No usable answers in this batch");
+  });
+
+  it("model ids read as people say them", () => {
+    expect(modelName("claude-sonnet-5-5")).toBe("Claude Sonnet 5.5");
+    expect(modelName("claude-haiku-5-5")).toBe("Claude Haiku 5.5");
+    expect(modelName("gpt-6.2-sol")).toBe("GPT 6.2 Sol");
+    expect(modelName("gemini-2.5-pro")).toBe("Gemini 2.5 Pro");
+    expect(modelName("claude-3-5-sonnet-20241022")).toBe("Claude 3.5 Sonnet");
+    expect(modelName("")).toBeNull();
+    expect(modelName(null)).toBeNull();
+  });
+
+  it("provider families are spelled like the companies", () => {
+    expect(providerName("anthropic")).toBe("Anthropic");
+    expect(providerName("openai")).toBe("OpenAI");
+    expect(providerName("some_lab")).toBe("Some lab");
+    expect(providerName(null)).toBeNull();
+  });
+});
+
+describe("answers", () => {
+  it("splits out every brand mention, case-insensitive, longest term first", () => {
+    expect(highlightSegments("Try Maintouch or maintouch.com today", ["Maintouch", "maintouch.com"])).toEqual([
+      { text: "Try ", hit: false },
+      { text: "Maintouch", hit: true },
+      { text: " or ", hit: false },
+      { text: "maintouch.com", hit: true },
+      { text: " today", hit: false },
+    ]);
+    expect(highlightSegments("No brand here (a+b)", ["Maintouch", null, "a+b"])).toEqual([
+      { text: "No brand here (", hit: false },
+      { text: "a+b", hit: true },
+      { text: ")", hit: false },
+    ]);
+    expect(highlightSegments("plain", [])).toEqual([{ text: "plain", hit: false }]);
+    expect(highlightSegments("", ["x"])).toEqual([]);
+  });
+
+  it("answers read as plain text, words unchanged", () => {
+    expect(plainAnswer("# Shortlist\n\nUse **Peec AI** or `robots.txt`.\n\n\n## 1. Next")).toBe("Shortlist\nUse Peec AI or robots.txt.\n1. Next");
+    expect(plainAnswer("a * b and 2*3")).toBe("a * b and 2*3");
+    expect(plainAnswer("cut mid **Write")).toBe("cut mid Write");
+  });
+
+  it("labels cited URLs by host and path", () => {
+    expect(urlLabel("https://www.semrush.com/")).toBe("semrush.com");
+    expect(urlLabel("https://ahrefs.com/brand-radar/")).toBe("ahrefs.com/brand-radar");
+    expect(urlLabel(`https://x.test/${"a".repeat(80)}`, 20)).toBe("x.test/aaaaaaaaaaaa…");
+    expect(urlLabel("not a url")).toBe("not a url");
+  });
+
+  it("one pixel per sample in run order; failed probes are their own tone", () => {
+    const s = (runIndex: number, brandMentioned: boolean, status = "ok") => ({ runIndex, brandMentioned, status });
+    expect(sampleTones([s(2, true), s(1, false), s(3, false, "error")])).toEqual(["idle", "ok", "bad"]);
+    const rows = [
+      { slots: [{ slot: "a", samples: [s(1, false)] }, { slot: "b", samples: [s(1, true)] }] },
+      { slots: [{ slot: "a", samples: [s(1, true)] }, { slot: "b", samples: [s(1, false)] }] },
+    ];
+    expect(batchTones(rows, ["a", "b"])).toEqual(["idle", "ok", "ok", "idle"]);
   });
 });

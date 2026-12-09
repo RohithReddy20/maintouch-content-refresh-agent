@@ -1,32 +1,27 @@
 <script lang="ts">
-  import type { EvalCase, GoldenCaseItem, GoldenCaseResult, JudgeCaseResult, RegressionCaseResult } from "$lib/api";
-  import { dateTime, int, pathOf, relTime, shortSha, truncate } from "$lib/format";
+  import type { EvalCase, JudgeCaseResult, RegressionCaseResult } from "$lib/api";
+  import { dateTime, relTime, shortSha, truncate } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import Badge from "$lib/ui/Badge.svelte";
-  import { fixed, label } from "./evals";
+  import { label } from "./evals";
 
   type Timed<T> = { result: T; at: string } | null;
 
+  /** One regression case: an edit you rejected, the reason, what must catch a repeat, and the latest replay. */
   let {
     c,
-    stored = null,
     regression = null,
-    golden = null,
     judge = null,
     highlighted = false,
   }: {
-    c: EvalCase;
-    /** Golden only: the eval recorded when the run was evaluated. */
-    stored?: GoldenCaseItem["latestEval"];
+    c: Extract<EvalCase, { kind: "regression" }>;
     regression?: Timed<RegressionCaseResult>;
-    golden?: Timed<GoldenCaseResult>;
     judge?: Timed<JudgeCaseResult>;
     /** Deep-linked via `?case=`. */
     highlighted?: boolean;
   } = $props();
 
-  const runId = $derived(c.refreshRunId ?? (c.kind === "regression" ? c.input.runId : null));
-  const path = $derived(c.kind === "regression" ? c.input.pagePath : pathOf(c.pageUrl ?? c.input.pageUrl));
+  const runId = $derived(c.refreshRunId ?? c.input.runId);
 
   const REG_STATUS = {
     caught_deterministically: { tone: "ok", label: "Caught" },
@@ -34,189 +29,200 @@
     not_caught: { tone: "bad", label: "Not caught" },
     error: { tone: "bad", label: "Error" },
   } as const;
+  const RULE_STATUS = { pending: "awaits your decision", accepted: "accepted", dismissed: "dismissed", missing: "not found" } as const;
 </script>
 
 {#snippet when(at: string)}
-  <time class="xsmall faint block" datetime={at} title={dateTime(at)}>{relTime(at)}</time>
+  <time class="when" datetime={at} title={dateTime(at)}>{relTime(at)}</time>
 {/snippet}
 
-<tr data-testid="eval-case" data-case-id={c.id} data-kind={c.kind} class:hl={highlighted} aria-current={highlighted ? "true" : undefined}>
-  <th scope="row" class="case">
-    <span class="kind">{c.kind === "golden" ? "Golden" : "Regression"}</span>
-    <span class="path mono">{path}</span>
-    {#if c.kind === "regression"}
-      <span class="xsmall muted">{c.input.sectionHeading || c.input.anchor}</span>
-      <details class="texts">
-        <summary>Rejected text</summary>
-        <p class="lbl">Original</p>
-        <p class="txt">{c.input.originalText || "(empty)"}</p>
-        <p class="lbl">Proposed, rejected</p>
-        <p class="txt">{c.input.proposedText}</p>
-      </details>
-    {/if}
-  </th>
+{#snippet runLink(id: string)}
+  <a href={router.href("inbox", id)} data-testid="eval-case-run-link">run <span class="mono">{shortSha(id)}</span></a>
+{/snippet}
 
-  <td class="source">
-    {#if c.kind === "regression"}
-      Rejected {c.input.scope === "run" ? "run" : "hunk"}
-      {#if runId}
-        in <a href={router.href("inbox", runId)} data-testid="eval-case-run-link">run <span class="mono">{shortSha(runId)}</span></a>
-      {/if}
-      {#if c.input.scope === "run"}<span class="xsmall muted block">Replays its most representative hunk</span>{/if}
-    {:else}
-      M1 golden set{#if runId},
-        <a href={router.href("inbox", runId)} data-testid="eval-case-run-link">run <span class="mono">{shortSha(runId)}</span></a>{/if}
-      <span class="xsmall muted block mono version" title="Prompt version">{c.input.promptVersion}</span>
-    {/if}
-    {@render when(c.createdAt)}
-  </td>
-
-  <td>
-    {#if c.kind === "regression"}
-      {label(c.expectation.reasonCode)}
-      {#if c.input.note}<span class="xsmall muted block note">“{truncate(c.input.note, 160)}”</span>{/if}
-    {:else}
-      <span class="faint" aria-hidden="true">—</span><span class="visually-hidden">Not a rejection</span>
-    {/if}
-  </td>
-
-  <td>
-    {#if c.kind === "regression"}
-      {#if c.expectation.deterministicCheck}
-        <span title={c.expectation.deterministicCheck}>{label(c.expectation.deterministicCheck)}</span>
-        <span class="xsmall muted block">must block a repeat</span>
-      {:else}
-        Judge only
-        <span class="xsmall muted block">No deterministic guardrail covers this reason</span>
-      {/if}
-      {#if regression}<span class="xsmall muted block">Rule {regression.result.ruleStatus === "missing" ? "not found" : regression.result.ruleStatus}</span>{/if}
-    {:else}
-      Eval gate passes
-      <span class="xsmall muted block">
-        Mean <span class="num">≥ {c.expectation.minOverallScore}</span>, each dimension <span class="num">≥ {c.expectation.minDimensionScore}</span>{c.expectation
-          .invariantsMustPass
-          ? ", invariants pass"
-          : ""}, at most <span class="num">{int(c.expectation.maxUngroundedClaims)}</span> ungrounded
-      </span>
-    {/if}
-  </td>
-
-  <td class="result">
-    {#if c.kind === "regression"}
-      {#if regression}
-        {@const s = REG_STATUS[regression.result.status]}
-        <Badge tone={s.tone}>{s.label}</Badge>
-        {#if regression.result.caughtBy.length}<span class="xsmall muted">by {regression.result.caughtBy.map(label).join(", ")}</span>{/if}
-        <span class="xsmall muted block detail" title={regression.result.detail}>{truncate(regression.result.detail, 180)}</span>
-        {@render when(regression.at)}
-        {#if judge && judge.result.status === "judged"}
-          <span class="block judge">
-            <Badge tone={judge.result.caught ? "ok" : "bad"}>Judge: {judge.result.verdict ?? "no verdict"}</Badge>
-            {@render when(judge.at)}
-          </span>
+<li class="case" data-testid="eval-case" data-case-id={c.id} data-kind={c.kind} class:hl={highlighted} aria-current={highlighted ? "true" : undefined}>
+  <div class="head">
+    <p class="page">{c.input.pagePath}</p>
+    {#if c.input.sectionHeading || c.input.anchor}<p class="section">{c.input.sectionHeading || c.input.anchor}</p>{/if}
+  </div>
+  <dl class="fields">
+    <div>
+      <dt>Created by</dt>
+      <dd>
+        {#if c.input.scope === "run"}Your rejection of {#if runId}{@render runLink(runId)}{:else}a run{/if}. It replays the run's most representative edit.
+        {:else}Your rejection of an edit in {#if runId}{@render runLink(runId)}{:else}a run{/if}.{/if}
+        {@render when(c.createdAt)}
+      </dd>
+    </div>
+    <div>
+      <dt>Reason</dt>
+      <dd>
+        {label(c.expectation.reasonCode)}
+        {#if c.input.note}<span class="note">“{truncate(c.input.note, 160)}”</span>{/if}
+      </dd>
+    </div>
+    <div>
+      <dt>Must be caught by</dt>
+      <dd>
+        {#if c.expectation.deterministicCheck}
+          <span title={c.expectation.deterministicCheck}>{label(c.expectation.deterministicCheck)}</span>, once its rule is accepted.
+        {:else}
+          The judge only. No guardrail covers this reason.
         {/if}
-      {:else}
-        <span class="faint">Not run yet</span>
-        <span class="xsmall muted block">Run the regressions suite below.</span>
-      {/if}
-    {:else}
-      {#if golden && golden.result.status === "ok"}
-        <Badge tone={golden.result.gatePassed ? "ok" : "bad"}>{golden.result.gatePassed ? "Pass" : "Fail"}</Badge>
-        {#if golden.result.change === "loosened"}<Badge tone="bad">Loosened</Badge>{:else if golden.result.change === "tightened"}<Badge tone="warn"
-            >Tightened</Badge
-          >{/if}
-        <span class="xsmall muted block">Re-gated now: {golden.result.detail}</span>
-        {@render when(golden.at)}
-      {:else if golden}
-        <Badge tone="bad">Error</Badge>
-        <span class="xsmall muted block">{golden.result.detail}</span>
-      {:else if stored}
-        <Badge tone={stored.passed ? "ok" : "bad"}>{stored.passed ? "Pass" : "Fail"}</Badge>
-        <span class="xsmall muted">score <span class="num">{fixed(stored.overallScore)}</span></span>
-        {#if stored.gateReasons.length}<span class="xsmall muted block">{stored.gateReasons.join("; ")}</span>{/if}
-        <span class="xsmall faint block">Stored eval, not re-gated yet</span>
-      {:else}
-        <span class="faint">No eval recorded</span>
-      {/if}
-    {/if}
-  </td>
-</tr>
+        {#if c.expectation.ruleId}
+          <a class="block" href={router.href("brand", null, { rule: c.expectation.ruleId })}
+            >Proposed rule{regression ? ` ${RULE_STATUS[regression.result.ruleStatus]}` : ""}</a
+          >
+        {/if}
+      </dd>
+    </div>
+    <div>
+      <dt>Latest result</dt>
+      <dd>
+        {#if regression}
+          {@const s = REG_STATUS[regression.result.status]}
+          <span class="line"><Badge tone={s.tone}>{s.label}</Badge>{#if regression.result.caughtBy.length}<span class="aside"
+                >by {regression.result.caughtBy.map(label).join(", ")}</span
+              >{/if}</span>
+          {#if regression.result.detail}<span class="detail" title={regression.result.detail}>{truncate(regression.result.detail, 180)}</span>{/if}
+          {@render when(regression.at)}
+          {#if judge && judge.result.status === "judged"}
+            <span class="line judge">
+              <Badge tone={judge.result.caught ? "ok" : "bad"}>Judge: {judge.result.verdict ?? "no verdict"}</Badge>
+              {@render when(judge.at)}
+            </span>
+          {/if}
+        {:else}
+          Not replayed yet. Run the regressions suite below.
+        {/if}
+      </dd>
+    </div>
+  </dl>
+  <details class="texts">
+    <summary>Show the rejected text</summary>
+    <div class="texts-body">
+      <p class="k" id="{c.id}-orig">Original</p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="txt" tabindex="0" role="region" aria-labelledby="{c.id}-orig">{c.input.originalText || "(empty)"}</div>
+      <p class="k" id="{c.id}-prop">Proposed, then rejected</p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="txt" tabindex="0" role="region" aria-labelledby="{c.id}-prop">{c.input.proposedText}</div>
+    </div>
+  </details>
+</li>
 
 <style>
-  tr > * {
-    vertical-align: top;
-    transition: background-color 600ms ease;
-  }
-  tr.hl > * {
-    background: var(--act-tint);
-  }
-  tr.hl > :first-child {
-    box-shadow: inset 3px 0 0 var(--act);
-  }
   .case {
-    font-weight: 400;
-    text-align: left;
-    white-space: normal;
-    border-bottom: 1px solid var(--hair);
-    min-width: 220px;
-    max-width: 320px;
+    display: grid;
+    gap: var(--s-3);
+    padding: var(--s-4) var(--s-3);
+    margin: 0 calc(-1 * var(--s-3));
+    border-bottom: 1px solid var(--line);
+    scroll-margin: var(--s-8) 0;
   }
-  .kind {
-    display: block;
-    font-size: var(--t-xs);
-    color: var(--graphite);
+  /* The deep-linked case: a wash and an ink bar, like the active nav item. No motion. */
+  .case.hl {
+    background: var(--wash);
+    box-shadow: inset 2px 0 0 var(--ink);
   }
-  .path {
-    display: block;
+  .head {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .page {
+    font-weight: 500;
     color: var(--ink);
-    font-size: var(--t-xs);
     overflow-wrap: anywhere;
   }
-  .block {
+  .section {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--s-3) var(--s-5);
+    margin: 0;
+  }
+  .fields dt {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    font-weight: 500;
+    color: var(--text-2);
+    margin-bottom: 2px;
+  }
+  .fields dd {
+    margin: 0;
+    min-width: 0;
+  }
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-2);
+  }
+  .aside {
+    color: var(--text-2);
+  }
+  .note,
+  .detail,
+  .when {
     display: block;
-  }
-  .source {
-    min-width: 240px;
-  }
-  .source a,
-  .version {
-    white-space: nowrap;
+    margin-top: 2px;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
   .note {
     font-style: italic;
   }
-  .result {
-    min-width: 200px;
-    max-width: 300px;
-  }
-  .detail {
-    margin-top: 2px;
+  .block {
+    display: block;
+    width: fit-content;
+    margin-top: var(--s-1);
   }
   .judge {
-    margin-top: var(--s-1);
-  }
-  .texts {
-    margin-top: var(--s-1);
+    margin-top: var(--s-2);
   }
   .texts summary {
-    cursor: pointer;
-    color: var(--act);
-    font-size: var(--t-xs);
     width: fit-content;
+    cursor: pointer;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
   }
-  .lbl {
+  @media (pointer: coarse) {
+    .texts summary {
+      padding: var(--s-3) 0;
+    }
+  }
+  .texts-body {
+    display: grid;
+    gap: var(--s-1);
     margin-top: var(--s-2);
-    font-size: var(--t-xs);
-    color: var(--graphite);
+  }
+  .k {
+    margin-top: var(--s-2);
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
   }
   .txt {
-    font-size: var(--t-xs);
-    line-height: var(--lh-prose);
+    font-size: var(--t-ui);
     white-space: pre-wrap;
     max-height: 12em;
+    max-width: var(--measure);
     overflow: auto;
-    padding: var(--s-1) var(--s-2);
-    background: var(--wash);
-    border-radius: var(--r-sm);
+    padding: var(--s-2) var(--s-3);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
   }
 </style>

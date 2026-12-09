@@ -1,22 +1,26 @@
 <script lang="ts">
   import { acceptRule, ApiError, dismissRule } from "$lib/api";
-  import { dateTime, humanize, relTime, shortSha } from "$lib/format";
+  import { dateTime, relTime } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import { toast } from "$lib/toast.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
   import Button from "$lib/ui/Button.svelte";
+  import Disclosure from "$lib/ui/Disclosure.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
-  import { describeRulePayload, reasonLabel, ruleTypeLabel } from "./brand-format";
+  import { describeRulePayload, reasonLabel, ruleDirective } from "./brand-format";
   import Quote from "./Quote.svelte";
+  import StatusMark from "./StatusMark.svelte";
   import type { EvalCase, Rule } from "./types";
 
+  /**
+   * One proposed rule, in the order you decide it (research-products.md, "Brand and rules"): what the rule says,
+   * where it came from, then Accept / Dismiss. The `<li>` (and its test ids) lives in RulesQueue so the list can FLIP.
+   */
   let {
     rule,
     evalCase,
     appliedVersion,
     activeVersion,
-    highlighted = false,
     ondecided,
   }: {
     rule: Rule;
@@ -25,34 +29,42 @@
     appliedVersion?: number | null;
     /** Version active before this decision, to tell "new version" from "already contained". */
     activeVersion?: number | null;
-    highlighted?: boolean;
-    ondecided: () => void;
+    /** Called once the server has recorded the decision (or reported it was already decided). */
+    ondecided: (ruleId: string) => void;
   } = $props();
 
-  let busy = $state<"accept" | "dismiss" | null>(null);
+  type Phase = "idle" | "accepting" | "dismissing" | "accepted" | "dismissed";
+  let phase = $state<Phase>("idle");
+  let acceptedVersion = $state<number | null>(null);
   let error = $state<unknown>(null);
 
-  const prose = $derived(describeRulePayload(rule.rulePayload, rule.ruleType));
   const src = $derived(rule.source);
+  const prose = $derived(describeRulePayload(rule.rulePayload, rule.ruleType));
+  const directive = $derived(ruleDirective(rule.rulePayload, rule.ruleType, src.sectionHeading));
+  const pending = $derived(rule.status === "pending");
+  const busy = $derived(phase === "accepting" || phase === "dismissing");
+  const nextVersion = $derived(activeVersion ? activeVersion + 1 : null);
+  /** "Locked CTA touched" reads mid-sentence as "locked CTA touched". */
+  const reason = $derived.by(() => {
+    const label = reasonLabel(rule.reasonCode);
+    return label.charAt(0).toLowerCase() + label.slice(1);
+  });
+
   const forbidden = $derived.by(() => {
     const exp = evalCase?.expectation;
     if (typeof exp !== "object" || exp === null) return [] as string[];
     const list = (exp as { forbiddenSubstrings?: unknown }).forbiddenSubstrings;
     return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : [];
   });
-  const checkedBy = $derived.by(() => {
-    const exp = evalCase?.expectation;
-    if (typeof exp !== "object" || exp === null) return null;
-    const c = (exp as { deterministicCheck?: unknown }).deterministicCheck;
-    return typeof c === "string" ? c : null;
-  });
 
   async function accept() {
-    busy = "accept";
+    phase = "accepting";
     error = null;
     try {
       const res = await acceptRule(rule.id);
       const v = res.profile.version;
+      acceptedVersion = v;
+      phase = "accepted";
       toast.push({
         tone: "ok",
         title: `Rule accepted, brand profile v${v} is now active`,
@@ -61,193 +73,229 @@
             ? "The active profile already contained this change, so no new version was needed."
             : "Runs that start from now on use it. Runs already in flight keep the version they started with.",
       });
-      ondecided();
+      ondecided(rule.id);
     } catch (err) {
+      phase = "idle";
       error = err;
-      if (err instanceof ApiError && err.status === 409) ondecided();
-    } finally {
-      busy = null;
+      if (err instanceof ApiError && err.status === 409) ondecided(rule.id);
     }
   }
 
   async function dismiss() {
-    busy = "dismiss";
+    phase = "dismissing";
     error = null;
     try {
       await dismissRule(rule.id);
+      phase = "dismissed";
       toast.push({
         tone: "info",
         title: "Rule dismissed",
         body: "The brand profile is unchanged. The regression eval case stays, so the original mistake is still tested.",
       });
-      ondecided();
+      ondecided(rule.id);
     } catch (err) {
+      phase = "idle";
       error = err;
-      if (err instanceof ApiError && err.status === 409) ondecided();
-    } finally {
-      busy = null;
+      if (err instanceof ApiError && err.status === 409) ondecided(rule.id);
     }
   }
 </script>
 
-<li class="rule" class:hl={highlighted} data-testid="rule-item" data-rule-id={rule.id} data-status={rule.status}>
-  <div class="meta small">
-    {#if rule.status === "pending"}
-      <Badge tone="warn">Pending</Badge>
-    {:else if rule.status === "accepted"}
-      <Badge tone="ok">Accepted{appliedVersion ? ` in v${appliedVersion}` : ""}</Badge>
-    {:else}
-      <Badge tone="neutral">Dismissed</Badge>
+<div class="rule" class:busy={pending && busy} class:done={pending && (phase === "accepted" || phase === "dismissed")}>
+  <div class="what">
+    {#if !pending}
+      <p class="status">
+        {#if rule.status === "accepted"}
+          <StatusMark tone="ok">Accepted{appliedVersion ? ` in v${appliedVersion}` : ""}</StatusMark>
+        {:else}
+          <StatusMark tone="idle">Dismissed</StatusMark>
+        {/if}
+        {#if rule.decidedAt}<span class="when" title={dateTime(rule.decidedAt)}>{relTime(rule.decidedAt)}</span>{/if}
+      </p>
     {/if}
-    <span class="reason">{reasonLabel(rule.reasonCode)}</span>
-    <span class="faint" aria-hidden="true">·</span>
-    <span class="muted">{ruleTypeLabel(rule.ruleType)}</span>
-    <span class="faint" aria-hidden="true">·</span>
-    <span class="muted" title={dateTime(rule.createdAt)}>proposed {relTime(rule.createdAt)}</span>
-    {#if rule.decidedAt}
-      <span class="faint" aria-hidden="true">·</span>
-      <span class="muted" title={dateTime(rule.decidedAt)}>decided {relTime(rule.decidedAt)}</span>
+    <p class="directive">{directive.text}{directive.quote ? ":" : "."}</p>
+    {#if directive.quote}
+      <Quote code={directive.pattern} proposed={pending} size="read">{directive.quote}</Quote>
     {/if}
+    <p class="enforce">{prose.enforced ? `Enforced. ${prose.enforcement}` : prose.enforcement}</p>
   </div>
 
-  <p class="summary">{prose.summary}</p>
-  {#if prose.quoted}
-    <Quote mono={prose.quotedIsPattern}>{prose.quoted}</Quote>
-  {/if}
-  <p class="enforce small">
-    <Badge tone={prose.enforced ? "ok" : "neutral"}>{prose.enforced ? "Enforced" : "Guidance"}</Badge>
-    <span class="muted">{prose.enforcement}</span>
-  </p>
-  {#if rule.reviewerNote}
-    <p class="small"><span class="muted">Reviewer's note:</span> <span class="note">{rule.reviewerNote}</span></p>
-  {/if}
-
-  <dl class="facts small">
-    <dt>Source</dt>
-    <dd>
-      Rejected hunk
-      {#if src.runId}
-        in <a href={router.href("inbox", src.runId)}>run <span class="num">{shortSha(src.runId, 8)}</span></a>
-      {/if}
+  <div class="why">
+    <p>
+      From your rejection of the edit
+      {#if src.sectionHeading}to “{src.sectionHeading}”{/if}
       {#if src.pageUrl}
-        on <ExternalLink href={src.pageUrl}>{src.pagePath ?? src.pageUrl}</ExternalLink>{#if src.anchor}<span class="muted">#{src.anchor}</span>{/if}
-      {/if}
-      {#if src.sectionHeading}<span class="muted"> in “{src.sectionHeading}”</span>{/if}
-      {#if src.changeType}<span class="muted"> ({humanize(src.changeType).toLowerCase()} edit)</span>{/if}
-    </dd>
-    <dt>Regression case</dt>
-    <dd>
-      {#if rule.evalCaseId}
-        <a href={router.href("evals", null, { case: rule.evalCaseId })}>{evalCase?.name ?? `Case ${shortSha(rule.evalCaseId, 8)}`}</a>
-        {#if forbidden.length}
-          <span class="muted"> A future draft must not contain “{forbidden.join("”, “")}”.</span>
+        on <ExternalLink href={src.pageUrl}>{src.pagePath ?? src.pageUrl}</ExternalLink>.
+      {:else}.{/if}
+      Reason: {reason}.
+      {#if src.runId}<a class="run" href={router.href("inbox", src.runId)}>Open the run</a>{/if}
+      <span class="when" title={dateTime(rule.createdAt)}>Proposed {relTime(rule.createdAt)}.</span>
+    </p>
+    {#if rule.reviewerNote}<p class="note">Your note: “{rule.reviewerNote}”</p>{/if}
+  </div>
+
+  {#if error}<ErrorNotice {error} />{/if}
+
+  {#if pending}
+    <div class="decide">
+      <div class="buttons">
+        <Button
+          variant="primary"
+          data-testid="rule-accept"
+          busy={phase === "accepting"}
+          disabled={busy || phase === "accepted" || phase === "dismissed" || !prose.applicable}
+          onclick={accept}
+        >
+          Accept rule
+        </Button>
+        <Button data-testid="rule-dismiss" busy={phase === "dismissing"} disabled={busy || phase === "accepted" || phase === "dismissed"} onclick={dismiss}>
+          Dismiss
+        </Button>
+      </div>
+      <p class="outcome" role="status">
+        {#if phase === "accepting"}
+          Accepting{nextVersion ? `, creating brand profile v${nextVersion}` : ""}…
+        {:else if phase === "dismissing"}
+          Dismissing…
+        {:else if phase === "accepted"}
+          <StatusMark tone="ok">Accepted{acceptedVersion ? `. Brand profile v${acceptedVersion} is now active` : ""}</StatusMark>
+        {:else if phase === "dismissed"}
+          <StatusMark tone="idle">Dismissed. The brand profile is unchanged</StatusMark>
+        {:else if !prose.applicable}
+          This rule has no change the agent can apply, so it can't be accepted. Dismiss it instead.
+        {:else}
+          Accepting adds it to the brand profile{nextVersion ? ` as v${nextVersion}` : ""}, for runs that start afterwards.
         {/if}
-        {#if checkedBy}<span class="muted"> Checked by the <code>{checkedBy}</code> invariant.</span>{/if}
-      {:else}
-        <span class="muted">None linked</span>
-      {/if}
-    </dd>
-  </dl>
-
-  <details>
-    <summary class="small">Full rule text and rejected draft</summary>
-    <p class="small prose">{rule.ruleText}</p>
-    {#if src.proposedText}
-      <p class="xsmall muted label">Rejected draft text</p>
-      <Quote>{src.proposedText}</Quote>
-    {/if}
-  </details>
-
-  {#if error}
-    <ErrorNotice {error} />
-  {/if}
-
-  {#if rule.status === "pending"}
-    <div class="actions">
-      <Button
-        variant="primary"
-        size="sm"
-        data-testid="rule-accept"
-        busy={busy === "accept"}
-        disabled={busy !== null || !prose.applicable}
-        title={prose.applicable ? undefined : "This rule has no machine-applicable change"}
-        onclick={accept}
-      >
-        Accept rule
-      </Button>
-      <Button size="sm" data-testid="rule-dismiss" busy={busy === "dismiss"} disabled={busy !== null} onclick={dismiss}>Dismiss</Button>
-      <span class="xsmall muted">
-        {prose.applicable ? "Accepting creates a new active brand profile version." : "Can't be accepted: dismiss it instead."}
-      </span>
+      </p>
     </div>
   {/if}
-</li>
+
+  <Disclosure title="The rejected draft and its regression case">
+    <div class="more">
+      {#if src.proposedText}
+        <div class="block">
+          <p class="label">The draft you rejected</p>
+          <Quote>{src.proposedText}</Quote>
+        </div>
+      {/if}
+      <div class="block">
+        <p class="label">Regression case</p>
+        {#if rule.evalCaseId}
+          <p>
+            <a href={router.href("evals", null, { case: rule.evalCaseId })}>{evalCase?.name ?? "Open the eval case"}</a>
+            keeps testing this mistake whether you accept or dismiss the rule.
+            {#if forbidden.length}A future draft must not contain “{forbidden.join("”, “")}”.{/if}
+          </p>
+        {:else}
+          <p class="muted">No regression case is linked to this rule.</p>
+        {/if}
+      </div>
+      <div class="block">
+        <p class="label">The rule as recorded</p>
+        <p class="recorded">{rule.ruleText}</p>
+      </div>
+    </div>
+  </Disclosure>
+</div>
 
 <style>
   .rule {
     display: grid;
-    gap: var(--s-2);
-    padding: var(--s-4) var(--s-4) var(--s-4) var(--s-4);
-    border-top: 1px solid var(--hair);
-    margin: 0 calc(-1 * var(--s-4));
-    border-radius: var(--r-sm);
-    transition: background-color 600ms ease;
+    gap: var(--s-4);
+    padding: var(--s-5) var(--s-5) 0;
+    min-width: 0;
   }
-  .rule.hl {
-    background: var(--act-tint);
-    box-shadow: inset 3px 0 0 var(--act);
+  .rule.busy .what,
+  .rule.busy .why,
+  .rule.done .what,
+  .rule.done .why {
+    opacity: 0.6;
+    transition: opacity var(--d-exit) var(--ease-out);
   }
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-2);
-  }
-  .reason {
-    font-weight: 600;
-  }
-  .summary {
-    font-weight: 500;
-  }
-  .note {
-    font-style: italic;
-  }
-  .enforce {
-    display: flex;
-    gap: var(--s-2);
-    align-items: baseline;
-    flex-wrap: wrap;
-  }
-  .facts {
+  .what {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 2px var(--s-3);
-    margin: 0;
+    gap: var(--s-2);
+    min-width: 0;
   }
-  dt {
-    color: var(--graphite);
+  .status {
+    display: flex;
+    gap: var(--s-3);
+    align-items: baseline;
   }
-  dd {
-    margin: 0;
+  .directive {
+    font-size: var(--t-read);
+    line-height: var(--lh-ui);
+    font-weight: 600;
+    max-width: var(--measure);
+  }
+  .enforce,
+  .when {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+  }
+  .run {
+    white-space: nowrap;
+  }
+  .why {
+    display: grid;
+    gap: var(--s-1);
+    max-width: var(--measure);
     overflow-wrap: anywhere;
   }
-  details summary {
-    cursor: pointer;
-    color: var(--act);
-    width: fit-content;
+  .decide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
   }
-  details[open] {
-    display: grid;
-    gap: var(--s-2);
-  }
-  .label {
-    margin-top: var(--s-2);
-  }
-  .actions {
+  .buttons {
     display: flex;
     gap: var(--s-2);
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: var(--s-1);
+  }
+  .outcome {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    min-width: 0;
+    flex: 1 1 240px;
+  }
+  .more {
+    display: grid;
+    gap: var(--s-4);
+  }
+  .block {
+    display: grid;
+    gap: var(--s-1);
+    max-width: var(--measure);
+  }
+  .label {
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  .recorded {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .rule > :global(.disclosure) {
+    margin: 0 calc(-1 * var(--s-5));
+    padding: 0 var(--s-5);
+  }
+  @media (max-width: 599px) {
+    .rule {
+      padding: var(--s-4) var(--s-4) 0;
+    }
+    .rule > :global(.disclosure) {
+      margin: 0 calc(-1 * var(--s-4));
+      padding: 0 var(--s-4);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rule.busy .what,
+    .rule.done .what {
+      transition-duration: 100ms;
+    }
   }
 </style>

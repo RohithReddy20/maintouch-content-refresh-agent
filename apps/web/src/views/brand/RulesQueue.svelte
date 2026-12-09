@@ -1,11 +1,12 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { flip } from "svelte/animate";
   import { listEvalCases, listRules } from "$lib/api";
   import { int } from "$lib/format";
+  import { DUR, reducedMotion, sink } from "$lib/motion";
   import { resource } from "$lib/resource.svelte";
   import { router } from "$lib/router.svelte";
   import { live } from "$lib/sse.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
@@ -50,13 +51,39 @@
 
   const caseById = $derived(new Map<string, EvalCase>((cases.data?.items ?? []).map((c) => [c.id, c])));
   const versionById = $derived(new Map(versions.map((v) => [v.id, v.version])));
+  const pendingCount = $derived(counts?.pending ?? null);
 
   const options = $derived<{ value: Filter; label: string; count?: number | null }[]>([
-    { value: "pending", label: "Pending", count: counts?.pending ?? null },
+    { value: "pending", label: "Waiting", count: counts?.pending ?? null },
     { value: "accepted", label: "Accepted", count: counts?.accepted ?? null },
     { value: "dismissed", label: "Dismissed", count: counts?.dismissed ?? null },
     { value: "all", label: "All", count: counts ? counts.pending + counts.accepted + counts.dismissed : null },
   ]);
+
+  /*
+   * Motion only after a decision you made (R8, R9): the decided row fades out of layout at once while the rows below
+   * FLIP up in 200ms. Filter switches and live reloads swap the list with no motion.
+   */
+  const decided = new Set<string>();
+  let flipMs = $state(0);
+
+  function leave(node: Element, { id }: { id: string }) {
+    if (!decided.has(id)) return { duration: 0 };
+    return sink(node, { duration: DUR.exit });
+  }
+
+  function onFilter() {
+    decided.clear();
+    flipMs = 0;
+  }
+
+  function onRuleDecided(id: string) {
+    decided.add(id);
+    flipMs = reducedMotion() ? 0 : DUR.reorder;
+    rules.load();
+    cases.load();
+    ondecided();
+  }
 
   // Scroll to and highlight `?rule=<id>` once it is in the list.
   let highlighted = $state<string | null>(null);
@@ -78,21 +105,24 @@
       document.querySelector(`[data-rule-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
     });
   });
-
-  function decided() {
-    rules.load();
-    cases.load();
-    ondecided();
-  }
 </script>
 
-<Section id="rules" title="Proposed rules" lede="Each rejected hunk proposes one rule. Accept it to add it to the brand profile as a new version, or dismiss it.">
+<Section
+  id="rules"
+  title="Proposed rules"
+  lede="Each edit you reject in the Inbox proposes one rule. Accept it to teach the agent; dismiss it to leave the brand profile as it is."
+>
+  {#snippet count()}
+    {#if pendingCount}
+      <span class="waiting num">{int(pendingCount)}<span class="visually-hidden"> waiting for your decision</span></span>
+    {/if}
+  {/snippet}
   {#snippet aside()}
-    <Segmented {options} bind:value={filter} label="Filter rules by status" testidPrefix="rule-filter" />
+    <Segmented {options} bind:value={filter} label="Show rules by status" testidPrefix="rule-filter" onchange={onFilter} />
   {/snippet}
 
   {#if missingRule}
-    <p class="small muted">The linked rule isn't in this workspace any more.</p>
+    <p class="muted">The linked rule isn't in this workspace any more.</p>
   {/if}
 
   {#if rules.pending}
@@ -101,38 +131,88 @@
     <ErrorNotice error={rules.error} retry={rules.load} />
   {:else if rules.data}
     {#if rules.data.items.length === 0}
-      {#if filter === "pending" || filter === "all"}
-        <EmptyState title="No proposed rules">
-          Rejecting a hunk in the <a href={router.href("inbox")}>inbox</a> proposes one.
-        </EmptyState>
-      {:else}
-        <EmptyState title="No {filter} rules">Rules move here once you {filter === "accepted" ? "accept" : "dismiss"} them.</EmptyState>
-      {/if}
+      <div class="empty">
+        {#if filter === "pending" || filter === "all"}
+          <p class="title">Nothing to decide</p>
+          <p class="muted">
+            A rule appears here when you reject an edit in the <a href={router.href("inbox")}>Inbox</a>. Accepting it teaches the agent
+            not to make that mistake again.
+          </p>
+        {:else}
+          <p class="title">No {filter} rules yet</p>
+          <p class="muted">Rules move here once you {filter === "accepted" ? "accept" : "dismiss"} them.</p>
+        {/if}
+      </div>
     {:else}
       <ul class="list" aria-busy={rules.loading}>
         {#each rules.data.items as r (r.id)}
-          <RuleItem
-            rule={r}
-            evalCase={r.evalCaseId ? caseById.get(r.evalCaseId) : undefined}
-            appliedVersion={r.appliedProfileId ? (versionById.get(r.appliedProfileId) ?? null) : null}
-            {activeVersion}
-            highlighted={highlighted === r.id}
-            ondecided={decided}
-          />
+          <li
+            data-testid="rule-item"
+            data-rule-id={r.id}
+            data-status={r.status}
+            class:hl={highlighted === r.id}
+            animate:flip={{ duration: flipMs }}
+            out:leave={{ id: r.id }}
+          >
+            <RuleItem
+              rule={r}
+              evalCase={r.evalCaseId ? caseById.get(r.evalCaseId) : undefined}
+              appliedVersion={r.appliedProfileId ? (versionById.get(r.appliedProfileId) ?? null) : null}
+              {activeVersion}
+              ondecided={onRuleDecided}
+            />
+          </li>
         {/each}
       </ul>
       {#if rules.data.total > rules.data.items.length}
-        <p class="small muted">Showing the latest {int(rules.data.items.length)} of {int(rules.data.total)}.</p>
+        <p class="muted">Showing the latest {int(rules.data.items.length)} of {int(rules.data.total)}.</p>
       {/if}
     {/if}
   {/if}
 </Section>
 
 <style>
+  /* Awaiting your decision: the count is orange, like the Inbox count in the sidebar. */
+  .waiting {
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: var(--r-1);
+    background: var(--signal);
+    color: var(--ink);
+    font-size: var(--t-meta);
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+  }
   .list {
+    position: relative;
     list-style: none;
     margin: 0;
     padding: 0;
-    border-bottom: 1px solid var(--hair);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+  }
+  .list > li {
+    background: var(--surface);
+    border-radius: var(--r-2);
+  }
+  .list > li + li {
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .list > li.hl {
+    box-shadow: inset 2px 0 0 var(--ink);
+  }
+  .empty {
+    display: grid;
+    gap: var(--s-1);
+    padding: var(--s-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+  }
+  .empty .muted {
+    max-width: var(--measure);
   }
 </style>

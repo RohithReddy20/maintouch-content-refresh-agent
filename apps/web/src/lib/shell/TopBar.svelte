@@ -1,44 +1,34 @@
 <script lang="ts">
-  import Badge from "../ui/Badge.svelte";
-  import { pathOf } from "../format";
+  import { router, VIEW_LABELS } from "../router.svelte";
   import { workspace } from "../workspace.svelte";
   import ConnectionIndicator from "./ConnectionIndicator.svelte";
+  import Mark from "./Mark.svelte";
 
   const ws = $derived(workspace.current);
-  const host = $derived.by(() => {
-    if (!ws) return "";
-    try {
-      const u = new URL(ws.siteUrl);
-      return u.host + (u.search ? pathOf(ws.siteUrl) + u.search : "");
-    } catch {
-      return ws.siteUrl;
-    }
-  });
+  const live = $derived(ws?.gscMode === "live_oauth");
 </script>
 
 <header class="topbar">
-  <div class="ws">
-    {#if workspace.list.length > 1}
-      <label class="visually-hidden" for="ws-select">Workspace</label>
-      <select id="ws-select" onchange={(e) => workspace.select(e.currentTarget.value)}>
-        {#each workspace.list as w (w.id)}
-          <option value={w.id} selected={w.id === workspace.id}>{w.name} ({w.siteUrl})</option>
-        {/each}
-      </select>
-    {/if}
+  <div class="where">
+    <span class="mobile-only"><Mark /></span>
     {#if ws}
-      <span class="name" data-testid="workspace-name">{ws.name}</span>
-      <span class="host muted small">{host}</span>
+      <span class="crumb ws-crumb">{ws.name}</span>
+      <span class="sep desktop-only" aria-hidden="true">/</span>
     {/if}
+    <span class="crumb view desktop-only">{VIEW_LABELS[router.view]}</span>
   </div>
   <div class="status">
     {#if ws}
-      <Badge tone={ws.gscMode === "live_oauth" ? "ok" : "warn"} title="Where search-performance data comes from">
-        GSC: {ws.gscModeLabel}
-      </Badge>
-      {#if ws.runs.byState.awaiting_approval}
-        <span class="small muted"><span class="num">{ws.runs.byState.awaiting_approval}</span> awaiting approval</span>
-      {/if}
+      <a
+        class="source"
+        class:live
+        href={router.href("aeo")}
+        title={live ? "Rankings use live Google Search Console data" : "Rankings use labelled synthetic Search Console data. Connect GSC in AEO & priorities."}
+      >
+        <span class="px" aria-hidden="true"></span>
+        <span class="desktop-only">Search data:</span>
+        {ws.gscModeLabel}
+      </a>
     {/if}
     <ConnectionIndicator />
   </div>
@@ -47,37 +37,34 @@
 <style>
   .topbar {
     height: var(--topbar-h);
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-4);
     padding: 0 var(--s-5);
-    border-bottom: 1px solid var(--hair);
-    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
-  .ws {
+  .where {
     display: flex;
-    align-items: baseline;
-    gap: var(--s-3);
-    min-width: 0;
-    flex-wrap: nowrap;
-    overflow: hidden;
-  }
-  .ws select {
-    max-width: 260px;
-    align-self: center;
-  }
-  .name {
-    white-space: nowrap;
-    font-family: var(--font-display);
-    font-size: var(--t-xl);
-    font-weight: 500;
-  }
-  .host {
+    align-items: center;
+    gap: var(--s-2);
     min-width: 0;
     white-space: nowrap;
+  }
+  .crumb {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .ws-crumb {
+    color: var(--text-2);
+  }
+  .view {
+    font-weight: 600;
+  }
+  .sep {
+    color: var(--line-strong);
   }
   .status {
     display: flex;
@@ -85,13 +72,44 @@
     gap: var(--s-4);
     flex-shrink: 0;
   }
-  @media (max-width: 640px) {
+  .source {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--t-meta);
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .source:hover {
+    color: var(--ink);
+  }
+  /* Synthetic data needs a human look (hollow ochre); live data is fine (filled green). */
+  .px {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-px);
+    box-shadow: inset 0 0 0 1.5px var(--review-ring);
+  }
+  .live .px {
+    box-shadow: none;
+    background: var(--ok-fill);
+  }
+  .mobile-only {
+    display: none;
+  }
+  @media (max-width: 899px) {
     .topbar {
-      padding: 0 var(--s-3);
+      padding: 0 var(--s-4);
     }
-    .host,
-    .status :global(.badge) {
+    .mobile-only {
+      display: inline-flex;
+    }
+    .desktop-only {
       display: none;
+    }
+    .ws-crumb {
+      color: var(--ink);
+      font-weight: 600;
     }
   }
 </style>

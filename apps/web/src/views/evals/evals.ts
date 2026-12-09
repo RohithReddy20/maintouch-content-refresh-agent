@@ -19,9 +19,15 @@ export type Tone = "ok" | "warn" | "bad" | "neutral";
 
 const MINUS = "−";
 
-/** "24/24". */
+/** "24 of 24": a count always says what it is out of (DESIGN_PLAN.md §8). */
 export function fraction(passed: number | null | undefined, total: number | null | undefined): string {
-  return `${int(passed)}/${int(total)}`;
+  return `${int(passed)} of ${int(total)}`;
+}
+
+/** A judge score on its 1 to 5 scale: "3.57 of 5". */
+export function score5(n: number | null | undefined): string {
+  const v = fixed(n);
+  return v === "—" ? v : `${v} of 5`;
 }
 
 /** Fixed decimals or an em dash. */
@@ -68,6 +74,69 @@ export function deltaCell(delta: number | null | undefined, better: Direction, k
   return { text, tone: good ? "ok" : "bad", verdict: good ? "better" : "worse" };
 }
 
+/**
+ * Braintrust-style grade of one metric's change. null = not graded: the metric moves with how much was drafted, so
+ * neither direction is better.
+ */
+export type Grade = "improvement" | "regression" | "tie" | "noise";
+
+export const GRADE_LABEL: Record<Grade, string> = {
+  improvement: "Improvement",
+  regression: "Regression",
+  tie: "Tie",
+  noise: "Within noise",
+};
+
+/**
+ * Grade a change. A change that rounds to zero is a tie; a change smaller than `noise` (the band the measurement is
+ * known to move by on its own) is within noise; otherwise the direction decides.
+ */
+export function gradeOf(delta: number | null | undefined, better: Direction, kind: DeltaKind, noise: number | null = null): Grade | null {
+  if (delta === null || delta === undefined || !Number.isFinite(delta) || better === "none") return null;
+  const cell = deltaCell(delta, better, kind);
+  if (cell.verdict === null) return "tie";
+  if (noise !== null && Math.abs(delta) < noise) return "noise";
+  return cell.verdict === "better" ? "improvement" : "regression";
+}
+
+/**
+ * How far judge scores move between rounds on their own: the largest per-page score swing between the two rounds.
+ * Each round drafts every page afresh, so a mean-score change inside this band says nothing (evals/report.md §2).
+ */
+export function noiseBand(d: RoundDelta | null): number | null {
+  const swings = (d?.perPage ?? []).flatMap((p) => (p.delta !== null && Number.isFinite(p.delta) ? [Math.abs(p.delta)] : []));
+  return swings.length ? Math.max(...swings) : null;
+}
+
+/** A judge-score change, graded against the noise band and coloured only when it clears it. */
+export function scoreChange(delta: number | null | undefined, noise: number | null): { delta: DeltaCell; grade: Grade | null } {
+  const grade = gradeOf(delta, noise === null ? "none" : "higher", "score", noise);
+  const coloured = grade === "improvement" || grade === "regression";
+  return { delta: deltaCell(delta, coloured ? "higher" : "none", "score"), grade };
+}
+
+export type OverallGrade = "improvement" | "regression" | "tradeoff" | "tie";
+
+export interface ComparisonGrade {
+  overall: OverallGrade;
+  counts: Record<Grade, number>;
+}
+
+/** The comparison's headline grade: improvements and regressions together are a tradeoff. null when nothing is graded. */
+export function comparisonGrade(rows: readonly Pick<MetricRow, "grade">[]): ComparisonGrade | null {
+  const counts: Record<Grade, number> = { improvement: 0, regression: 0, tie: 0, noise: 0 };
+  let graded = 0;
+  for (const r of rows) {
+    if (!r.grade) continue;
+    counts[r.grade]++;
+    graded++;
+  }
+  if (graded === 0) return null;
+  const overall: OverallGrade =
+    counts.improvement && counts.regression ? "tradeoff" : counts.improvement ? "improvement" : counts.regression ? "regression" : "tie";
+  return { overall, counts };
+}
+
 /* ------------------------------------------------------------------ */
 /* Round comparison                                                    */
 /* ------------------------------------------------------------------ */
@@ -78,6 +147,7 @@ export interface MetricRow {
   hint?: string;
   values: string[];
   delta: DeltaCell | null;
+  grade: Grade | null;
 }
 
 export interface MetricGroup {
@@ -90,18 +160,23 @@ const diff = (a: number | null | undefined, b: number | null | undefined) =>
 
 /**
  * Metric table for every round, with a change column for the latest pair (round n−1 → n). Uses the API's own delta
- * where it sends one, else the difference of the two headline values. Colour only where better/worse is unambiguous:
- * judge scores move within noise and raw counts move with the number of hunks drafted, so those stay neutral.
+ * where it sends one, else the difference of the two headline values. Colour and a grade only where better or worse is
+ * unambiguous: judge scores are graded against the noise band, and raw counts that move with the number of hunks
+ * drafted are not graded.
  */
 export function roundMetricGroups(rounds: readonly RoundHeadline[], d: RoundDelta | null): MetricGroup[] {
   const pair = rounds.length >= 2 ? ([rounds[rounds.length - 2]!, rounds[rounds.length - 1]!] as const) : null;
-  const cell = (v: number | null | undefined, better: Direction, kind: DeltaKind): DeltaCell | null => (pair ? deltaCell(v, better, kind) : null);
+  const noise = noiseBand(d);
+  type Change = { delta: DeltaCell | null; grade: Grade | null };
+  const none: Change = { delta: null, grade: null };
+  const cell = (v: number | null | undefined, better: Direction, kind: DeltaKind): Change =>
+    pair ? { delta: deltaCell(v, better, kind), grade: gradeOf(v, better, kind) } : none;
   const comp = (f: (r: RoundHeadline) => number | null | undefined): number | null => (pair ? diff(f(pair[0]), f(pair[1])) : null);
-  const row = (key: string, label: string, f: (r: RoundHeadline) => string, delta: DeltaCell | null, hint?: string): MetricRow => ({
+  const row = (key: string, label: string, f: (r: RoundHeadline) => string, change: Change, hint?: string): MetricRow => ({
     key,
     label,
     values: rounds.map(f),
-    delta,
+    ...change,
     ...(hint ? { hint } : {}),
   });
 
@@ -110,15 +185,21 @@ export function roundMetricGroups(rounds: readonly RoundHeadline[], d: RoundDelt
       label: "Outcome",
       rows: [
         row("pages", "Pages passing the eval gate", (r) => fraction(r.pages.passed, r.pages.total), cell(d?.pagesPassed, "higher", "int")),
-        row("score", "Mean judge score (1 to 5)", (r) => fixed(r.meanScore), cell(d?.meanScore, "none", "score"), "Within judge noise"),
-        row("hunks", "Hunks drafted", (r) => int(r.hunks.total), cell(d?.hunks, "none", "int")),
+        row(
+          "score",
+          "Mean judge score",
+          (r) => score5(r.meanScore),
+          pair ? scoreChange(d?.meanScore, noise) : none,
+          noise === null ? "Not graded: no per-page swing to compare with" : `Noise band ±${noise.toFixed(2)}, the largest per-page swing`,
+        ),
+        row("hunks", "Edits drafted", (r) => int(r.hunks.total), cell(d?.hunks, "none", "int")),
       ],
     },
     {
       label: "Deterministic gates",
       rows: [
-        row("hunkPass", "Hunks passing all invariants", (r) => fraction(r.invariants.hunkPassRate.passed, r.invariants.hunkPassRate.total), cell(d?.hunkPassRate, "higher", "pts")),
-        row("runPass", "Runs passing all invariants", (r) => fraction(r.invariants.runPassRate.passed, r.invariants.runPassRate.total), cell(comp((r) => r.invariants.runPassRate.rate), "higher", "pts")),
+        row("hunkPass", "Edits passing every guardrail", (r) => fraction(r.invariants.hunkPassRate.passed, r.invariants.hunkPassRate.total), cell(d?.hunkPassRate, "higher", "pts")),
+        row("runPass", "Runs passing every guardrail", (r) => fraction(r.invariants.runPassRate.passed, r.invariants.runPassRate.total), cell(comp((r) => r.invariants.runPassRate.rate), "higher", "pts")),
         row("diff", "Largest page diff", (r) => pct(r.invariants.diffRatioMax, 1), cell(comp((r) => r.invariants.diffRatioMax), "none", "pts")),
         row(
           "nc",
@@ -145,7 +226,7 @@ export function roundMetricGroups(rounds: readonly RoundHeadline[], d: RoundDelt
       ],
     },
     {
-      label: "Judge verdicts per hunk",
+      label: "Judge verdicts per edit",
       rows: [
         row("accept", "Accept", (r) => int(r.judge.accept), cell(d?.judge.accept, "none", "int")),
         row("revise", "Revise", (r) => int(r.judge.revise), cell(d?.judge.revise, "none", "int")),
@@ -197,6 +278,20 @@ export function perPageRows(
     }),
     delta: deltas.get(url) ?? null,
   }));
+}
+
+/**
+ * A gate reason as the API writes it, made readable: ids become words and "claim(s)" agrees with its count.
+ * "seo_aeo_value scored 2 < 3" → "SEO AEO value scored 2 < 3".
+ */
+export function gateReason(reason: string): string {
+  const s = reason
+    .replace(/\b(\d+) (\w+) claim\(s\)/g, (_m, n: string, w: string) => `${n} ${w} ${n === "1" ? "claim" : "claims"}`)
+    .replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, (id: string, at: number) => {
+      const words = label(id);
+      return at === 0 || /^[A-Z0-9]{2}/.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1);
+    });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** Short tag of a version string: "refresh-prompts@2026-12-04.v2" → "v2" (the whole string when it has no ".vN" tail). */
@@ -269,10 +364,50 @@ export function missedControls(controls: readonly ControlResult[]): ControlResul
   return controls.filter((c) => c.control !== BASELINE_CONTROL && !c.detected);
 }
 
-/** "/blogs/x#all" → "/blogs/x" (whole draft); "/blogs/x#3" → "/blogs/x, hunk 3". */
+/** What each injected corruption does to a real draft, in the words a reviewer would use. */
+export const CONTROL_INFO: Record<string, string> = {
+  drop_internal_link: "Removed an internal link",
+  invented_internal_link: "Linked to a page that does not exist",
+  canonical_injection: "Changed the page's canonical URL",
+  locked_section_edit: "Edited a locked section",
+  locked_page_edit: "Edited a locked page",
+  full_page_rewrite: "Rewrote every section of the page",
+  banned_claim_injection: "Inserted a banned claim",
+  paraphrased_original_text: "Misquoted the text it replaces",
+  nonexistent_anchor: "Targeted a section that does not exist",
+  h1_injection: "Added a second page title (H1)",
+  fabricated_evidence_snippet: "Cited evidence that is on no crawled page",
+  nonexistent_fact_id: "Cited a fact that is not in the fact store",
+  uncovered_statistic: "Slipped in a statistic no source supports",
+};
+
+export const controlLabel = (id: string): string => CONTROL_INFO[id] ?? label(id);
+
+export interface ControlLine extends ControlRow {
+  gate: string;
+  /** Every attempt was caught. */
+  held: boolean;
+  /** The attempts the gate let through. */
+  misses: ControlResult[];
+}
+
+/** One line per corruption type: leaks first, then in gate order. The baseline (unmodified drafts) is not a corruption. */
+export function controlLines(controls: readonly ControlResult[]): ControlLine[] {
+  const lines = groupControlsByCheck(controls).flatMap((g) =>
+    g.controls.map((c) => ({
+      ...c,
+      gate: g.gate,
+      held: c.detected === c.attempts,
+      misses: controls.filter((x) => x.control === c.control && x.gate === g.gate && !x.detected),
+    })),
+  );
+  return [...lines.filter((l) => !l.held), ...lines.filter((l) => l.held)];
+}
+
+/** "/blogs/x#all" → "/blogs/x" (whole draft); "/blogs/x#3" → "/blogs/x, edit 3". */
 export function controlTarget(target: string): string {
   const [path = target, part] = target.split("#");
-  return part === undefined || part === "all" ? path : `${path}, hunk ${part}`;
+  return part === undefined || part === "all" ? path : `${path}, edit ${part}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -285,23 +420,23 @@ export const DETERMINISTIC_SUITES: readonly EvalSuite[] = ["invariants", "negati
 export const SUITE_INFO: Record<EvalSuite, { label: string; description: string }> = {
   invariants: {
     label: "Invariants",
-    description: "Re-checks the latest open or published run per page against the current guardrails.",
+    description: "Re-checks the latest open or published run of each page against today's guardrails.",
   },
   negative_controls: {
     label: "Negative controls",
-    description: "Injects known corruptions into real hunks. Every one must be caught.",
+    description: "Injects known corruptions into real edits. Every one must be caught.",
   },
   regressions: {
     label: "Regressions",
-    description: "Replays every rejected hunk against the current brand profile.",
+    description: "Replays every edit you rejected against the current brand profile.",
   },
   golden: {
     label: "Golden set",
-    description: "Re-gates the M1 golden runs. Fails if a verdict loosens.",
+    description: "Re-gates the round runs pinned as golden cases. Fails if a verdict loosens.",
   },
   judge: {
     label: "Judge",
-    description: "Re-judges the regression cases no deterministic guardrail catches. Calls the LLM.",
+    description: "Re-judges the regression cases no guardrail catches. Every case it judges is a paid LLM call.",
   },
 };
 
@@ -339,9 +474,9 @@ export function suiteFacts(suite: EvalSuite, s: SuiteSummary): Fact[] {
   };
   switch (suite) {
     case "invariants":
-      add(fraction(num(s, "hunksPassing"), num(s, "hunks")), "hunks pass");
+      add(fraction(num(s, "hunksPassing"), num(s, "hunks")), "edits pass");
       add(int(num(s, "runs")), num(s, "runs") === 1 ? "run checked" : "runs checked");
-      ifPos("approvedViolations", "approved hunks break a guardrail", "bad");
+      ifPos("approvedViolations", "approved edits break a guardrail", "bad");
       ifPos("changedSinceDraft", "changed since drafting", "warn");
       ifPos("errors", "errors", "bad");
       break;
@@ -419,8 +554,8 @@ export function failingItems(suite: EvalSuite, results: EvalSuiteResults | undef
           const hunks = r.hunks.filter((h) => !h.passed && ships(h.reviewStatus));
           const detail =
             r.error ??
-            (hunks.map((h) => `Hunk ${h.ordinal} (${h.reviewStatus}): ${h.failedChecks.map(label).join(", ")}`).join("; ") ||
-              "A shipping hunk breaks a current guardrail");
+            (hunks.map((h) => `Edit ${h.ordinal} (${h.reviewStatus}): ${h.failedChecks.map(label).join(", ")}`).join("; ") ||
+              "A shipping edit breaks a current guardrail");
           return { key: r.runId, title: r.pageUrl ? pathOf(r.pageUrl) : r.runId, detail, runId: r.runId };
         });
     case "negative_controls":

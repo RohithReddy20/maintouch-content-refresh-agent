@@ -1,6 +1,9 @@
 <script lang="ts">
-  /** A unified diff as the API renders it, line-classed (header, hunk range, added, removed, context). */
-  let { diff, testid }: { diff: string; testid?: string } = $props();
+  /**
+   * A unified diff as the API renders it: the file view of what ships, so the +/- gutter stays (research-skills.md R4).
+   * Added lines are the agent's proposed words (signal tint); removed lines are text-2. Lines wrap, never scroll sideways.
+   */
+  let { diff }: { diff: string } = $props();
 
   type Kind = "file" | "range" | "add" | "del" | "ctx";
   const lines = $derived(
@@ -18,20 +21,19 @@
 </script>
 
 {#if diff.trim()}
-  <!-- Lines wrap (pre-wrap), so the block never needs its own scrollbar; the page or modal scrolls it. -->
-  <pre class="udiff" data-testid={testid}>{#each lines as line, i (i)}<span class="ln {line.kind}">{line.text || " "}</span>{/each}</pre>
+  <pre class="udiff">{#each lines as line, i (i)}<span class="ln {line.kind}">{line.text || " "}</span>{/each}</pre>
 {:else}
-  <p class="muted small" data-testid={testid}>The diff is empty.</p>
+  <p class="empty">The diff is empty.</p>
 {/if}
 
 <style>
   .udiff {
     margin: 0;
     padding: var(--s-2) 0;
-    background: var(--canvas);
-    border: 1px solid var(--hair);
-    border-radius: var(--r-sm);
-    font-size: var(--t-xs);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    font-size: var(--t-meta);
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -41,11 +43,11 @@
     padding: 0 var(--s-3);
   }
   .file {
-    color: var(--faint);
+    color: var(--text-3);
   }
   .range {
-    color: var(--act);
-    background: var(--act-tint);
+    color: var(--text-2);
+    background: var(--wash);
   }
   .add {
     color: var(--ins-ink);
@@ -53,9 +55,12 @@
   }
   .del {
     color: var(--del-ink);
-    background: var(--del-bg);
   }
   .ctx {
-    color: var(--graphite);
+    color: var(--text-2);
+  }
+  .empty {
+    color: var(--text-2);
+    font-size: var(--t-meta);
   }
 </style>

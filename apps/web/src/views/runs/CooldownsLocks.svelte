@@ -1,13 +1,15 @@
 <script lang="ts">
   import { dateTime, humanize, pathOf, plural, relTime } from "$lib/format";
   import { router } from "$lib/router.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
+  import Disclosure from "$lib/ui/Disclosure.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
-  import Panel from "$lib/ui/Panel.svelte";
+  import { runStateTone } from "./console";
   import type { RunsConsole } from "./runs-console.svelte";
+  import StatusMark from "./StatusMark.svelte";
 
   let { c }: { c: RunsConsole } = $props();
+  const uid = $props.id();
 
   const cd = $derived(c.cooldowns.data);
   // In-cooldown pages first (soonest eligible first), then recently published pages that are eligible again.
@@ -18,152 +20,165 @@
         (a.inCooldown ? (a.cooldownEndsAt ?? "").localeCompare(b.cooldownEndsAt ?? "") : (b.lastPublishedAt ?? "").localeCompare(a.lastPublishedAt ?? "")),
     ),
   );
+  const stateWord = (s: string) => (s === "awaiting_approval" ? "Awaiting approval" : humanize(s));
 </script>
 
-<Panel title="Cooldowns and run locks" subtitle="Why a page can't be refreshed right now.">
-  <div class="split">
-    <section aria-labelledby="cooldowns-h">
-      <div class="sub-head">
-        <h3 id="cooldowns-h">Publish cooldown</h3>
-        {#if cd}<span class="muted small">{plural(cd.cooldownDays, "day")} after each publish</span>{/if}
-      </div>
-      {#if c.cooldowns.error && !cd}
-        <ErrorNotice error={c.cooldowns.error} retry={c.cooldowns.load} />
-      {:else if !cd}
-        <Loading label="Loading cooldowns" lines={2} />
-      {:else if rows.length === 0}
-        <p class="empty small muted">
-          No page has been published yet, so none is in cooldown. A page enters a {cd.cooldownDays}-day cooldown when a refresh
-          publishes; a manual refresh of one page can override it.
-        </p>
-      {:else}
-        <table class="data">
-          <thead>
-            <tr><th>Page</th><th>Last published</th><th>Eligible again</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {#each rows as p (p.pageId)}
-              <tr>
-                <td><code title={p.title ?? undefined}>{p.path ?? pathOf(p.url)}</code></td>
-                <td class="num nowrap">{dateTime(p.lastPublishedAt)}</td>
-                <td class="num nowrap">{p.inCooldown ? dateTime(p.cooldownEndsAt) : "Now"}</td>
-                <td>
-                  {#if p.inCooldown}
-                    <Badge tone="warn">In cooldown, {plural(p.daysRemaining, "day")} left</Badge>
-                  {:else}
-                    <Badge tone="ok">Eligible</Badge>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        <p class="xsmall muted foot"><span class="num">{cd.active}</span> of {plural(rows.length, "published page")} in cooldown.</p>
-      {/if}
-      {#if cd && cd.overrides.length}
-        <details>
-          <summary class="small">Cooldown overrides <span class="num">({cd.overrides.length})</span></summary>
-          <ul class="xsmall">
-            {#each cd.overrides as o (o.runId)}
-              <li>
-                <code>{o.path}</code>, {humanize(o.state).toLowerCase()} {o.trigger} run
-                <button type="button" class="linkish" onclick={() => c.selectRun(o.runId)}><span class="num">{o.runId.slice(0, 8)}</span></button>,
-                {relTime(o.createdAt)}
-              </li>
-            {/each}
-          </ul>
-        </details>
-      {/if}
-    </section>
+<section class="r-section" aria-labelledby="{uid}-h">
+  <header class="r-head">
+    <h2 id="{uid}-h">Why a page can't be refreshed</h2>
+    <p class="r-sub">The guard skips a page during its publish cooldown and while another run holds it.</p>
+  </header>
 
-    <section aria-labelledby="locks-h">
-      <div class="sub-head">
-        <h3 id="locks-h">Active run locks</h3>
-        <span class="muted small">One live run per page</span>
-      </div>
+  <div class="r-surface">
+    <section class="part" aria-labelledby="{uid}-locks">
+      <h3 id="{uid}-locks">Run locks <span class="r-note">one live run per page</span></h3>
       {#if c.runs.error && !c.runs.data}
         <ErrorNotice error={c.runs.error} retry={c.runs.load} />
       {:else if !c.runs.data}
         <Loading label="Loading run locks" lines={2} />
       {:else if c.locks.length === 0}
-        <p class="empty small muted">No page is locked by a run. Every page without a cooldown or content lock can be refreshed.</p>
+        <p class="empty">No page is held by a run, so every page without a cooldown or content lock can be refreshed.</p>
       {:else}
-        <table class="data">
+        <table class="data stack">
           <thead>
-            <tr><th>Page</th><th>Holding run</th><th>State</th><th>Since</th></tr>
+            <tr><th>Page</th><th>Holding run</th><th>Since</th></tr>
           </thead>
           <tbody>
             {#each c.locks as r (r.id)}
               <tr>
-                <td><code title={r.page.title ?? undefined}>{pathOf(r.page.url)}</code></td>
-                <td><button type="button" class="linkish num" onclick={() => c.selectRun(r.id)}>{r.id.slice(0, 8)}</button></td>
-                <td class="nowrap">
-                  <Badge tone={r.state === "awaiting_approval" ? "warn" : "info"}>{humanize(r.state)}</Badge>
-                  {#if r.state === "awaiting_approval"}<a class="xsmall" href={router.href("inbox", r.id)}>Review</a>{/if}
+                <td class="lead"><span class="pth" title={r.page.title ?? undefined}>{pathOf(r.page.url)}</span></td>
+                <td data-label="Holding run">
+                  <span class="cell">
+                    <span class="r-state"><StatusMark tone={runStateTone(r.state)} />{stateWord(r.state)}</span>
+                    <span class="links">
+                      <button type="button" class="linkish" onclick={() => c.selectRun(r.id)}>Steps</button>
+                      {#if r.state === "awaiting_approval"}<a href={router.href("inbox", r.id)}>Review</a>{/if}
+                    </span>
+                  </span>
                 </td>
-                <td class="num nowrap" title={dateTime(r.createdAt)}>{relTime(r.createdAt)}</td>
+                <td class="num nowrap" data-label="Since" title={dateTime(r.createdAt)}>{relTime(r.createdAt)}</td>
               </tr>
             {/each}
           </tbody>
         </table>
-        <p class="xsmall muted foot">A run awaiting approval keeps its lock until it is published or rejected.</p>
+        <p class="r-note foot">A run awaiting approval keeps its lock until it is published or rejected.</p>
+      {/if}
+    </section>
+
+    <section class="part" aria-labelledby="{uid}-cool">
+      <h3 id="{uid}-cool">Publish cooldown {#if cd}<span class="r-note">{plural(cd.cooldownDays, "day")} after each publish</span>{/if}</h3>
+      {#if c.cooldowns.error && !cd}
+        <ErrorNotice error={c.cooldowns.error} retry={c.cooldowns.load} />
+      {:else if !cd}
+        <Loading label="Loading cooldowns" lines={2} />
+      {:else if rows.length === 0}
+        <p class="empty">
+          No page is in cooldown because nothing has been published yet. A page rests for {plural(cd.cooldownDays, "day")} after a refresh publishes;
+          refreshing one specific page can override that.
+        </p>
+      {:else}
+        <table class="data stack">
+          <thead>
+            <tr><th>Page</th><th>Status</th><th>Last published</th><th>Eligible again</th></tr>
+          </thead>
+          <tbody>
+            {#each rows as p (p.pageId)}
+              <tr>
+                <td class="lead"><span class="pth" title={p.title ?? undefined}>{p.path ?? pathOf(p.url)}</span></td>
+                <td data-label="Status">
+                  {#if p.inCooldown}
+                    <span class="r-state"><StatusMark tone="review" />In cooldown, {plural(p.daysRemaining, "day")} left</span>
+                  {:else}
+                    <span class="r-state"><StatusMark tone="ok" />Eligible</span>
+                  {/if}
+                </td>
+                <td class="num nowrap" data-label="Last published">{dateTime(p.lastPublishedAt)}</td>
+                <td class="num nowrap" data-label="Eligible again">{p.inCooldown ? dateTime(p.cooldownEndsAt) : "Now"}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <p class="r-note foot">{cd.active} of {plural(rows.length, "published page")} in cooldown.</p>
+      {/if}
+      {#if cd && cd.overrides.length}
+        <div class="fold">
+          <Disclosure title="Cooldown overrides">
+            {#snippet summary()}{cd.overrides.length}{/snippet}
+            <ul class="overrides">
+              {#each cd.overrides as o (o.runId)}
+                <li>
+                  {o.path}, {humanize(o.state).toLowerCase()} {o.trigger} run, {relTime(o.createdAt)}.
+                  <button type="button" class="linkish" onclick={() => c.selectRun(o.runId)}>Open its steps</button>
+                </li>
+              {/each}
+            </ul>
+          </Disclosure>
+        </div>
       {/if}
     </section>
   </div>
-</Panel>
+</section>
 
 <style>
-  .split {
+  .part {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--s-6);
-  }
-  @media (max-width: 1100px) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  section {
-    min-width: 0;
-    display: grid;
-    align-content: start;
     gap: var(--s-2);
+    min-width: 0;
+    padding: var(--s-4) 0;
+  }
+  .part + .part {
+    border-top: 1px solid var(--line);
+  }
+  .part > h3,
+  .part > .empty,
+  .part > .foot,
+  .part > .fold,
+  .part > :global(.loading),
+  .part > :global(.error) {
+    margin-left: var(--s-4);
+    margin-right: var(--s-4);
   }
   h3 {
-    font-size: var(--t-md);
+    font-size: var(--t-ui);
   }
-  .sub-head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--s-2);
-    flex-wrap: wrap;
+  h3 .r-note {
+    font-weight: 400;
+    margin-left: var(--s-2);
+  }
+  .empty {
+    color: var(--text-2);
+    max-width: var(--measure);
+  }
+  .cell {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+  }
+  .links {
+    display: inline-flex;
+    gap: var(--s-3);
+    font-size: var(--t-meta);
   }
   .nowrap {
     white-space: nowrap;
   }
-  .empty {
-    padding: var(--s-3) 0;
-    max-width: 60ch;
+  .pth {
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
-  .foot {
-    margin-top: var(--s-1);
+  table :global(th:first-child),
+  table :global(td:first-child) {
+    padding-left: var(--s-4);
   }
-  details summary {
-    cursor: pointer;
-    color: var(--act);
-  }
-  details ul {
-    margin: var(--s-1) 0 0;
+  .overrides {
+    margin: 0;
     padding-left: var(--s-5);
+    display: grid;
+    gap: var(--s-1);
   }
-  .linkish {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: var(--act);
-    text-decoration: underline;
-    text-decoration-color: var(--act-line);
-    text-underline-offset: 2px;
-    cursor: pointer;
+  @media (max-width: 599px) {
+    table :global(td:first-child) {
+      padding-left: 0;
+    }
   }
 </style>

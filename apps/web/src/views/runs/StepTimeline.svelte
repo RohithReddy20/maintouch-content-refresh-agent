@@ -1,16 +1,13 @@
 <script lang="ts">
-  import { dateTime, duration, humanize, pathOf, plural, relTime, usd } from "$lib/format";
+  import { dateTime, duration, humanize, pathOf, plural, relTime } from "$lib/format";
   import { router } from "$lib/router.svelte";
-  import { live } from "$lib/sse.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
   import Button from "$lib/ui/Button.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
-  import Panel from "$lib/ui/Panel.svelte";
-  import { buildTimeline, clock, stageLabel, timelineSummary, type StageStatus, type Tone } from "./console";
+  import { buildTimeline, clock, runStateTone, stageLabel, timelineSummary, triggerLabel, usd2, type StageStatus, type Tone } from "./console";
   import type { RunsConsole } from "./runs-console.svelte";
-  import StatusDot from "./StatusDot.svelte";
+  import StatusMark from "./StatusMark.svelte";
 
   let { c }: { c: RunsConsole } = $props();
   const uid = $props.id();
@@ -22,158 +19,214 @@
   const summary = $derived(timelineSummary(timeline));
   const pinned = $derived(Boolean(router.query.run));
 
-  const STATUS: Record<StageStatus, { label: string; tone: Tone; hollow?: boolean }> = {
-    succeeded: { label: "Succeeded", tone: "ok" },
-    failed: { label: "Failed", tone: "bad" },
-    running: { label: "Running", tone: "info" },
-    pending: { label: "Pending", tone: "neutral", hollow: true },
-    skipped: { label: "Not reached", tone: "neutral", hollow: true },
-    current: { label: "Waiting for review", tone: "warn" },
-    passed: { label: "Approved", tone: "ok" },
-    rejected: { label: "Rejected", tone: "bad" },
+  const STATUS: Record<StageStatus, { word: string; tone: Tone }> = {
+    succeeded: { word: "Succeeded", tone: "ok" },
+    failed: { word: "Failed", tone: "bad" },
+    running: { word: "Running", tone: "ink" },
+    pending: { word: "Pending", tone: "idle" },
+    skipped: { word: "Not reached", tone: "idle" },
+    current: { word: "Waiting for you", tone: "signal" },
+    passed: { word: "Approved", tone: "ok" },
+    rejected: { word: "Rejected", tone: "bad" },
   };
-
-  function stateTone(state: string): Tone {
-    if (state === "published") return "ok";
-    if (state === "awaiting_approval") return "warn";
-    if (state === "failed" || state === "rejected") return "bad";
-    return "info";
-  }
+  const attemptTone = (s: string): Tone => STATUS[s as StageStatus]?.tone ?? "idle";
+  const stateWord = (s: string) => (s === "awaiting_approval" ? "Awaiting approval" : humanize(s));
 </script>
 
-<Panel title="Run step timeline" subtitle="Each durable step with its attempts, timings and errors.">
-  {#snippet actions()}
-    {#if live.state === "live"}<span class="xsmall faint">Updates live</span>{/if}
-  {/snippet}
+<section class="r-section" aria-labelledby="{uid}-h">
+  <header class="r-head">
+    <h2 id="{uid}-h">Runs and steps</h2>
+    {#if pinned}
+      <span class="r-tools"><Button size="sm" variant="ghost" onclick={() => c.selectRun(null)}>Follow the live run</Button></span>
+    {/if}
+    <p class="r-sub">
+      {#if c.runs.data}{plural(c.runs.data.total, "run")}, newest first. Select one to read its step log: each attempt, how long it took and any error.{:else}Every refresh run and its step log.{/if}
+    </p>
+  </header>
 
   {#if c.runs.error && !c.runs.data}
     <ErrorNotice error={c.runs.error} retry={c.runs.load} />
   {:else if !c.runs.data}
-    <Loading label="Loading runs" />
+    <div class="r-surface pad"><Loading label="Loading runs" /></div>
   {:else if c.runList.length === 0}
-    <EmptyState title="No runs yet">Start a refresh from the manual triggers. Its steps appear here as they run.</EmptyState>
-  {:else}
-    <div class="picker">
-      <label for="{uid}-run" class="small">Run</label>
-      <select id="{uid}-run" value={c.selectedRunId ?? ""} onchange={(e) => c.selectRun(e.currentTarget.value || null)}>
-        {#each c.runList as r (r.id)}
-          <option value={r.id}>{pathOf(r.page.url)} · {humanize(r.state).toLowerCase()} · {relTime(r.createdAt)}</option>
-        {/each}
-      </select>
-      {#if pinned}
-        <Button size="sm" variant="ghost" onclick={() => c.selectRun(null)}>Follow the live run</Button>
-      {/if}
+    <div class="r-surface">
+      <EmptyState title="No runs yet">Start a refresh under Manual triggers. Its steps appear here while they run.</EmptyState>
     </div>
-
-    {#if run}
-      <div class="run-head">
-        <div class="run-title">
-          <Badge tone={stateTone(runState)}>{humanize(runState)}</Badge>
-          <a href={run.page.url} class="small" target="_blank" rel="noopener noreferrer">{pathOf(run.page.url)}<span class="visually-hidden"> (opens in a new tab)</span></a>
-          {#if runState === "awaiting_approval"}
-            <a class="small" href={router.href("inbox", run.id)}>Review in the inbox</a>
-          {/if}
-        </div>
-        <dl class="stats">
-          <div><dt>Trigger</dt><dd>{humanize(run.trigger)}</dd></div>
-          <div><dt>Created</dt><dd class="num">{dateTime(run.createdAt)}</dd></div>
-          <div><dt>Attempts</dt><dd class="num">{summary.attempts}{#if summary.retries}<span class="faint"> ({summary.retries} retried)</span>{/if}</dd></div>
-          <div><dt>Step time</dt><dd class="num">{duration(summary.durationMs)}</dd></div>
-          <div>
-            <dt>Cost</dt>
-            <dd class="num">{usd(run.costUsd)}{#if run.costIsEstimate}<span class="faint"> est.</span>{/if}</dd>
-          </div>
-          <div><dt>Run id</dt><dd><code class="num">{run.id.slice(0, 8)}</code></dd></div>
-        </dl>
-        {#if run.cooldownOverride}<p class="xsmall warn-text">This run overrode the publish cooldown.</p>{/if}
-        {#if run.error}<p class="run-error small" role="status">{run.error}</p>{/if}
+  {:else}
+    <div class="r-surface split">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="list" tabindex="0" role="region" aria-label="Runs">
+        <ul>
+          {#each c.runList as r (r.id)}
+            <li>
+              <button type="button" class="run" aria-current={r.id === c.selectedRunId ? "true" : undefined} onclick={() => c.selectRun(r.id)}>
+                <span class="r-state state"><StatusMark tone={runStateTone(r.state)} />{stateWord(r.state)}</span>
+                <span class="cost num">{usd2(r.costUsd)}</span>
+                <span class="path">{pathOf(r.page.url)}</span>
+                <span class="meta">{triggerLabel(r.trigger)}, {relTime(r.createdAt)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
       </div>
-    {/if}
 
-    {#if c.steps.error && !steps}
-      <ErrorNotice error={c.steps.error} retry={c.steps.load} />
-    {:else if !steps}
-      <Loading label="Loading run steps" />
-    {:else}
-      <ol class="timeline" data-testid="step-timeline" data-run-id={steps.runId} data-state={runState}>
-        {#each timeline as e (e.stage)}
-          {@const s = STATUS[e.status]}
-          <li class="stage {e.status}" data-stage={e.stage} data-status={e.status}>
-            <span class="node"><StatusDot tone={s.tone} hollow={s.hollow} /></span>
-            <div class="body">
-              <div class="line1">
+      <div class="log">
+        {#if run}
+          <div class="run-head">
+            <h3><a href={run.page.url} target="_blank" rel="noopener noreferrer">{pathOf(run.page.url)}<span class="visually-hidden"> (opens in a new tab)</span></a></h3>
+            <p class="r-state"><StatusMark tone={runStateTone(runState)} />{stateWord(runState)}</p>
+            {#if runState === "awaiting_approval"}
+              <p class="r-note">This run stopped at human approval. <a href={router.href("inbox", run.id)}>Review its edits in the inbox</a></p>
+            {/if}
+            <dl class="stats">
+              <div><dt>Trigger</dt><dd>{triggerLabel(run.trigger)}</dd></div>
+              <div><dt>Created</dt><dd class="num">{dateTime(run.createdAt)}</dd></div>
+              <div><dt>Attempts</dt><dd class="num">{summary.attempts}{summary.retries ? `, ${summary.retries} retried` : ""}</dd></div>
+              <div><dt>Step time</dt><dd class="num">{duration(summary.durationMs)}</dd></div>
+              <div><dt>Cost</dt><dd class="num">{usd2(run.costUsd)}{run.costIsEstimate ? " estimated" : ""}</dd></div>
+              <div><dt>Run id</dt><dd><code>{run.id.slice(0, 8)}</code></dd></div>
+            </dl>
+            {#if run.cooldownOverride}<p class="r-note">This run overrode the publish cooldown.</p>{/if}
+            {#if run.error}<p class="run-error r-err">{run.error}</p>{/if}
+          </div>
+        {/if}
+
+        {#if c.steps.error && !steps}
+          <ErrorNotice error={c.steps.error} retry={c.steps.load} />
+        {:else if !steps}
+          <Loading label="Loading the step log" />
+        {:else}
+          <div class="cols" aria-hidden="true">
+            <span>Started</span><span>Step</span><span>Status</span><span class="r">Duration</span><span class="r">Cost</span>
+          </div>
+          <ol class="steps" data-testid="step-timeline" data-run-id={steps.runId} data-state={runState}>
+            {#each timeline as e (e.stage)}
+              {@const s = STATUS[e.status]}
+              <li class="step" class:quiet={e.status === "pending" || e.status === "skipped"} data-stage={e.stage} data-status={e.status}>
+                <span class="t num">{e.attempts.length ? clock(e.startedAt) : ""}</span>
                 <span class="name">{stageLabel(e.stage)}</span>
-                {#if e.gate}
-                  <span class="status {s.tone}">{s.label}</span>
-                {:else}
-                  <span class="status {s.tone}">{s.label}</span>
-                  {#if e.attempts.length}
-                    <span class="xsmall faint">attempt <span class="num">{e.attempts.at(-1)?.attempt}</span>{e.retried ? ` of ${e.attempts.length}` : ""}</span>
-                  {/if}
+                <span class="r-state st"
+                  ><StatusMark tone={s.tone} /><span>{s.word}{#if e.attempts.length > 1}<span class="muted num">, {e.attempts.length} attempts</span>{/if}</span></span
+                >
+                <span class="dur num">{e.durationMs !== null ? duration(e.durationMs) : ""}</span>
+                <span class="cost num">{e.costUsd > 0 ? usd2(e.costUsd) : ""}</span>
+                {#if e.gate && e.status === "current"}
+                  <p class="note r-note">The run waits here until you approve or reject its edits. Nothing publishes before that.</p>
+                {:else if e.gate && e.status === "rejected" && run?.reviewNote}
+                  <p class="note r-note">Rejected: {run.reviewNote}</p>
                 {/if}
-                {#if e.durationMs !== null}<span class="lat num">{duration(e.durationMs)}</span>{/if}
-              </div>
-              {#if e.attempts.length}
-                <div class="line2 xsmall muted">
-                  <span class="num">{clock(e.startedAt)}</span> to <span class="num">{e.finishedAt ? clock(e.finishedAt) : "now"}</span>{#if e.costUsd > 0}, <span class="num">{usd(e.costUsd)}</span>{/if}
-                </div>
-              {:else if e.gate && e.status === "current"}
-                <p class="xsmall muted">The run stops here until a person approves or rejects it.</p>
-              {:else if e.gate && e.status === "rejected" && run?.reviewNote}
-                <p class="xsmall muted">{run.reviewNote}</p>
-              {/if}
-              {#if e.retried || e.status === "failed"}
-                <ul class="attempts">
-                  {#each e.attempts as a (a.id)}
-                    <li class="xsmall">
-                      <span>Attempt <span class="num">{a.attempt}</span></span>
-                      <span class="status {STATUS[a.status as StageStatus]?.tone ?? 'neutral'}">{humanize(a.status)}</span>
-                      <span class="num muted">{clock(a.startedAt)}, {duration(a.durationMs)}</span>
-                      {#if a.error}<code class="err">{a.error}</code>{/if}
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ol>
-      {#if summary.failures}
-        <p class="xsmall muted foot">{plural(summary.failures, "failed attempt")}. Retryable errors back off and retry; the last failure fails the run and dead-letters its job.</p>
-      {/if}
-    {/if}
+                {#if e.retried || e.status === "failed"}
+                  <ol class="attempts">
+                    {#each e.attempts as a (a.id)}
+                      <li>
+                        <span class="t num">{clock(a.startedAt)}</span>
+                        <span class="name">Attempt <span class="num">{a.attempt}</span></span>
+                        <span class="r-state st"><StatusMark tone={attemptTone(a.status)} />{humanize(a.status)}</span>
+                        <span class="dur num">{duration(a.durationMs)}</span>
+                        <span class="cost"></span>
+                        {#if a.error}<p class="note r-err">{a.error}</p>{/if}
+                      </li>
+                    {/each}
+                  </ol>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+          {#if summary.failures}
+            <p class="r-note foot">
+              {plural(summary.failures, "failed attempt")}. Retryable errors back off and try again; the last failure fails the run and dead-letters its job.
+            </p>
+          {/if}
+        {/if}
+      </div>
+    </div>
   {/if}
-</Panel>
+</section>
 
 <style>
-  .picker {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    margin-bottom: var(--s-3);
+  .pad {
+    padding: 0 var(--s-4);
   }
-  .picker select {
-    flex: 1;
+  .split {
+    display: grid;
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .list {
+    border-right: 1px solid var(--line);
+    max-height: 36rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .list ul {
+    list-style: none;
+    margin: 0;
+    padding: var(--s-1) 0;
+  }
+  .run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--s-3);
+    width: 100%;
+    padding: var(--s-2) var(--s-4);
+    border: 0;
+    border-left: 2px solid transparent;
+    background: transparent;
+    text-align: left;
+    transition: background-color var(--d-hover) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .run:hover {
+      background: var(--wash);
+    }
+  }
+  /* Selected: ink bar and a wash (selection is ink, never orange; no motion on selection, R1). */
+  .run[aria-current="true"] {
+    background: var(--wash);
+    border-left-color: var(--ink);
+  }
+  .state {
+    font-size: var(--t-meta);
+  }
+  .run .cost {
+    font-size: var(--t-meta);
+    color: var(--text-2);
+    text-align: right;
+  }
+  .path {
+    grid-column: 1 / -1;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meta {
+    grid-column: 1 / -1;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+  }
+  .log {
     min-width: 0;
-    font-size: var(--t-sm);
+    padding: var(--s-4) var(--s-5) var(--s-5);
+    display: grid;
+    align-content: start;
+    gap: var(--s-3);
   }
   .run-head {
     display: grid;
     gap: var(--s-2);
     padding-bottom: var(--s-3);
-    margin-bottom: var(--s-3);
-    border-bottom: 1px solid var(--hair);
+    border-bottom: 1px solid var(--line);
   }
-  .run-title {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    flex-wrap: wrap;
+  .run-head h3 {
+    font-size: var(--t-read);
+    overflow-wrap: anywhere;
   }
   .stats {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s-2) var(--s-5);
+    gap: var(--s-2) var(--s-6);
     margin: 0;
   }
   .stats div {
@@ -181,121 +234,170 @@
     gap: 1px;
   }
   .stats dt {
-    font-size: var(--t-xs);
-    color: var(--graphite);
+    font-size: var(--t-meta);
+    color: var(--text-2);
   }
   .stats dd {
     margin: 0;
-    font-size: var(--t-sm);
     white-space: nowrap;
   }
   .run-error {
-    font-family: var(--font-mono);
-    color: var(--bad);
-    background: var(--bad-tint);
     padding: var(--s-2) var(--s-3);
-    border-radius: var(--r-sm);
-    overflow-wrap: anywhere;
+    border: 1px solid var(--bad-line);
+    border-radius: var(--r-1);
   }
-  .warn-text {
-    color: var(--warn);
+  /* The log: one line per step, columns like a build log. */
+  .cols,
+  .step,
+  .attempts li {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(7rem, 1fr) minmax(9rem, 1.2fr) 4.5rem 4rem;
+    gap: 0 var(--s-3);
+    align-items: baseline;
   }
-  .timeline {
+  .cols {
+    font-size: var(--t-meta);
+    color: var(--text-2);
+    padding-bottom: var(--s-1);
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .r,
+  .dur,
+  .cost {
+    text-align: right;
+  }
+  .steps,
+  .attempts {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .stage {
-    position: relative;
-    display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: var(--s-2);
-    padding-bottom: var(--s-3);
+  .step {
+    padding: var(--s-2) 0;
+    border-bottom: 1px solid var(--line);
   }
-  /* The connector runs from this node to the next. */
-  .stage::before {
-    content: "";
-    position: absolute;
-    left: 9px;
-    top: 14px;
-    bottom: -2px;
-    width: 1px;
-    background: var(--hair-strong);
-  }
-  .stage:last-child::before {
-    display: none;
-  }
-  .stage.pending::before,
-  .stage.skipped::before {
-    background: none;
-    border-left: 1px dashed var(--hair-strong);
-  }
-  .node {
-    display: flex;
-    justify-content: center;
-    padding-top: 5px;
-  }
-  .body {
-    min-width: 0;
-    display: grid;
-    gap: 2px;
-  }
-  .line1 {
-    display: flex;
-    align-items: baseline;
-    gap: var(--s-2);
-    flex-wrap: wrap;
+  .t {
+    color: var(--text-2);
+    font-size: var(--t-meta);
   }
   .name {
     font-weight: 500;
   }
-  .skipped .name,
-  .pending .name {
-    color: var(--graphite);
+  .quiet .name,
+  .quiet .st {
+    color: var(--text-2);
   }
-  .lat {
-    margin-left: auto;
-    color: var(--graphite);
+  .st {
+    font-weight: 400;
+    white-space: normal;
   }
-  .status {
-    font-size: var(--t-xs);
-    font-weight: 500;
-    color: var(--graphite);
+  .dur,
+  .step .cost {
+    color: var(--text-2);
   }
-  .status.ok {
-    color: var(--ok);
-  }
-  .status.bad {
-    color: var(--bad);
-  }
-  .status.warn {
-    color: var(--warn);
-  }
-  .status.info {
-    color: var(--act);
+  .note {
+    grid-column: 2 / -1;
+    margin-top: var(--s-1);
   }
   .attempts {
-    list-style: none;
-    margin: var(--s-1) 0 0;
-    padding: var(--s-2) var(--s-3);
+    grid-column: 1 / -1;
+    margin-top: var(--s-2);
+    padding: var(--s-1) 0;
     background: var(--wash);
-    border-radius: var(--r-sm);
-    display: grid;
-    gap: var(--s-1);
+    border-radius: var(--r-1);
   }
   .attempts li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-2);
-    align-items: baseline;
+    padding: var(--s-1) 0;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
   }
-  .err {
-    flex-basis: 100%;
-    color: var(--bad);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
+  .attempts .name {
+    font-weight: 400;
+    padding-left: var(--s-3);
+  }
+  .attempts .t {
+    padding-left: var(--s-2);
   }
   .foot {
-    margin-top: var(--s-2);
+    margin-top: var(--s-1);
+  }
+  @media (max-width: 1100px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .list {
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      max-height: 18rem;
+    }
+  }
+  @media (max-width: 599px) {
+    .log {
+      padding: var(--s-4);
+    }
+    .cols {
+      display: none;
+    }
+    .step,
+    .attempts li {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px var(--s-3);
+    }
+    .step .name {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .step > .st {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .step > .t {
+      grid-column: 2;
+      grid-row: 1;
+      text-align: right;
+    }
+    .step > .dur {
+      grid-column: 2;
+      grid-row: 2;
+    }
+    .step > .cost {
+      grid-column: 2;
+      grid-row: 3;
+    }
+    .step > .cost:empty {
+      display: none;
+    }
+    .attempts li > .name {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .attempts li > .st {
+      grid-column: 1;
+      grid-row: 2;
+      padding-left: var(--s-3);
+    }
+    .attempts li > .t {
+      grid-column: 2;
+      grid-row: 1;
+      text-align: right;
+      padding-right: var(--s-2);
+    }
+    .attempts li > .dur {
+      grid-column: 2;
+      grid-row: 2;
+      padding-right: var(--s-2);
+    }
+    .attempts li > .cost {
+      display: none;
+    }
+    .note {
+      grid-column: 1 / -1;
+    }
+    .attempts .note {
+      padding: 0 var(--s-3);
+    }
+    .stats {
+      gap: var(--s-2) var(--s-4);
+    }
   }
 </style>

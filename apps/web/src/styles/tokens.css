@@ -1,58 +1,77 @@
 /*
- * Design tokens: "editorial ops desk". Warm paper canvas, white working surfaces, hairline structure, ink text.
- * Colour is semantic only: green = verified/pass, amber = needs review/warn, crimson = ungrounded/blocked/reject,
- * slate blue = primary action. Components use these variables, never raw hex.
+ * Design tokens: "Action Hub" (DESIGN_PLAN.md). Maintouch's measured neutrals, near-square shapes, one loud colour.
+ *
+ * Colour carries one meaning each:
+ *   --signal (orange)  your move: primary action, anything awaiting your decision, the agent's proposed words
+ *   --ok (green)       verified, passed, approved, published, healthy
+ *   --review (ochre)   needs a human look; always drawn hollow so it never reads as orange
+ *   --bad (red)        ungrounded, blocked, failed, rejected
+ * Everything else is ink on paper. Components use these variables, never raw hex.
  */
+
 :root {
-  /* surfaces */
-  --canvas: #f7f6f2;
-  --card: #ffffff;
-  --hair: #e5e2da;
-  --hair-strong: #d3cfc4;
-  --wash: #f1efe9;
-  --wash-strong: #e9e6de;
+  /* paper: structure */
+  --canvas: #f6f6f6;
+  --surface: #ffffff;
+  --wash: #f0f0f0; /* hover, zebra, quiet fills */
+  --wash-strong: #e8e8e8;
+  --line: #e5e5e5;
+  --line-strong: #d4d4d4;
+  --line-input: #8f8f8f; /* form-field boundaries, 3.2:1 (WCAG 1.4.11) */
 
-  /* text */
-  --ink: #141413;
-  --graphite: #5c5a54;
-  --faint: #8a877f;
+  /* ink: text */
+  --ink: #0a0a0a;
+  --text-2: #5e5e5e; /* 6.0:1 on canvas */
+  --text-3: #707070; /* quieter, still 4.6:1 on canvas (axe-checked) */
 
-  /* semantic */
-  --ok: #157a54;
-  --ok-tint: #e7f2ec;
-  --ok-line: #b9d9c8;
-  --warn: #b86b00;
-  --warn-tint: #fbf0de;
-  --warn-line: #ecd0a3;
-  --bad: #c23b2b;
-  --bad-tint: #fbeae7;
-  --bad-line: #efc0b9;
-  --act: #2b4c7e;
-  --act-hover: #223d66;
-  --act-tint: #e9eef6;
-  --act-line: #bccbe0;
+  /* signal: your move */
+  --signal: #ff6600;
+  --signal-press: #e85d00;
+  --signal-ink: #c2410c; /* text on white, 5.2:1 */
+  --signal-tint: #fff1e8;
+  --signal-line: #ffc9a3;
 
-  /* diff marks (proofreading: struck deletions, underlined insertions) */
-  --del-ink: #a2301f;
-  --del-bg: #fbe4e0;
-  --ins-ink: #0f6243;
-  --ins-bg: #ddf0e5;
+  /* ok: verified / passed / approved */
+  --ok: #166534; /* text, 7.1:1 on white, 6.4:1 on its tint */
+  --ok-fill: #16a34a; /* pixels, dots */
+  --ok-tint: #e8f5ec;
+  --ok-line: #b7dfc3;
 
-  /* type */
-  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* review: needs a human look */
+  --review: #8a5a00; /* text, 5.9:1 on white, 5.5:1 on its tint */
+  --review-ring: #b7791f; /* hollow pixels */
+  --review-tint: #fef6dc;
+  --review-line: #ebcb8b;
 
-  --t-xs: 0.75rem; /* 12 */
-  --t-sm: 0.8125rem; /* 13 */
-  --t-md: 0.875rem; /* 14 base */
-  --t-lg: 1rem; /* 16 */
-  --t-xl: 1.25rem; /* 20 */
-  --t-2xl: 1.625rem; /* 26 display */
+  /* bad: ungrounded / blocked / failed */
+  --bad: #b91c1c; /* text, 6.5:1 */
+  --bad-fill: #dc2626;
+  --bad-tint: #fdecec;
+  --bad-line: #f5c2c2;
 
-  --lh-tight: 1.25;
-  --lh-ui: 1.45;
-  --lh-prose: 1.6;
+  /* diffs: Google Docs suggestion mode. Removed = struck text-2; inserted = ink on signal tint, signal underline. */
+  --del-ink: var(--text-2);
+  --del-bg: transparent;
+  --ins-ink: var(--ink);
+  --ins-bg: var(--signal-tint);
+  --ins-mark: var(--signal);
+
+  /* type: two faces, five sizes */
+  --font-ui: "Switzer", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Gambarino", "Iowan Old Style", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* hashes and ids only */
+
+  --t-meta: 0.75rem; /* 12/16 labels, metadata */
+  --t-ui: 0.875rem; /* 14/20 default */
+  --t-read: 1rem; /* 16/26 diff text, prose */
+  --t-title: 1.375rem; /* 22/26 Gambarino section titles */
+  --t-display: 2.125rem; /* 34/36 Gambarino page titles, hero numbers */
+
+  --lh-meta: 1rem;
+  --lh-ui: 1.25rem;
+  --lh-read: 1.625rem;
+  --lh-title: 1.625rem;
+  --lh-display: 2.25rem;
 
   /* space: 4px steps */
   --s-1: 4px;
@@ -64,11 +83,40 @@
   --s-7: 32px;
   --s-8: 48px;
 
-  --r-sm: 4px;
-  --r-md: 8px;
+  /* shape */
+  --r-0: 0;
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-px: 1px; /* pixels */
 
-  --rail-w: 208px;
+  /* depth */
+  --z-1: 0 1px 0 rgb(10 10 10 / 0.04);
+  --z-2: 0 12px 32px -12px rgb(10 10 10 / 0.28), 0 2px 6px rgb(10 10 10 / 0.06);
+  --keycap: inset 0 -1px 0 rgb(0 0 0 / 0.14);
+
+  /* focus: ink, never orange */
+  --focus-ring: 2px solid var(--ink);
+  --focus-offset: 2px;
+
+  /* motion: transform + opacity only; exits ~0.7x entrances; bounce only on success (research-skills.md R10-R15) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* every UI enter, exit, state change */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* on-screen movement (reorders) */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* mobile bottom sheet */
+  --ease-success: linear(0, 0.29 9.4%, 0.55 19.4%, 0.76 29.6%, 0.91 40.3%, 1.03 52.6%, 1.06 61%, 1.05 70%, 1.01 84%, 1);
+  --d-hover: 120ms;
+  --d-press: 150ms;
+  --d-exit: 160ms;
+  --d-enter: 200ms;
+  --d-reorder: 200ms;
+  --d-toast: 240ms;
+  --d-modal: 240ms;
+  --d-sheet: 300ms;
+  --stagger: 40ms;
+
+  /* layout */
+  --sidebar-w: 232px;
   --topbar-h: 52px;
-  --focus: 0 0 0 2px var(--card), 0 0 0 4px var(--act);
-  --lift: 0 1px 2px rgb(20 20 19 / 0.06), 0 8px 24px rgb(20 20 19 / 0.08);
+  --tabbar-h: 56px;
+  --queue-w: 352px;
+  --measure: 68ch;
 }

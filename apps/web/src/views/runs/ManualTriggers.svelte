@@ -1,13 +1,13 @@
 <script lang="ts">
   import { ApiError, errorMessage, getPriorities, listPages, startCrawl, startRefresh } from "$lib/api";
-  import { dateTime, humanize, pathOf, plural, relTime, usd } from "$lib/format";
+  import { dateTime, humanize, pathOf, plural, relTime } from "$lib/format";
   import { resource } from "$lib/resource.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
+  import { router } from "$lib/router.svelte";
   import Button from "$lib/ui/Button.svelte";
-  import Panel from "$lib/ui/Panel.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
-  import { avgRunCost, guardFeedback, parsePageTarget, parseUrlList, type GuardFeedback } from "./console";
+  import { avgRunCost, guardFeedback, parsePageTarget, parseUrlList, triggerMove, usd2, type GuardFeedback, type Tone } from "./console";
   import type { RunsConsole } from "./runs-console.svelte";
+  import StatusMark from "./StatusMark.svelte";
   import type { CrawlStarted, RefreshStarted } from "./types";
 
   let { c }: { c: RunsConsole } = $props();
@@ -19,6 +19,14 @@
   const feedbackOf = (err: unknown): GuardFeedback =>
     err instanceof ApiError && !err.isNetwork ? guardFeedback(err) : { title: errorMessage(err), lines: [], hint: null };
 
+  /* ---------------- whose move ---------------- */
+
+  const awaiting = $derived(c.runList.filter((r) => r.state === "awaiting_approval").length);
+  const executing = $derived(c.locks.filter((r) => r.state !== "awaiting_approval").length);
+  const crawlStale = $derived(c.health.data ? c.health.data.crawl.stale : false);
+  /** The one orange button on this panel, if any (DESIGN_PLAN §2: orange means your move). */
+  const move = $derived(c.health.data && c.runs.data ? triggerMove({ crawlStale, awaiting, executing }) : null);
+
   /* ---------------- crawl ---------------- */
 
   let crawlMode = $state<"sitemap" | "urls">("sitemap");
@@ -29,6 +37,7 @@
   let crawlError = $state<GuardFeedback | null>(null);
   const crawlJob = $derived(crawlResult?.jobId ? c.jobs[crawlResult.jobId] : undefined);
   const crawlInvalid = $derived(crawlMode === "urls" && (crawlUrls.length === 0 || crawlUrls.length > MAX_CRAWL_URLS));
+  const lastCrawlAt = $derived(c.health.data?.crawl.lastCrawlAt ?? null);
 
   async function submitCrawl(e: SubmitEvent) {
     e.preventDefault();
@@ -128,38 +137,57 @@
     }
   }
 
-  const jobBadge = (jobId: string | null) => {
-    const j = jobId ? c.jobs[jobId] : undefined;
-    return j ? { tone: j.status === "failed" ? ("bad" as const) : j.status === "completed" ? ("ok" as const) : ("info" as const), label: humanize(j.status), error: j.error } : null;
+  const jobState = (jobId: string | null): { tone: Tone; word: string; error?: string } | null => {
+    if (!jobId) return null;
+    const j = c.jobs[jobId];
+    if (!j) return { tone: "idle", word: "Queued" };
+    return { tone: j.status === "failed" ? "bad" : j.status === "completed" ? "ok" : "ink", word: humanize(j.status), error: j.error };
   };
 </script>
 
 {#snippet feedback(f: GuardFeedback)}
-  <div class="refusal" role="alert">
-    <p class="small"><strong>{f.title}</strong></p>
+  <div class="outcome" role="alert">
+    <p class="r-state"><StatusMark tone="bad" />{f.title}</p>
     {#if f.lines.length}
-      <ul class="small">
+      <ul>
         {#each f.lines as line, i (i)}<li>{line}</li>{/each}
       </ul>
     {/if}
-    {#if f.hint}<p class="xsmall muted">{f.hint}</p>{/if}
+    {#if f.hint}<p class="r-note">{f.hint}</p>{/if}
   </div>
 {/snippet}
 
 {#snippet job(jobId: string | null)}
-  {@const b = jobBadge(jobId)}
+  {@const j = jobState(jobId)}
   <span class="job">
-    Job <code class="num">{jobId ?? "not queued (duplicate)"}</code>
-    {#if b}<Badge tone={b.tone}>{b.label}</Badge>{:else if jobId}<Badge tone="neutral">Queued</Badge>{/if}
+    {#if j}
+      <span class="r-state"><StatusMark tone={j.tone} />Job {j.word.toLowerCase()}</span> <code>{jobId}</code>
+    {:else}
+      <span class="muted">Not queued again: an identical job is already waiting.</span>
+    {/if}
   </span>
-  {#if b?.error}<p class="xsmall err">{b.error}</p>{/if}
+  {#if j?.error}<p class="r-err">{j.error}</p>{/if}
 {/snippet}
 
-<Panel title="Manual triggers" subtitle="Start a crawl or a refresh outside the weekly schedule.">
-  <div class="sections">
+<section class="r-section" aria-labelledby="{uid}-h">
+  <header class="r-head">
+    <h2 id="{uid}-h">Manual triggers</h2>
+    <p class="r-sub">
+      {#if move === null && awaiting}
+        {plural(awaiting, "run")} already {awaiting === 1 ? "waits" : "wait"} for your review. <a href={router.href("inbox")}>Review {awaiting === 1 ? "it" : "them"} in the inbox</a> before
+        starting more.
+      {:else if move === null && executing}
+        {plural(executing, "run")} {executing === 1 ? "is" : "are"} running now. Its steps are in the log above.
+      {:else}
+        Start a crawl or a refresh outside the weekly schedule.
+      {/if}
+    </p>
+  </header>
+
+  <div class="r-surface">
     <form class="trigger" onsubmit={submitCrawl} aria-labelledby="{uid}-crawl">
       <div class="row">
-        <h3 id="{uid}-crawl">Crawl</h3>
+        <h3 id="runs-crawl-trigger" tabindex="-1"><span id="{uid}-crawl">Crawl</span></h3>
         <Segmented
           label="Crawl scope"
           options={[
@@ -171,36 +199,40 @@
       </div>
       {#if crawlMode === "urls"}
         <label class="field">
-          <span class="small">URLs or paths on this site, one per line</span>
+          <span>URLs or paths on this site, one per line</span>
           <textarea rows="3" bind:value={crawlText} placeholder="/pricing&#10;https://example.com/blogs/a-post" spellcheck="false"></textarea>
-          <span class="xsmall" class:muted={crawlUrls.length <= MAX_CRAWL_URLS} class:over={crawlUrls.length > MAX_CRAWL_URLS}>
-            {plural(crawlUrls.length, "URL")}{crawlUrls.length > MAX_CRAWL_URLS ? `, the limit is ${MAX_CRAWL_URLS}` : ""}
+          <span class="r-note" class:over={crawlUrls.length > MAX_CRAWL_URLS}>
+            {plural(crawlUrls.length, "URL")}{crawlUrls.length > MAX_CRAWL_URLS ? `; the limit is ${MAX_CRAWL_URLS}` : ""}
           </span>
         </label>
-      {:else}
-        <p class="small muted">
-          A polite, robots-aware crawl of the whole sitemap.
-          {#if c.health.data?.crawl.lastCrawlAt}Last crawl {relTime(c.health.data.crawl.lastCrawlAt)}.{/if}
-        </p>
       {/if}
-      <div class="row end">
-        <span class="xsmall muted">Crawling spends no LLM budget.</span>
-        <Button type="submit" variant="secondary" busy={crawlBusy} disabled={crawlInvalid} data-testid="crawl-start">
-          {crawlMode === "urls" ? `Crawl ${plural(crawlUrls.length, "URL")}` : "Start crawl"}
+      <ul class="consequences">
+        <li>
+          {crawlMode === "urls"
+            ? "Fetches only these pages, politely and within robots.txt."
+            : "Fetches every page in the sitemap, politely and within robots.txt. Takes a few minutes."}
+        </li>
+        <li>Spends no LLM budget and changes nothing on the site.</li>
+        <li>
+          {#if lastCrawlAt}Last crawl {relTime(lastCrawlAt)}{crawlStale ? ", which is stale: refreshes may draft against old text." : "."}{:else}This site has never been crawled.{/if}
+        </li>
+      </ul>
+      <div class="go">
+        <Button type="submit" variant={move === "crawl" ? "primary" : "secondary"} busy={crawlBusy} disabled={crawlInvalid} data-testid="crawl-start">
+          {crawlMode === "urls" ? `Crawl ${plural(crawlUrls.length, "URL")}` : "Crawl the sitemap"}
         </Button>
       </div>
       {#if crawlError}{@render feedback(crawlError)}{/if}
       {#if crawlResult}
-        <div class="result" role="status">
-          <p class="small">
-            <strong>Crawl queued</strong>
-            ({crawlResult.scope === "urls" ? plural(crawlResult.urls?.length ?? 0, "URL") : "full sitemap"}).
+        <div class="outcome" role="status">
+          <p class="r-state">
+            <StatusMark tone="ok" />Crawl queued: {crawlResult.scope === "urls" ? plural(crawlResult.urls?.length ?? 0, "URL") : "the full sitemap"}.
           </p>
           {@render job(crawlResult.jobId)}
           {#if c.lastCrawl && crawlJob}
-            <p class="xsmall muted">
+            <p class="r-note">
               Crawl {c.lastCrawl.status}{c.lastCrawl.pages !== undefined ? `, ${plural(c.lastCrawl.pages, "page")}` : ""}
-              {relTime(c.lastCrawl.at)}{c.lastCrawl.error ? `: ${c.lastCrawl.error}` : ""}
+              {relTime(c.lastCrawl.at)}{c.lastCrawl.error ? `: ${c.lastCrawl.error}` : ""}.
             </p>
           {/if}
         </div>
@@ -221,35 +253,35 @@
       </div>
 
       {#if refreshMode === "top"}
-        <div class="row">
-          <span class="small" id="{uid}-n">Pages to refresh</span>
+        <div class="row start">
+          <span id="{uid}-n">Pages to refresh</span>
           <Segmented label="Pages to refresh" options={Array.from({ length: MAX_TOP }, (_, i) => ({ value: String(i + 1) as typeof topN, label: String(i + 1) }))} bind:value={topN} />
         </div>
         <div class="preview" aria-live="polite">
           {#if preview.error && !preview.data}
-            <p class="xsmall muted">Couldn't load the prioritizer's picks: {errorMessage(preview.error)}</p>
+            <p class="r-note">The prioritizer's picks didn't load: {errorMessage(preview.error)}</p>
           {:else if preview.data}
             {#if preview.data.selected.length}
-              <p class="xsmall muted">The prioritizer would pick, right now:</p>
+              <p class="r-note">The prioritizer would pick, right now:</p>
               <ol>
                 {#each preview.data.selected as s (s.pageId)}
-                  <li class="small"><code>{pathOf(s.url)}</code> <span class="num faint">score {s.score.toFixed(3)}</span></li>
+                  <li><span class="pth">{pathOf(s.url)}</span> <span class="r-note num">priority {s.score.toFixed(2)} of 1</span></li>
                 {/each}
               </ol>
               {#if preview.data.selected.length < topCount}
-                <p class="xsmall muted">Only {plural(preview.data.selected.length, "page")} is eligible; the rest are locked, in cooldown or running.</p>
+                <p class="r-note">Only {plural(preview.data.selected.length, "page")} {preview.data.selected.length === 1 ? "is" : "are"} eligible; the rest are locked, in cooldown or already running.</p>
               {/if}
             {:else}
-              <p class="xsmall muted">No eligible page right now: every candidate is locked, in cooldown or already running.</p>
+              <p class="r-note">No page is eligible right now: every candidate is locked, in cooldown or already running.</p>
             {/if}
-            <p class="xsmall faint">GSC source: {preview.data.gscModeLabel}</p>
+            <p class="r-note">Search Console source: {preview.data.gscModeLabel}.</p>
           {:else}
-            <p class="xsmall faint">Asking the prioritizer…</p>
+            <p class="r-note">Asking the prioritizer…</p>
           {/if}
         </div>
       {:else}
         <label class="field">
-          <span class="small">Page id, URL or path</span>
+          <span>Page id, URL or path</span>
           <input type="text" bind:value={pageInput} placeholder="/blogs/a-post" spellcheck="false" autocomplete="off" />
         </label>
         {#if target?.kind === "path"}
@@ -257,72 +289,78 @@
             {#if match}
               {#if match.page}
                 {@const p = match.page}
-                <p class="small"><code>{p.path}</code> <span class="muted">{p.title ?? ""}</span></p>
-                <div class="flags">
-                  {#if p.locked}<Badge tone="bad" title={p.lockReason ?? undefined}>Locked: the guard will refuse it</Badge>{/if}
-                  {#if p.inCooldown}<Badge tone="warn">In cooldown until {dateTime(p.cooldownEndsAt)}</Badge>{/if}
-                  {#if p.activeRun}<Badge tone="warn">Active run ({humanize(p.activeRun.state).toLowerCase()})</Badge>{/if}
-                  {#if !p.locked && !p.inCooldown && !p.activeRun}<Badge tone="ok">Eligible</Badge>{/if}
-                </div>
+                <p><span class="pth">{p.path}</span> <span class="muted">{p.title ?? ""}</span></p>
+                <ul class="flags">
+                  {#if p.locked}<li class="r-state"><StatusMark tone="bad" />Locked{p.lockReason ? ` (${p.lockReason})` : ""}: the guard will refuse it</li>{/if}
+                  {#if p.inCooldown}<li class="r-state"><StatusMark tone="review" />In cooldown until {dateTime(p.cooldownEndsAt)}</li>{/if}
+                  {#if p.activeRun}<li class="r-state"><StatusMark tone="review" />Already has a run ({humanize(p.activeRun.state).toLowerCase()})</li>{/if}
+                  {#if !p.locked && !p.inCooldown && !p.activeRun}<li class="r-state"><StatusMark tone="ok" />Eligible</li>{/if}
+                </ul>
               {:else}
-                <p class="small muted">No crawled page at <code>{match.path}</code>. Crawl it first.</p>
+                <p class="r-note">No crawled page at {match.path}. Crawl it first.</p>
               {/if}
             {:else if resolved.error}
-              <p class="xsmall muted">Couldn't look the page up: {errorMessage(resolved.error)}</p>
+              <p class="r-note">The page lookup failed: {errorMessage(resolved.error)}</p>
             {/if}
           </div>
         {:else if target?.kind === "id"}
-          <p class="xsmall muted">Page id. The guard checks locks, cooldown and active runs when you start.</p>
+          <p class="r-note">A page id. The guard checks locks, cooldown and active runs when you start.</p>
         {/if}
-        <label class="check small">
+        <label class="check">
           <input type="checkbox" bind:checked={overrideCooldown} />
           Override the publish cooldown for this page
         </label>
       {/if}
 
-      <div class="budget" role="note">
-        <p class="small">
-          <strong>This spends real LLM budget.</strong>
-          Drafting, claim verification and the judge run on every page:
+      <ul class="consequences">
+        <li>
+          Crawls, prioritizes, drafts edits, verifies every claim and has a judge score the draft, for {plural(runsToStart, "page")}.
+        </li>
+        <li>
+          Spends real LLM budget:
           {#if avg}
-            about <span class="num">{usd(avg.avgUsd)}</span> per page, the average of {plural(avg.runs, "refresh run")} in the cost ledger.
+            about <span class="num">{usd2(avg.avgUsd)}</span> per page, the average of {plural(avg.runs, "refresh run")} in the cost ledger{#if runsToStart > 1}, so
+              about <span class="num">{usd2(avg.avgUsd * runsToStart)}</span> for {runsToStart}{/if}.
           {:else}
             a few dollars per page.
           {/if}
-        </p>
-        {#if avg && runsToStart > 1}
-          <p class="xsmall muted">{runsToStart} pages: about <span class="num">{usd(avg.avgUsd * runsToStart)}</span>.</p>
-        {/if}
-      </div>
+        </li>
+        <li>Stops at your approval. Nothing publishes on its own.</li>
+      </ul>
 
-      <div class="row end">
-        <span class="xsmall muted">Runs stop at human approval. Nothing publishes on its own.</span>
-        <Button type="submit" variant="primary" busy={refreshBusy} disabled={refreshMode === "page" && !target} data-testid="refresh-start">
-          {runsToStart > 1 ? `Start ${runsToStart} refreshes` : "Start refresh"}
+      <div class="go">
+        <Button
+          type="submit"
+          variant={move === "refresh" ? "primary" : "secondary"}
+          busy={refreshBusy}
+          disabled={refreshMode === "page" && !target}
+          data-testid="refresh-start"
+        >
+          {runsToStart > 1 ? `Refresh ${runsToStart} pages` : "Refresh 1 page"}
         </Button>
       </div>
 
       {#if refreshError}{@render feedback(refreshError)}{/if}
       {#if refreshResult}
-        <div class="result" role="status">
-          <p class="small"><strong>{plural(refreshResult.started.length, "run")} started</strong>. The timeline follows the first one.</p>
+        <div class="outcome" role="status">
+          <p class="r-state"><StatusMark tone="ok" />{plural(refreshResult.started.length, "refresh", "refreshes")} started. The step log follows the first one.</p>
           <ul class="started">
             {#each refreshResult.started as s (s.runId)}
               <li>
-                <code>{pathOf(s.url)}</code>
-                <button type="button" class="linkish small" onclick={() => c.selectRun(s.runId)}>Run <span class="num">{s.runId.slice(0, 8)}</span></button>
+                <span class="pth">{pathOf(s.url)}</span>
+                <button type="button" class="linkish" onclick={() => c.selectRun(s.runId)}>Open run <code>{s.runId.slice(0, 8)}</code></button>
                 {@render job(s.jobId)}
               </li>
             {/each}
           </ul>
           {#if refreshResult.skipped.length}
-            <p class="xsmall"><strong>Skipped</strong></p>
-            <ul class="xsmall">
-              {#each refreshResult.skipped as s (s.pageId)}<li><code>{pathOf(s.url)}</code>: {s.reasons.join("; ")}</li>{/each}
+            <p class="r-note">Skipped:</p>
+            <ul>
+              {#each refreshResult.skipped as s (s.pageId)}<li>{pathOf(s.url)}: {s.reasons.join("; ")}</li>{/each}
             </ul>
           {/if}
           {#if refreshResult.warnings.length}
-            <ul class="xsmall warn-list">
+            <ul>
               {#each refreshResult.warnings as w, i (i)}<li>{w}</li>{/each}
             </ul>
           {/if}
@@ -330,37 +368,29 @@
       {/if}
     </form>
   </div>
-</Panel>
+</section>
 
 <style>
-  .sections {
-    display: grid;
-  }
   .trigger {
     display: grid;
     gap: var(--s-3);
-    padding: var(--s-4) 0;
-    border-top: 1px solid var(--hair);
+    padding: var(--s-4) var(--s-5) var(--s-5);
   }
-  .trigger:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .trigger:last-child {
-    padding-bottom: 0;
+  .trigger + .trigger {
+    border-top: 1px solid var(--line);
   }
   h3 {
-    font-size: var(--t-md);
+    font-size: var(--t-ui);
   }
   .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--s-3);
+    gap: var(--s-2) var(--s-3);
     flex-wrap: wrap;
   }
-  .row.end {
-    justify-content: space-between;
+  .row.start {
+    justify-content: flex-start;
   }
   .field {
     display: grid;
@@ -369,8 +399,10 @@
   .field textarea,
   .field input {
     width: 100%;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
+  }
+  .pth {
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
   .over {
     color: var(--bad);
@@ -379,6 +411,15 @@
     display: flex;
     gap: var(--s-2);
     align-items: center;
+    min-height: 32px;
+  }
+  .consequences {
+    margin: 0;
+    padding-left: var(--s-5);
+    display: grid;
+    gap: 2px;
+    color: var(--text-2);
+    max-width: var(--measure);
   }
   .preview ol {
     margin: var(--s-1) 0;
@@ -391,43 +432,35 @@
     gap: var(--s-1);
   }
   .flags {
-    display: flex;
-    gap: var(--s-1);
-    flex-wrap: wrap;
-  }
-  .budget {
-    padding: var(--s-2) var(--s-3);
-    border: 1px solid var(--warn-line);
-    border-left: 3px solid var(--warn);
-    background: var(--warn-tint);
-    border-radius: var(--r-sm);
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: grid;
     gap: 2px;
   }
-  .refusal {
-    padding: var(--s-2) var(--s-3);
-    border: 1px solid var(--bad-line);
-    border-left: 3px solid var(--bad);
-    background: var(--bad-tint);
-    border-radius: var(--r-sm);
+  .flags li {
+    white-space: normal;
+  }
+  .go {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .outcome {
     display: grid;
     gap: var(--s-1);
+    padding: var(--s-3) var(--s-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-1);
+    overflow-wrap: anywhere;
   }
-  .refusal ul,
-  .result ul {
+  .outcome .r-state {
+    white-space: normal;
+  }
+  .outcome ul {
     margin: 0;
     padding-left: var(--s-5);
   }
-  .result {
-    padding: var(--s-2) var(--s-3);
-    border: 1px solid var(--ok-line);
-    border-left: 3px solid var(--ok);
-    background: var(--card);
-    border-radius: var(--r-sm);
-    display: grid;
-    gap: var(--s-1);
-  }
-  .result .started {
+  .outcome .started {
     list-style: none;
     padding: 0;
     display: grid;
@@ -436,31 +469,24 @@
   .started li {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s-2);
+    gap: var(--s-1) var(--s-3);
     align-items: center;
   }
   .job {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: var(--s-2);
     align-items: center;
-    font-size: var(--t-xs);
-    color: var(--graphite);
+    font-size: var(--t-meta);
   }
-  .err {
-    color: var(--bad);
-    font-family: var(--font-mono);
+  @media (max-width: 599px) {
+    .trigger {
+      padding: var(--s-4);
+    }
   }
-  .warn-list {
-    color: var(--warn);
-  }
-  .linkish {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: var(--act);
-    text-decoration: underline;
-    text-decoration-color: var(--act-line);
-    text-underline-offset: 2px;
-    cursor: pointer;
+  @media (pointer: coarse) {
+    .check {
+      min-height: 44px;
+    }
   }
 </style>

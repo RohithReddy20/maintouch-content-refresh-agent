@@ -3,9 +3,14 @@
  * (only the fields a helper reads) so they accept the API client's response types without restating them.
  */
 import { TERMINAL_RUN_STATES, type RunState } from "@maintouch/shared";
-import { pathOf } from "$lib/format";
+import { pathOf, plural, relTime } from "$lib/format";
 
-export type Tone = "ok" | "warn" | "bad" | "info" | "neutral";
+/**
+ * One state mark per meaning (DESIGN_PLAN §2, §6): ok = verified/healthy (filled green), review = needs a look (hollow
+ * ochre), bad = failed/blocked (filled red), signal = waiting for your decision (filled orange), ink = running or
+ * informational (filled ink), idle = nothing yet / off (hollow grey). Always shown next to a word.
+ */
+export type Tone = "ok" | "review" | "bad" | "signal" | "ink" | "idle";
 
 /* ------------------------------------------------------------------ */
 /* Health                                                              */
@@ -41,12 +46,15 @@ export function groupAlerts<T extends { kind: string; severity: string }>(alerts
 }
 
 export function statusTone(status: string | null | undefined): Tone {
-  return status === "ok" ? "ok" : status === "degraded" ? "warn" : status === "critical" ? "bad" : "neutral";
+  return status === "ok" ? "ok" : status === "degraded" ? "review" : status === "critical" ? "bad" : "idle";
 }
 
 export function severityTone(severity: string): Tone {
-  return severity === "critical" ? "bad" : severity === "warning" ? "warn" : "info";
+  return severity === "critical" ? "bad" : severity === "warning" ? "review" : "ink";
 }
+
+const SEVERITY_WORD: Record<string, string> = { critical: "Critical", warning: "Warning", info: "Info" };
+export const severityWord = (severity: string): string => SEVERITY_WORD[severity] ?? factLabel(severity);
 
 /** Site-level content findings the Brand & rules view owns; the console links there instead of repeating them. */
 const BRAND_ALERT_KINDS: ReadonlySet<string> = new Set(["offer_copy_contradiction", "cannibalization_cluster"]);
@@ -482,4 +490,183 @@ const ALERT_KIND_LABELS: Record<string, string> = {
 
 export function alertKindLabel(kind: string): string {
   return ALERT_KIND_LABELS[kind] ?? factLabel(kind);
+}
+
+/* ------------------------------------------------------------------ */
+/* Health sentence and alert impact                                    */
+/* ------------------------------------------------------------------ */
+
+export interface HealthSentenceInput {
+  /** GET /health worker block; null while unknown. */
+  worker: { enabled: boolean; started?: boolean; workersRunning?: boolean } | null;
+  /** GET /health database check; null while unknown. */
+  dbOk: boolean | null;
+  crawl: { lastCrawlAt: string | null; stale: boolean };
+  alerts: readonly { kind: string; severity: string; evidence?: unknown }[];
+  now?: Date;
+}
+
+const joinAnd = (parts: readonly string[]): string =>
+  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const numField = (obj: unknown, key: string): number => {
+  const v = field(obj, key);
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+};
+
+/** What's wrong with the machine, in words, worst first (site content findings are not machine problems). */
+export function systemProblems(h: HealthSentenceInput): string[] {
+  const out: string[] = [];
+  if (h.dbOk === false) out.push("the database is unreachable");
+  if (h.worker && !h.worker.enabled) out.push("the worker is off, so crawls and refreshes won't run");
+  else if (h.worker && h.worker.started === false) out.push("the worker hasn't started, so crawls and refreshes won't run");
+  else if (h.worker && h.worker.started && h.worker.workersRunning === false) out.push("the worker isn't picking up jobs");
+
+  const failed = h.alerts.filter((a) => a.kind === "runs_failed").reduce((n, a) => n + numField(a.evidence, "total"), 0);
+  if (failed) out.push(`${plural(failed, "run")} failed in the last 7 days`);
+  const dead = h.alerts.filter((a) => a.kind === "jobs_dead_lettered").reduce((n, a) => n + numField(a.evidence, "count"), 0);
+  if (dead) out.push(`${plural(dead, "job")} ran out of retries`);
+  else if (h.alerts.some((a) => a.kind === "jobs_dead_lettered")) out.push("dead-lettered jobs couldn't be checked");
+  if (h.crawl.stale) {
+    out.push(h.crawl.lastCrawlAt ? `the last crawl was ${relTime(h.crawl.lastCrawlAt, h.now)}` : "the site has never been crawled");
+  }
+  if (h.alerts.some((a) => a.kind === "gsc_token_missing")) out.push("no Search Console token is stored");
+  if (h.alerts.some((a) => a.kind === "gsc_token_expired" && a.severity === "critical")) out.push("the Search Console token stopped working");
+  if (h.alerts.some((a) => a.kind === "gsc_sync_stale")) out.push("Search Console data is out of date");
+  return out;
+}
+
+/**
+ * The page's lede: one sentence answering "is anything broken right now?". Healthy reads as one line of facts;
+ * degraded or critical names each problem with its count. Site findings are counted separately because they wait
+ * on a person in Brand & rules, not on the machine.
+ */
+export function healthSentence(h: HealthSentenceInput): string {
+  const problems = systemProblems(h);
+  let s: string;
+  if (problems.length) {
+    s = `${capitalize(joinAnd(problems))}.`;
+  } else {
+    const facts: string[] = [];
+    if (h.worker) facts.push("Worker running");
+    facts.push(h.crawl.lastCrawlAt ? `last crawl ${relTime(h.crawl.lastCrawlAt, h.now)}` : "no crawl yet");
+    facts.push("no failed runs");
+    s = `${capitalize(facts.join(", "))}.`;
+  }
+  const findings = h.alerts.filter((a) => isBrandAlert(a.kind)).length;
+  if (findings) s += ` ${plural(findings, "site finding")} ${findings === 1 ? "needs" : "need"} a decision in Brand & rules.`;
+  return s;
+}
+
+/** What an alert costs you, in plain words (the API's title names the problem and its recommendation the fix). */
+export function alertImpact(a: { kind: string; severity: string; evidence?: unknown }, count = 1): string | null {
+  const ev = a.evidence;
+  switch (a.kind) {
+    case "gsc_fixture_mode":
+      return "Page priorities, and the search evidence quoted in drafts, come from synthetic Search Console data rather than your real traffic.";
+    case "gsc_token_missing":
+      return "No Search Console sync can run, so page priorities stop updating without telling you.";
+    case "gsc_token_expired":
+      return a.severity === "critical"
+        ? "Live Search Console sync is stopped until the connection is restored."
+        : "Nothing today, because this workspace uses fixture data. Switching to live data would fail.";
+    case "gsc_sync_stale": {
+      const age = field(ev, "ageDays");
+      return typeof age === "number"
+        ? `Page priorities rank on Search Console data that is ${plural(Math.floor(age), "day")} old.`
+        : "Page priorities can't use live Search Console data until a sync completes.";
+    }
+    case "crawl_stale":
+      return "Drafts may target text that has since changed on the live site, and the stale-snapshot guard then fails those runs.";
+    case "runs_failed": {
+      const total = numField(ev, "total");
+      const n = total || 1;
+      return `${plural(n, "page")} ${n === 1 ? "wasn't" : "weren't"} refreshed because ${n === 1 ? "its run" : "their runs"} failed.`;
+    }
+    case "jobs_dead_lettered": {
+      const n = numField(ev, "count");
+      return n ? `${plural(n, "job")} won't run again on ${n === 1 ? "its" : "their"} own.` : "Jobs that ran out of retries can't be ruled out.";
+    }
+    case "offer_copy_contradiction": {
+      const pages = numField(ev, "affectedPages");
+      return `${plural(pages, "page")} advertise offers the pricing page doesn't support. Refreshes keep that copy locked, so it stays until the pricing owner fixes it.`;
+    }
+    case "cannibalization_cluster":
+      return count > 1
+        ? `${plural(count, "group")} of pages compete for the same topics, so search engines split ranking and clicks between them.`
+        : "These pages compete for one topic, so search engines split ranking and clicks between them.";
+    default:
+      return null;
+  }
+}
+
+/** Where an alert gets fixed in this app, when that's another view. */
+export function alertFixView(kind: string): { view: "brand" | "aeo"; label: string } | null {
+  if (isBrandAlert(kind)) return { view: "brand", label: "Decide in Brand & rules" };
+  if (kind.startsWith("gsc_")) return { view: "aeo", label: "Open the Search Console source in AEO & priorities" };
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Runs                                                                */
+/* ------------------------------------------------------------------ */
+
+/** Awaiting approval is your move (signal); in-flight states are ink; terminal states are verdicts. */
+export function runStateTone(state: string): Tone {
+  if (state === "published") return "ok";
+  if (state === "awaiting_approval") return "signal";
+  if (state === "failed" || state === "rejected") return "bad";
+  if (state === "queued") return "idle";
+  return "ink";
+}
+
+const TRIGGER_LABELS: Record<string, string> = { manual: "Manual", schedule: "Scheduled", m1_eval: "Eval batch" };
+export const triggerLabel = (t: string): string => TRIGGER_LABELS[t] ?? factLabel(t);
+
+/** One pixel per step attempt (7 days): succeeded, running, failed. Failures always stay in view when capped. */
+export function stepCells(
+  s: { attempts: number; failed: number; running: number },
+  max = 120,
+): { cells: { tone: "ok" | "bad" | "idle" }[]; hidden: number } {
+  const bad = Math.min(Math.max(0, s.failed), max);
+  const idle = Math.min(Math.max(0, s.running), max - bad);
+  const okTotal = Math.max(0, s.attempts - s.failed - s.running);
+  const ok = Math.min(okTotal, max - bad - idle);
+  const cells = [
+    ...Array.from({ length: ok }, () => ({ tone: "ok" as const })),
+    ...Array.from({ length: idle }, () => ({ tone: "idle" as const })),
+    ...Array.from({ length: bad }, () => ({ tone: "bad" as const })),
+  ];
+  return { cells, hidden: Math.max(0, s.attempts - cells.length) };
+}
+
+/** "$23.32" (always 2 decimals; amounts under half a cent read "<$0.01"). */
+const usd2Fmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function usd2(n: number | string | null | undefined): string {
+  const v = typeof n === "string" ? Number(n) : n;
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v > 0 && v < 0.005) return "<$0.01";
+  return usd2Fmt.format(v);
+}
+
+/**
+ * Which manual trigger is "your move" (the one orange button): a crawl when the snapshot is stale, a refresh when
+ * nothing waits for review and no run is executing, otherwise neither (the inbox is your move).
+ */
+export function triggerMove(x: { crawlStale: boolean; awaiting: number; executing: number }): "crawl" | "refresh" | null {
+  if (x.crawlStale) return "crawl";
+  if (x.awaiting === 0 && x.executing === 0) return "refresh";
+  return null;
+}
+
+/** Shorten prose to about `n` characters at a sentence, then clause, boundary; never mid-word. */
+export function clip(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const head = s.slice(0, n);
+  for (const [mark, min] of [[". ", 0.4], [": ", 0.3], ["; ", 0.3]] as const) {
+    const i = head.lastIndexOf(mark);
+    if (i > n * min) return `${head.slice(0, i)}.`.replace(/\.\.$/, ".");
+  }
+  const word = head.lastIndexOf(" ");
+  return `${head.slice(0, word > 0 ? word : n).replace(/[\s,;:]+$/, "")}…`;
 }

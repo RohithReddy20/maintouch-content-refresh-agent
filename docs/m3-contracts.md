@@ -35,27 +35,39 @@ a view needs from a lead-owned file goes to the lead. Do not edit it.
 
 ## Design tokens (`src/styles/tokens.css`)
 
-The Observer chose the direction. Use only these variables. Never write hex values in components.
+The redesign ("Action Hub", `DESIGN_PLAN.md`) replaced the M3 "Editorial Ops Desk" palette. Use only these variables, and
+never write a hex value in a component.
 
-- **Surfaces:** `--canvas` (#F7F6F2), `--card` (#FFFFFF), `--hair` (#E5E2DA), `--hair-strong`, `--wash` (subtle hover and zebra).
-- **Text:** `--ink` (#141413), `--graphite` (#5C5A54), `--faint`.
-- **Semantic colors**, each with a `-tint` background and a `-line` border variant:
-  - `--ok` (#157A54): verified, pass, eligible;
-  - `--warn` (#B86B00): needs_review, warning;
-  - `--bad` (#C23B2B): ungrounded, blocked, reject;
-  - `--act` (#2B4C7E): primary actions and links.
-- **Fonts:**
-  - `--font-ui`: Instrument Sans, for the UI;
-  - `--font-display`: Newsreader, for page titles and the page under review;
-  - `--font-mono`: JetBrains Mono, for diffs, SHAs, costs and metrics.
-
-  Use `class="num"` for numbers: mono with `tabular-nums`.
-- **Scales:** spacing `--s-1`…`--s-8` (4px steps up to 48), radii `--r-sm` (4) and `--r-md` (8), type `--t-xs`…`--t-xl`.
-- **Rules:**
-  - Sentence case everywhere. No all-caps eyebrow labels and no `→` on buttons.
-  - Hairlines separate content. Do not wrap everything in identical shadowed cards.
-  - Colour carries meaning only: green means verified, amber needs review, crimson blocked, blue action. Don't decorate with it.
-  - Motion only answers user actions (expand, open, confirm) and respects `prefers-reduced-motion`.
+- **Paper:**
+  - surfaces `--canvas` (#F6F6F6) and `--surface` (#FFFFFF);
+  - fills `--wash` and `--wash-strong`;
+  - rules `--line` and `--line-strong`;
+  - form-field borders `--line-input` (3.2:1).
+- **Ink:** `--ink` (#0A0A0A), `--text-2` (#666, 5.3:1 on the canvas), and `--text-3` (non-essential text only).
+- **One meaning per colour:**
+  - `--signal` (#FF6600) means **your move**: the primary action, anything awaiting a decision, and the agent's
+    proposed words. Text on it is ink.
+  - `--ok` / `--ok-fill` means verified, passed or approved.
+  - `--review` / `--review-ring` means needs a look, and is always drawn hollow.
+  - `--bad` / `--bad-fill` means ungrounded, blocked or failed.
+  - Each colour also has `-tint` and `-line` variants.
+- **Type:**
+  - Switzer (`--font-ui`) for everything, with tabular figures (`.num`).
+  - Gambarino (`--font-display`, `.display` or `.title`) only for page titles, the page under review, hero numbers and
+    modal or empty-state titles.
+  - `ui-monospace` (`--font-mono`, `.mono`) for hashes and ids only.
+  - Sizes: `--t-meta` 12, `--t-ui` 14, `--t-read` 16, `--t-title` 22, `--t-display` 34.
+- **Shape:**
+  - Radii `--r-1` (2px) for controls and `--r-2` (4px) for panels.
+  - Depth `--z-1` and `--z-2`, plus `--keycap`.
+  - Focus is a 2px ink outline.
+- **Motion:**
+  - Easing `--ease-out`, `--ease-in-out`, `--ease-drawer` and `--ease-success`.
+  - Durations `--d-hover` 120, `--d-press` 150, `--d-exit` 160, `--d-enter` 200, `--d-toast` and `--d-modal` 240,
+    `--d-sheet` 300.
+  - Only `transform` and `opacity` animate. The JS helpers live in `$lib/motion` (`rise`, `sink`, `reveal`, `pop`).
+- **Legacy names** (`--act`, `--hair`, `--graphite`, `--warn`, `--card`, `--t-sm`, …) were removed in the redesign.
+  Use the tokens above.
 
 ## Lead-provided modules (import, don't re-implement)
 
@@ -79,6 +91,12 @@ The Observer chose the direction. Use only these variables. Never write hex valu
 - **`$lib/toast.svelte`:** `toast.push({ tone: "ok"|"warn"|"bad"|"info", title, body?, link?: { href, label } })`.
 - **`$lib/format`:** `usd(n)`, `int(n)`, `pct(n, digits?)`, `signedPct`, `relTime(iso)`, `dateTime(iso)`,
   `shortSha(s)`, `pathOf(url)`, `duration(ms)`, `truncate(s, n)`.
+- **Redesign additions:**
+  - `$lib/ui/PixelStrip` is the claim-pixel signature: `cells | counts`, `label`, `size`, `columns`, `interactive`,
+    `stagger`.
+  - `$lib/ui/PageHeader` takes `title`, `lede`, `actions` and `meta`.
+  - `$lib/ui/Disclosure` takes `title`, `summary` and a bindable `open`.
+  - The `.marked` class adds corner registration marks; `.table-scroll` scrolls a wide table inside its own box.
 - **`$lib/ui/*`:**
   - `Badge {tone, children}`, `Button {variant: primary|secondary|ghost|danger, size?: sm|md, ...button attrs}`;
   - `Panel {title?, actions?, children}`, `Modal {open (bindable), title, children, footer?}`;
@@ -113,7 +131,7 @@ hand-written in each module and proven against the API's real return types by `a
 ## Stable test ids (`data-testid`) for the E2E harness
 
 - **Shell:**
-  - `nav-<view>`;
+  - `nav-<view>` (the desktop sidebar) and `tab-<view>` (the mobile tab bar);
   - `sse-status`, with `data-state` set to the live state;
   - `workspace-name`;
   - `toast`, with any link inside it as `toast-link`.

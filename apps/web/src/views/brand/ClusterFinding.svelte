@@ -1,138 +1,185 @@
 <script lang="ts">
   import { int, pathOf, shortSha } from "$lib/format";
+  import { reveal } from "$lib/motion";
   import { router } from "$lib/router.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
-  import { clusterEvidence, clusterSourceLabel, matchedFieldLabel } from "./brand-format";
+  import { clusterEvidence, matchedFieldLabel } from "./brand-format";
+  import StatusMark from "./StatusMark.svelte";
   import type { Cluster } from "./types";
 
+  /** One group of competing pages as a compact row: the query, how many pages, which page to keep, how sure we are. */
   let { cluster }: { cluster: Cluster } = $props();
+  const uid = $props.id();
 
-  const CHIPS_FIRST = 4;
-  let showAllShared = $state(false);
+  let open = $state(false);
 
   const strength = $derived(clusterEvidence(cluster.sources).strength);
   const others = $derived(cluster.urls.filter((u) => u !== cluster.primaryUrl));
   const shared = $derived([...new Set([...cluster.sharedQueries, ...cluster.sharedHeadings])]);
-  const shownShared = $derived(showAllShared ? shared : shared.slice(0, CHIPS_FIRST));
 </script>
 
-<article class="cluster" data-testid="finding-cluster" data-cluster-id={cluster.id} data-strength={strength}>
-  <header>
-    <h4><span class="topic">“{cluster.topic}”</span> <span class="muted small">{int(cluster.urls.length)} pages</span></h4>
-    <div class="sources">
-      {#each cluster.sources as s (s)}
-        <Badge tone="neutral">{clusterSourceLabel(s)}</Badge>
-      {/each}
-    </div>
-  </header>
+<li class="cluster" class:open data-testid="finding-cluster" data-cluster-id={cluster.id} data-strength={strength}>
+  <button type="button" class="row" aria-expanded={open} aria-controls="{uid}-detail" onclick={() => (open = !open)}>
+    <svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
+      ><path d="M3 1.5L6.5 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg
+    >
+    <span class="topic">“{cluster.topic}”</span>
+    <span class="pages num">{int(cluster.urls.length)} pages</span>
+    <span class="keep"><span class="muted">Keep</span> {pathOf(cluster.primaryUrl)}</span>
+    <span class="how">
+      {#if strength === "run"}
+        <StatusMark tone="bad">Confirmed by a refresh run</StatusMark>
+      {:else}
+        <StatusMark tone="review">Titles overlap only</StatusMark>
+      {/if}
+    </span>
+  </button>
 
-  <dl class="facts small">
-    <dt>Keep</dt>
-    <dd>
-      <ExternalLink href={cluster.primaryUrl}>{pathOf(cluster.primaryUrl)}</ExternalLink>
-      <span class="muted"> Basis: {cluster.primaryBasis}</span>
-    </dd>
-    {#if others.length}
-      <dt>Competing</dt>
-      <dd class="links">
-        {#each others as url (url)}<ExternalLink href={url}>{pathOf(url)}</ExternalLink>{/each}
-      </dd>
-    {/if}
-    <dt>Shared</dt>
-    <dd>
-      <ul class="chips">
-        {#each shownShared as q (q)}<li>{q}</li>{/each}
-        {#if shared.length > CHIPS_FIRST}
-          <li class="toggle">
-            <button type="button" aria-expanded={showAllShared} onclick={() => (showAllShared = !showAllShared)}>
-              {showAllShared ? "Show fewer" : `${int(shared.length - CHIPS_FIRST)} more`}
-            </button>
-          </li>
+  {#if open}
+    <div class="detail" id="{uid}-detail" in:reveal>
+      <p class="rec">{cluster.recommendation}</p>
+      <dl>
+        <div>
+          <dt>Keep</dt>
+          <dd>
+            <ExternalLink href={cluster.primaryUrl}>{pathOf(cluster.primaryUrl)}</ExternalLink>
+            <span class="muted">Why this one: {cluster.primaryBasis}.</span>
+          </dd>
+        </div>
+        {#if others.length}
+          <div>
+            <dt>Merge or re-target</dt>
+            <dd>
+              <ul class="links">
+                {#each others as url (url)}<li><ExternalLink href={url}>{pathOf(url)}</ExternalLink></li>{/each}
+              </ul>
+            </dd>
+          </div>
         {/if}
-      </ul>
-    </dd>
-    {#if cluster.runIds.length}
-      <dt>Runs</dt>
-      <dd>
-        {#each cluster.runIds as id, i (id)}{i > 0 ? ", " : ""}<a href={router.href("inbox", id)}>run <span class="num">{shortSha(id, 8)}</span></a>{/each}
-      </dd>
-    {/if}
-  </dl>
-
-  <details>
-    <summary class="small">Recommendation and overlap evidence</summary>
-    <p class="prose small rec">{cluster.recommendation}</p>
-    <div class="table-wrap">
-      <table class="data">
-        <thead>
-          <tr>
-            <th scope="col">Page</th>
-            <th scope="col">Overlaps with</th>
-            <th scope="col">Its query or title</th>
-            <th scope="col">Matched</th>
-            <th scope="col" class="r">Similarity</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each cluster.links as l, i (i)}
-            <tr>
-              <td>{pathOf(l.fromUrl)}</td>
-              <td>{pathOf(l.toUrl)}</td>
-              <td>{l.candidate}</td>
-              <td><span class="muted">{matchedFieldLabel(l.matchedField)}:</span> {l.matchedText}</td>
-              <td class="r num">{l.similarity.toFixed(2)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+        <div>
+          <dt>Shared wording</dt>
+          <dd>
+            <ul class="chips">
+              {#each shared as q (q)}<li>{q}</li>{/each}
+            </ul>
+          </dd>
+        </div>
+        {#if cluster.runIds.length}
+          <div>
+            <dt>Refresh runs</dt>
+            <dd>
+              <ul class="links">
+                {#each cluster.runIds as id (id)}
+                  <li><a href={router.href("inbox", id)}>Run <span class="mono">{shortSha(id, 8)}</span></a></li>
+                {/each}
+              </ul>
+            </dd>
+          </div>
+        {/if}
+        <div>
+          <dt>Overlaps</dt>
+          <dd>
+            <ul class="overlaps">
+              {#each cluster.links as l, i (i)}
+                <li>
+                  {pathOf(l.fromUrl)} overlaps {pathOf(l.toUrl)}: “{l.candidate}” matches its {matchedFieldLabel(l.matchedField)}
+                  “{l.matchedText}”. <span class="muted">Similarity <span class="num">{l.similarity.toFixed(2)}</span> of 1.</span>
+                </li>
+              {/each}
+            </ul>
+          </dd>
+        </div>
+      </dl>
     </div>
-  </details>
-</article>
+  {/if}
+</li>
 
 <style>
   .cluster {
-    display: grid;
-    gap: var(--s-2);
-    padding: var(--s-4) 0;
-    border-top: 1px solid var(--hair);
     min-width: 0;
   }
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--s-3);
-    flex-wrap: wrap;
+  .cluster + :global(.cluster) {
+    border-top: 1px solid var(--line);
   }
-  h4 {
-    font-size: var(--t-md);
-    font-weight: 400;
+  .row {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1.4fr) 64px minmax(0, 1.4fr) 184px;
+    align-items: baseline;
+    gap: var(--s-1) var(--s-3);
+    width: 100%;
+    min-height: 44px;
+    padding: var(--s-3) var(--s-4);
+    border: 0;
+    background: transparent;
+    text-align: left;
+    color: var(--ink);
+    transition: background-color var(--d-hover) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover {
+      background: var(--wash);
+    }
+  }
+  .chev {
+    align-self: center;
+    color: var(--text-2);
+    transition: transform var(--d-enter) var(--ease-out);
+  }
+  .open .chev {
+    transform: rotate(90deg);
   }
   .topic {
     font-weight: 600;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
-  .sources {
-    display: flex;
-    gap: var(--s-1);
+  .pages {
+    color: var(--text-2);
+    white-space: nowrap;
   }
-  .facts {
+  .keep {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .detail {
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr);
-    gap: 4px var(--s-3);
+    gap: var(--s-4);
+    padding: 0 var(--s-4) var(--s-5) calc(var(--s-4) + 10px + var(--s-3));
+  }
+  .rec {
+    max-width: var(--measure);
+  }
+  dl {
+    display: grid;
+    gap: var(--s-3);
     margin: 0;
   }
+  dl > div {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: var(--s-4);
+  }
   dt {
-    color: var(--graphite);
+    color: var(--text-2);
   }
   dd {
     margin: 0;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
-  .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px var(--s-3);
+  .links,
+  .overlaps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-1);
+  }
+  .overlaps {
+    gap: var(--s-2);
+    max-width: var(--measure);
   }
   .chips {
     list-style: none;
@@ -143,39 +190,47 @@
     gap: var(--s-1);
   }
   .chips li {
-    font-size: var(--t-xs);
-    padding: 0 7px;
-    border: 1px solid var(--hair-strong);
-    border-radius: var(--r-sm);
-    background: var(--card);
-    color: var(--ink);
+    font-size: var(--t-meta);
     line-height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-1);
+    background: var(--surface);
   }
-  .chips li.toggle {
-    border-color: transparent;
-    background: transparent;
-    padding: 0;
+  @media (max-width: 899px) {
+    .row {
+      grid-template-columns: 10px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "chev topic pages"
+        ". keep keep"
+        ". how how";
+    }
+    .chev {
+      grid-area: chev;
+    }
+    .topic {
+      grid-area: topic;
+    }
+    .pages {
+      grid-area: pages;
+    }
+    .keep {
+      grid-area: keep;
+    }
+    .how {
+      grid-area: how;
+    }
+    dl > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    .detail {
+      padding-left: var(--s-4);
+    }
   }
-  .toggle button {
-    border: 0;
-    background: transparent;
-    padding: 0 4px;
-    color: var(--act);
-    cursor: pointer;
-    font-size: var(--t-xs);
-    text-decoration: underline;
-    text-decoration-color: var(--act-line);
-    text-underline-offset: 2px;
-  }
-  details summary {
-    cursor: pointer;
-    color: var(--act);
-    width: fit-content;
-  }
-  .rec {
-    margin: var(--s-2) 0 var(--s-3);
-  }
-  .table-wrap {
-    overflow-x: auto;
+  @media (prefers-reduced-motion: reduce) {
+    .chev {
+      transition: none;
+    }
   }
 </style>

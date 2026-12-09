@@ -144,3 +144,121 @@ export function shortId(id: string | null | undefined): string {
 export function isFullAnswer(excerpt: string, answerChars: number): boolean {
   return excerpt.length >= answerChars;
 }
+
+/** The hero line: "Named in 0 of 48 answers" over successful answers. */
+export function namedHeadline(mentions: number, okRuns: number): string {
+  if (okRuns <= 0) return "No usable answers in this batch";
+  return `Named in ${mentions} of ${okRuns} ${okRuns === 1 ? "answer" : "answers"}`;
+}
+
+const ACRONYMS: Record<string, string> = { gpt: "GPT", ai: "AI", llm: "LLM", xai: "xAI" };
+
+/**
+ * A model id as people say it: "claude-sonnet-5-5" → "Claude Sonnet 5.5", "gpt-6.2-sol" → "GPT 6.2 Sol". Adjacent
+ * numeric parts join as a version; 8-digit date stamps are dropped. Null when there is no model.
+ */
+export function modelName(model: string | null | undefined): string | null {
+  if (!model) return null;
+  const words: string[] = [];
+  for (const part of model.split(/[-_\s]+/).filter(Boolean)) {
+    const prev = words[words.length - 1];
+    if (/^\d{8}$/.test(part)) continue;
+    if (/^\d+$/.test(part) && prev !== undefined && /^\d+(\.\d+)*$/.test(prev)) {
+      words[words.length - 1] = `${prev}.${part}`;
+    } else if (/^[\d.]+$/.test(part)) {
+      words.push(part);
+    } else {
+      const lower = part.toLowerCase();
+      words.push(ACRONYMS[lower] ?? lower.charAt(0).toUpperCase() + lower.slice(1));
+    }
+  }
+  return words.join(" ") || model;
+}
+
+const PROVIDERS: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google",
+  perplexity: "Perplexity",
+  xai: "xAI",
+  meta: "Meta",
+  mistral: "Mistral",
+};
+
+/** "openai" → "OpenAI". */
+export function providerName(family: string | null | undefined): string | null {
+  if (!family) return null;
+  return PROVIDERS[family.toLowerCase()] ?? humanize(family);
+}
+
+export interface TextSegment {
+  text: string;
+  hit: boolean;
+}
+
+/** Split text so every case-insensitive occurrence of a term is its own segment (for highlighting a brand mention). */
+export function highlightSegments(text: string, terms: readonly (string | null | undefined)[]): TextSegment[] {
+  const clean = [...new Set(terms.filter((t): t is string => !!t && t.trim().length > 1).map((t) => t.trim()))].sort(
+    (a, b) => b.length - a.length,
+  );
+  if (!text || clean.length === 0) return text ? [{ text, hit: false }] : [];
+  const re = new RegExp(`(${clean.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  const out: TextSegment[] = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push({ text: text.slice(last, at), hit: false });
+    out.push({ text: m[0], hit: true });
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), hit: false });
+  return out;
+}
+
+/**
+ * An answer excerpt as plain reading text: blank lines collapsed, markdown emphasis, heading marks and code ticks
+ * removed. The words are unchanged.
+ */
+export function plainAnswer(text: string): string {
+  return text
+    .replace(/\n\s*\n+/g, "\n")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/\*\*/g, "")
+    .replace(/`([^`]*)`/g, "$1")
+    .trim();
+}
+
+/** "https://www.semrush.com/kb/549/" → "semrush.com/kb/549", capped at `max` characters. */
+export function urlLabel(url: string, max = 48): string {
+  let label = url;
+  try {
+    const u = new URL(url);
+    label = `${u.host.replace(/^www\./, "")}${u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "")}`;
+  } catch {
+    // not a URL: show it as given
+  }
+  return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
+}
+
+export type SampleTone = "ok" | "idle" | "bad";
+
+/** One pixel per sample in run order: filled ok = named, hollow idle = not named, filled bad = the probe failed. */
+export function sampleTones(samples: readonly { runIndex: number; status: string; brandMentioned: boolean }[]): SampleTone[] {
+  return [...samples]
+    .sort((a, b) => a.runIndex - b.runIndex)
+    .map((s) => (s.status === "error" ? "bad" : s.brandMentioned ? "ok" : "idle"));
+}
+
+/**
+ * The hero field: every probe in the batch, engine by engine, prompt by prompt, so each row of the field is one
+ * engine and the columns follow the matrix's prompts.
+ */
+export function batchTones(
+  rows: readonly { slots: readonly { slot: string; samples: readonly { runIndex: number; status: string; brandMentioned: boolean }[] }[] }[],
+  slots: readonly string[],
+): SampleTone[] {
+  const out: SampleTone[] = [];
+  for (const slot of slots) for (const row of rows) out.push(...sampleTones(row.slots.find((c) => c.slot === slot)?.samples ?? []));
+  return out;
+}

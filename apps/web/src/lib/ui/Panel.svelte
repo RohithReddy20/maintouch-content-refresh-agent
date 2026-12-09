@@ -26,22 +26,26 @@
 
 <style>
   .panel {
-    background: var(--card);
-    border: 1px solid var(--hair);
-    border-radius: var(--r-md);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
     min-width: 0;
   }
   header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: var(--s-4);
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
     padding: var(--s-3) var(--s-4);
-    border-bottom: 1px solid var(--hair);
+    border-bottom: 1px solid var(--line);
   }
   header h2 {
-    font-size: var(--t-md);
+    font-size: var(--t-ui);
     font-weight: 600;
+  }
+  header p {
+    margin-top: 2px;
   }
   .actions {
     display: flex;

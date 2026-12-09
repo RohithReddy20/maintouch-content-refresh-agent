@@ -16,10 +16,14 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: var(--t-md);
+  font-size: var(--t-ui);
   line-height: var(--lh-ui);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "ss01" 0;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app {
@@ -32,38 +36,55 @@ h3,
 h4 {
   margin: 0;
   font-weight: 600;
-  line-height: var(--lh-tight);
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-h1.display,
-.display {
+/* Gambarino: only where a person reads a headline or a hero number. */
+.display,
+h1.display {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: var(--t-2xl);
+  font-weight: 400;
+  font-size: var(--t-display);
+  line-height: var(--lh-display);
+  letter-spacing: -0.02em;
+}
+
+/* Global on purpose (empty-state and modal titles use it). Don't name a component's own class `.title`. */
+.title,
+h2.title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--t-title);
+  line-height: var(--lh-title);
   letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: var(--t-lg);
+  font-size: var(--t-read);
 }
 
 h3 {
-  font-size: var(--t-md);
+  font-size: var(--t-ui);
 }
 
 p {
   margin: 0;
+  text-wrap: pretty;
 }
 
+/* Links are ink and underlined: orange means "your move", never "this is a link". */
 a {
-  color: var(--act);
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--act-line);
-  text-underline-offset: 2px;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--d-hover) var(--ease-out);
 }
 
 a:hover {
-  text-decoration-color: var(--act);
+  text-decoration-color: var(--ink);
 }
 
 code,
@@ -71,42 +92,71 @@ pre,
 kbd,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: 0.9em;
 }
 
-/* Numbers: costs, counts, scores, SHAs. */
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  box-shadow: var(--keycap);
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: var(--t-meta);
+  line-height: 16px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* Numbers: Switzer's tabular figures (no monospace face). */
 .num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.92em;
-  letter-spacing: -0.01em;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: 0;
 }
 
 .muted {
-  color: var(--graphite);
+  color: var(--text-2);
 }
 
 .faint {
-  color: var(--faint);
+  color: var(--text-3);
 }
 
-.small {
-  font-size: var(--t-sm);
+.small,
+.meta {
+  font-size: var(--t-meta);
+  line-height: var(--lh-meta);
 }
 
 .xsmall {
-  font-size: var(--t-xs);
+  font-size: var(--t-meta);
+  line-height: var(--lh-meta);
 }
 
 .prose {
-  line-height: var(--lh-prose);
-  max-width: 72ch;
+  font-size: var(--t-read);
+  line-height: var(--lh-read);
+  max-width: var(--measure);
+}
+
+.ok-text {
+  color: var(--ok);
+}
+.warn-text,
+.review-text {
+  color: var(--review);
+}
+.bad-text {
+  color: var(--bad);
 }
 
 hr,
 .rule {
   border: 0;
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--line);
   margin: 0;
 }
 
@@ -118,54 +168,96 @@ textarea {
   color: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 input[type="text"],
 input[type="search"],
 input[type="url"],
 input[type="number"],
 select,
 textarea {
-  background: var(--card);
-  border: 1px solid var(--hair-strong);
-  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-1);
   padding: 6px 10px;
   min-height: 32px;
+  transition: border-color var(--d-hover) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  input:hover,
+  select:hover,
+  textarea:hover {
+    border-color: var(--ink);
+  }
+}
+
+@media (pointer: coarse) {
+  input[type="text"],
+  input[type="search"],
+  input[type="url"],
+  input[type="number"],
+  select,
+  textarea {
+    min-height: 44px;
+    font-size: var(--t-read);
+  }
 }
 
 textarea {
-  line-height: var(--lh-prose);
+  font-size: var(--t-read);
+  line-height: var(--lh-read);
   resize: vertical;
 }
 
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-button:focus-visible,
-a:focus-visible,
-[tabindex]:focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
+::placeholder {
+  color: var(--text-3);
 }
 
-/* Data tables: hairline rows, no zebra cards. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--ink);
+  width: 16px;
+  height: 16px;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Data tables: line-separated rows, no card per row. */
 table.data {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--t-sm);
+  font-size: var(--t-ui);
 }
 
 table.data th {
   text-align: left;
+  font-size: var(--t-meta);
   font-weight: 500;
-  color: var(--graphite);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
   padding: var(--s-2) var(--s-3);
-  border-bottom: 1px solid var(--hair-strong);
+  border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
 }
 
 table.data td {
-  padding: var(--s-2) var(--s-3);
-  border-bottom: 1px solid var(--hair);
+  padding: 10px var(--s-3);
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
+}
+
+table.data tbody tr:hover td {
+  background: color-mix(in srgb, var(--wash) 60%, transparent);
 }
 
 table.data tr:last-child td {
@@ -175,6 +267,43 @@ table.data tr:last-child td {
 table.data td.r,
 table.data th.r {
   text-align: right;
+}
+
+/* A wide table scrolls inside its own box, never the page. */
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* Corner marks: the one structural accent. Frames only the surface you're deciding on. */
+.marked {
+  position: relative;
+}
+.marked::before,
+.marked::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--ink), var(--ink)) center / 9px 1px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) center / 1px 9px no-repeat;
+}
+.marked::before {
+  top: -5px;
+  left: -5px;
+}
+.marked::after {
+  top: -5px;
+  right: -5px;
+}
+/* On a phone the framed panel runs edge to edge, so the marks would sit on the screen edge as stray crosshairs. */
+@media (max-width: 599px) {
+  .marked::before,
+  .marked::after {
+    content: none;
+  }
 }
 
 .visually-hidden {
@@ -189,11 +318,15 @@ table.data th.r {
   border: 0;
 }
 
+::selection {
+  background: var(--signal-tint);
+  color: var(--ink);
+}
+
+/* Reduced motion: per property, not a global kill. Translate/scale entrances are dropped (Svelte transitions check
+   reducedMotion() in lib/motion.ts); colour and opacity cross-fades stay short; loops stop; the press scale stays. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  html {
+    scroll-behavior: auto;
   }
 }

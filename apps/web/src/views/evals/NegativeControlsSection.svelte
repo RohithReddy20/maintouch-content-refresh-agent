@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { dateTime, int, pct, relTime, truncate } from "$lib/format";
-  import Badge from "$lib/ui/Badge.svelte";
+  import { dateTime, int, plural, relTime, truncate } from "$lib/format";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
-  import { baselineViolations, controlTarget, fraction, groupControlsByCheck, label, missedControls } from "./evals";
+  import PixelStrip from "$lib/ui/PixelStrip.svelte";
+  import { baselineViolations, controlLabel, controlLines, controlTarget, fraction, label } from "./evals";
   import Section from "./Section.svelte";
   import type { EvalsData } from "./state.svelte";
 
@@ -16,11 +16,9 @@
   const fromRun = $derived(!!run?.results.negative_controls);
   const summary = $derived(data.ncSummary);
   const controls = $derived(summary?.controls ?? []);
-  const groups = $derived(groupControlsByCheck(controls));
+  const lines = $derived(controlLines(controls));
+  const leaked = $derived(lines.filter((l) => !l.held));
   const baseline = $derived(baselineViolations(controls));
-  const missed = $derived(missedControls(controls));
-  const mutationTypes = $derived(groups.reduce((a, g) => a + g.controls.length, 0));
-  const allCaught = $derived(!!summary && summary.overall.attempts > 0 && summary.overall.detected === summary.overall.attempts);
   const foreignSnapshot = $derived(!fromRun && view?.file ? !view.file.matchesWorkspace : false);
 </script>
 
@@ -28,7 +26,7 @@
   id="negative-controls"
   testid="negative-controls"
   title="Negative controls"
-  lede="Can the gate fail? Known corruptions are injected into real drafted hunks, and the check named for each one must catch it."
+  lede="Can the gate still fail? Known corruptions are injected into real drafted edits, and the guardrail named for each one must catch it."
 >
   {#snippet meta()}
     {#if fromRun && run}
@@ -44,192 +42,203 @@
     <Loading label="Loading negative controls" />
   {:else if !summary}
     <EmptyState title="No negative-control results yet">
-      Run the negative controls suite below. It mutates this workspace's real hunks and checks that every gate fires.
+      Run the negative controls suite below. It corrupts copies of this workspace's real edits and checks that every guardrail fires.
     </EmptyState>
   {:else}
-    <div class="nc">
-      <div class="lead">
-        <p class="big num" data-testid="nc-headline">{fraction(summary.overall.detected, summary.overall.attempts)}</p>
-        <p class="what">injected corruptions caught</p>
-        <p class="small muted">
-          <span class="num">{int(mutationTypes)}</span> mutation types on <span class="num">{int(summary.pages.length)}</span>
-          {summary.pages.length === 1 ? "page" : "pages"}, detection rate <span class="num">{pct(summary.overall.rate)}</span>.
-        </p>
-        <p class="status">
-          {#if allCaught}
-            <Badge tone="ok">Every corruption caught</Badge>
-          {:else}
-            <Badge tone="bad">{int(missed.length)} missed</Badge>
-          {/if}
-        </p>
-        {#if foreignSnapshot}
-          <p class="small note">This snapshot was produced for a different site. Run the negative controls suite below to measure this workspace.</p>
-        {/if}
+    <p class="headline" data-testid="nc-headline">
+      {#if leaked.length === 0}
+        <strong>All {plural(lines.length, "kind")} of corruption held.</strong>
+      {:else}
+        <strong class="bad-text">{fraction(leaked.length, lines.length)} kinds of corruption leaked.</strong>
+      {/if}
+      {fraction(summary.overall.detected, summary.overall.attempts)} injected corruptions were caught across {plural(summary.pages.length, "page")}.
+    </p>
+    {#if foreignSnapshot}
+      <p class="note">This snapshot was produced for a different site. Run the negative controls suite below to measure this workspace.</p>
+    {/if}
 
-        <div class="baseline" data-testid="nc-baseline">
-          <h3>
-            <span class="num">{int(summary.baselineRealViolations)}</span>
-            real drafter {summary.baselineRealViolations === 1 ? "violation" : "violations"}, counted separately
-          </h3>
-          {#if summary.baselineRealViolations > 0}
-            <p class="small">
-              Unmodified drafts on {summary.baselineRealViolations === 1 ? "one page" : `${summary.baselineRealViolations} pages`} already fail a gate.
-              These are real issues in the drafter's own output that the gate caught, not false positives, so they sit outside the
-              <span class="num">{fraction(summary.overall.detected, summary.overall.attempts)}</span> above.
-            </p>
-            <ul>
-              {#each baseline as b (b.target)}
+    <ul class="controls" data-testid="nc-breakdown" aria-label="Injected corruptions, leaks first">
+      {#each lines as l (`${l.gate}:${l.control}`)}
+        <li class="control" data-control={l.control} data-state={l.held ? "held" : "leaked"}>
+          <span class="state" class:leaked={!l.held}><i aria-hidden="true"></i>{l.held ? "Held" : "Leaked"}</span>
+          <span class="what" title={l.control}>{controlLabel(l.control)}</span>
+          <span class="gate">
+            {l.held ? "Caught by" : "Should be caught by"}
+            <span class="gate-name" title={l.gate}>{label(l.gate)}</span>
+          </span>
+          <span class="count">
+            <PixelStrip size="sm" counts={{ ok: l.detected, bad: l.attempts - l.detected }} label="{fraction(l.detected, l.attempts)} caught" />
+            <span class="num">{fraction(l.detected, l.attempts)}</span>
+          </span>
+          {#if l.misses.length}
+            <ul class="misses" aria-label="Where it leaked">
+              {#each l.misses as m, i (`${m.target}#${i}`)}
                 <li>
-                  <span class="mono path">{controlTarget(b.target)}</span>
-                  <span class="xsmall muted">{truncate(b.evidence, 220)}</span>
+                  <span class="target">{controlTarget(m.target)}</span>
+                  {#if m.evidence}<span class="evidence">{truncate(m.evidence, 220)}</span>{/if}
                 </li>
               {/each}
             </ul>
-          {:else}
-            <p class="small muted">Every unmodified draft passes all gates, so nothing needs separating out.</p>
           {/if}
-        </div>
-      </div>
+        </li>
+      {/each}
+    </ul>
 
-      <div class="scroll">
-        <table class="data checks" data-testid="nc-breakdown">
-          <caption class="visually-hidden">Injected corruptions caught, by check and mutation type</caption>
-          <thead>
-            <tr>
-              <th scope="col">Check</th>
-              <th scope="col">Mutation</th>
-              <th scope="col" class="r">Caught</th>
-            </tr>
-          </thead>
-          {#each groups as g (g.gate)}
-            <tbody>
-              {#each g.controls as row, i (row.control)}
-                <tr data-control={row.control}>
-                  {#if i === 0}
-                    <th scope="rowgroup" rowspan={g.controls.length} class="check" title={g.gate}>
-                      {label(g.gate)}
-                      <span class="num sum" class:miss={g.detected < g.attempts}>{fraction(g.detected, g.attempts)}</span>
-                    </th>
-                  {/if}
-                  <td title={row.control}>{label(row.control)}</td>
-                  <td class="r"><span class="num" class:miss={row.detected < row.attempts}>{fraction(row.detected, row.attempts)}</span></td>
-                </tr>
-              {/each}
-            </tbody>
-          {/each}
-        </table>
-      </div>
-    </div>
-
-    {#if missed.length}
-      <div class="missed" role="group" aria-labelledby="nc-missed">
-        <h3 id="nc-missed">Corruptions the gate let through</h3>
+    <div class="baseline" data-testid="nc-baseline">
+      <h3>
+        {#if summary.baselineRealViolations > 0}
+          Also caught: {plural(summary.baselineRealViolations, "real violation")} in unmodified drafts
+        {:else}
+          No real violations in unmodified drafts
+        {/if}
+      </h3>
+      {#if summary.baselineRealViolations > 0}
+        <p class="baseline-lede">
+          These are the drafter's own mistakes, not injected ones, so they sit outside the
+          {fraction(summary.overall.detected, summary.overall.attempts)} above. The gate blocked them, which is why their edits never reach the inbox.
+        </p>
         <ul>
-          {#each missed as m, i (`${m.control}${m.target}${i}`)}
+          {#each baseline as b (b.target)}
             <li>
-              <strong>{label(m.control)}</strong> at <span class="mono">{controlTarget(m.target)}</span>
-              <span class="xsmall muted">{truncate(m.evidence, 220)}</span>
+              <span class="target">{controlTarget(b.target)}</span>
+              <span class="evidence">{truncate(b.evidence, 220)}</span>
             </li>
           {/each}
         </ul>
-      </div>
-    {/if}
+      {:else}
+        <p class="baseline-lede">Every unmodified draft passes all guardrails, so nothing needs separating out.</p>
+      {/if}
+    </div>
   {/if}
 </Section>
 
 <style>
-  .nc {
-    display: grid;
-    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-    gap: var(--s-7);
-    align-items: start;
+  .headline {
+    font-size: var(--t-read);
+    line-height: var(--lh-read);
+    max-width: var(--measure);
   }
-  @container evals (max-width: 820px) {
-    .nc {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  .scroll {
-    overflow-x: auto;
-    min-width: 0;
-  }
-  .big {
-    font-size: 3rem;
-    line-height: 1;
-    letter-spacing: -0.03em;
-    color: var(--ink);
-  }
-  .what {
-    font-family: var(--font-display);
-    font-size: var(--t-lg);
-    margin: var(--s-1) 0 var(--s-2);
-  }
-  .status {
-    margin-top: var(--s-3);
+  .headline strong {
+    font-weight: 600;
   }
   .note {
-    margin-top: var(--s-3);
-    color: var(--warn);
+    margin-top: var(--s-2);
+    color: var(--review);
+    max-width: var(--measure);
   }
+
+  /* One row per corruption: state, what it did, which guardrail, how many attempts were caught. */
+  .controls {
+    list-style: none;
+    margin: var(--s-4) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1.1fr) minmax(0, 1fr) max-content;
+    column-gap: var(--s-5);
+    border-top: 1px solid var(--line-strong);
+  }
+  .control {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    row-gap: var(--s-2);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+    color: var(--ok);
+  }
+  .state i {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-px);
+    background: var(--ok-fill);
+  }
+  .state.leaked {
+    color: var(--bad);
+  }
+  .state.leaked i {
+    background: var(--bad-fill);
+  }
+  .what {
+    color: var(--ink);
+  }
+  .gate {
+    color: var(--text-2);
+  }
+  .gate-name {
+    color: var(--ink);
+  }
+  .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s-2);
+    white-space: nowrap;
+  }
+  .misses {
+    grid-column: 2 / -1;
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 var(--s-3);
+    border-left: 2px solid var(--bad-fill);
+    display: grid;
+    gap: var(--s-2);
+  }
+  @container evals (max-width: 599px) {
+    .controls {
+      grid-template-columns: minmax(0, 1fr) max-content;
+      column-gap: var(--s-3);
+    }
+    .state {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .count {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .what,
+    .gate,
+    .misses {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .target {
+    display: block;
+    color: var(--ink);
+  }
+  .evidence {
+    display: block;
+    font-size: var(--t-meta);
+    line-height: var(--lh-meta);
+    color: var(--text-2);
+    max-width: var(--measure);
+  }
+
   .baseline {
     margin-top: var(--s-6);
-    padding-top: var(--s-4);
-    border-top: 1px solid var(--hair);
   }
-  .baseline h3 {
-    font-size: var(--t-md);
-    margin-bottom: var(--s-2);
+  .baseline-lede {
+    margin-top: var(--s-1);
+    color: var(--text-2);
+    max-width: var(--measure);
   }
-  .baseline ul,
-  .missed ul {
+  .baseline ul {
     list-style: none;
     margin: var(--s-3) 0 0;
     padding: 0;
     display: grid;
-    gap: var(--s-2);
+    gap: var(--s-3);
   }
-  .baseline li,
-  .missed li {
-    display: grid;
-    gap: 2px;
+  .baseline li {
     padding-left: var(--s-3);
-    border-left: 2px solid var(--warn-line);
-  }
-  .missed li {
-    border-left-color: var(--bad);
-  }
-  .path {
-    font-size: var(--t-xs);
-    color: var(--ink);
-  }
-  .checks tbody + tbody {
-    border-top: 1px solid var(--hair-strong);
-  }
-  .check {
-    font-weight: 500;
-    color: var(--ink);
-    border-bottom: 1px solid var(--hair);
-    border-right: 1px solid var(--hair);
-    vertical-align: top;
-    width: 34%;
-  }
-  .checks tbody tr:last-child .check {
-    border-bottom: 0;
-  }
-  .sum {
-    display: block;
-    font-weight: 400;
-    color: var(--graphite);
-  }
-  .miss {
-    color: var(--bad);
-    font-weight: 600;
-  }
-  .missed {
-    margin-top: var(--s-6);
-  }
-  .missed h3 {
-    font-size: var(--t-md);
-    color: var(--bad);
+    border-left: 2px solid var(--line-strong);
   }
 </style>

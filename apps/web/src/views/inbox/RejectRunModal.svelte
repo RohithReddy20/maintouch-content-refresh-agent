@@ -1,0 +1,112 @@
+<script lang="ts">
+  import { REJECTION_REASONS, type RejectionReason } from "@maintouch/shared";
+  import { ApiError, errorMessage, rejectRun, type RunDetail } from "$lib/api";
+  import { plural } from "$lib/format";
+  import { router } from "$lib/router.svelte";
+  import { toast } from "$lib/toast.svelte";
+  import Button from "$lib/ui/Button.svelte";
+  import Modal from "$lib/ui/Modal.svelte";
+  import { REJECTION_LABELS, sentence } from "./logic";
+
+  /** Rejecting the whole run is terminal and teaches the agent, so it gets a dialog that says so (R16). */
+  let { open = $bindable(), detail, onchanged }: { open: boolean; detail: RunDetail; onchanged: () => void } = $props();
+
+  const uid = $props.id();
+  let reason = $state<RejectionReason | "">("");
+  let note = $state("");
+  let busy = $state(false);
+  let error = $state<unknown>(null);
+  const pending = $derived(detail.hunks.filter((h) => h.reviewStatus === "pending").length);
+
+  async function submit() {
+    if (!reason || busy) return;
+    busy = true;
+    error = null;
+    try {
+      const res = await rejectRun(detail.run.id, { reason, note: note.trim() || undefined });
+      open = false;
+      toast.push({
+        tone: "info",
+        title: "Run rejected",
+        body: `${plural(res.rejectedHunkIds.length, "pending edit")} rejected. It proposed a brand rule and a regression eval case.`,
+        link: { href: router.href("brand", null, { rule: res.rule.id }), label: "Review the proposed rule" },
+      });
+      onchanged();
+    } catch (err) {
+      error = err;
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Modal bind:open title="Reject this run" width="560px">
+  <form
+    id="{uid}-form"
+    class="form"
+    onsubmit={(e) => {
+      e.preventDefault();
+      submit();
+    }}
+  >
+    <p>
+      This rejects the {plural(pending, "pending edit")} and closes the run without publishing. Your reason becomes a proposed brand rule and a
+      regression eval case, so the agent learns from it.
+    </p>
+    <div class="field">
+      <label for="{uid}-reason">Reason</label>
+      <select id="{uid}-reason" bind:value={reason} required data-testid="reject-run-reason">
+        <option value="" disabled>Choose a reason</option>
+        {#each REJECTION_REASONS as r (r)}<option value={r}>{REJECTION_LABELS[r]}</option>{/each}
+      </select>
+    </div>
+    <div class="field">
+      <label for="{uid}-note">Note <span class="hint">Optional. It seeds the proposed rule.</span></label>
+      <textarea id="{uid}-note" rows="3" bind:value={note} data-testid="reject-run-note"></textarea>
+    </div>
+    {#if error}
+      <div class="api-error" role="alert">
+        <p>Couldn't reject the run: {sentence(errorMessage(error))}.</p>
+        {#if error instanceof ApiError && error.code}<p class="meta"><span class="num">{error.status || "No response"}</span> <code>{error.code}</code></p>{/if}
+      </div>
+    {/if}
+  </form>
+  {#snippet footer()}
+    <Button variant="ghost" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
+    <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={!reason} data-testid="reject-run-submit">Reject run</Button>
+  {/snippet}
+</Modal>
+
+<style>
+  .form {
+    display: grid;
+    gap: var(--s-3);
+    max-width: var(--measure);
+  }
+  .field {
+    display: grid;
+    gap: var(--s-1);
+  }
+  label {
+    font-weight: 500;
+  }
+  .hint {
+    font-weight: 400;
+    font-size: var(--t-meta);
+    color: var(--text-2);
+  }
+  select,
+  textarea {
+    width: 100%;
+  }
+  .api-error {
+    padding: var(--s-2) var(--s-3);
+    background: var(--bad-tint);
+    border: 1px solid var(--bad-line);
+    border-radius: var(--r-2);
+    color: var(--bad);
+  }
+  .meta {
+    font-size: var(--t-meta);
+  }
+</style>

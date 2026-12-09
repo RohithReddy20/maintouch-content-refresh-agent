@@ -36,34 +36,53 @@
 <style>
   .seg {
     display: inline-flex;
-    border: 1px solid var(--hair-strong);
-    border-radius: var(--r-sm);
-    background: var(--card);
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-1);
+    background: var(--surface);
     padding: 2px;
     gap: 2px;
+    scrollbar-width: none;
   }
   button {
+    flex-shrink: 0;
     border: 0;
     background: transparent;
-    padding: 3px 10px;
-    border-radius: 3px;
-    font-size: var(--t-sm);
-    color: var(--graphite);
-    cursor: pointer;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: var(--r-1);
+    font-size: var(--t-meta);
+    font-weight: 500;
+    color: var(--text-2);
     display: inline-flex;
     gap: 6px;
     align-items: center;
+    transition: background-color var(--d-exit) var(--ease-out), color var(--d-exit) var(--ease-out);
   }
-  button:hover {
-    color: var(--ink);
-    background: var(--wash);
+  @media (hover: hover) and (pointer: fine) {
+    button:hover:not(.on) {
+      color: var(--ink);
+      background: var(--wash);
+    }
   }
   button.on {
     background: var(--ink);
-    color: var(--card);
+    color: var(--surface);
+  }
+  @media (pointer: coarse) {
+    button {
+      min-height: 40px;
+    }
+    .seg {
+      padding: 2px;
+    }
   }
   .count {
-    font-size: var(--t-xs);
-    opacity: 0.8;
+    font-size: var(--t-meta);
+    color: var(--text-2);
+  }
+  .on .count {
+    color: var(--line-strong);
   }
 </style>

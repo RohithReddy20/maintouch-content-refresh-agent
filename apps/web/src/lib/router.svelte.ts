@@ -5,8 +5,13 @@
 export const VIEWS = ["inbox", "brand", "runs", "aeo", "evals"] as const;
 export type ViewName = (typeof VIEWS)[number];
 
+/** Nav order follows the job: act, then the reasons, the agent's knowledge, the machine, the proof (DESIGN_PLAN.md §1). */
+export const NAV_ORDER: readonly ViewName[] = ["inbox", "aeo", "brand", "runs", "evals"];
+
+export const VIEW_SHORT: Record<ViewName, string> = { inbox: "Inbox", aeo: "AEO", brand: "Brand", runs: "Runs", evals: "Evals" };
+
 export const VIEW_LABELS: Record<ViewName, string> = {
-  inbox: "Approval inbox",
+  inbox: "Inbox",
   brand: "Brand & rules",
   runs: "Runs & reliability",
   aeo: "AEO & priorities",

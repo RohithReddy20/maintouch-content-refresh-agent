@@ -166,7 +166,7 @@
             />
             <span class="muted">% of the page</span>
           </div>
-          <p class="help small muted" id="settings-diffBudgetPct-help">The most of a page one refresh may change. Bigger edits fail the diff-budget invariant.</p>
+          <p class="help small muted" id="settings-diffBudgetPct-help">The most of a page one refresh may change. Bigger edits fail the diff-budget check.</p>
           {@render fieldError("diffBudgetPct")}
         </div>
       </div>
@@ -179,7 +179,7 @@
         <div class="radios" role="radiogroup" aria-labelledby="settings-cmsAdapter-label">
           <label class="radio">
             <input type="radio" name="cmsAdapter" value="github_pr" bind:group={values.cmsAdapter} />
-            <span class="opt"><strong>GitHub pull request</strong><span class="small muted">Commits the approved hunks to the content repo.</span></span>
+            <span class="opt"><strong>GitHub pull request</strong><span class="small muted">Commits the approved edits to the content repo.</span></span>
           </label>
           <label class="radio">
             <input type="radio" name="cmsAdapter" value="webhook" bind:group={values.cmsAdapter} />
@@ -214,9 +214,10 @@
         <input type="checkbox" bind:checked={values.scheduleEnabled} aria-describedby="settings-schedule-cost" />
         <span>Run refreshes on a schedule</span>
       </label>
-      <p class="cost small" id="settings-schedule-cost">
-        Scheduled runs spend LLM budget. Each one drafts, verifies claims and calls the judge with real model calls, up to the run limit below
-        on every tick, with nobody watching. It stays off until you turn it on, and every run still waits for approval before publishing.
+      <p class="cost" id="settings-schedule-cost">
+        <span class="cost-mark" aria-hidden="true"></span>
+        <span>Scheduled runs spend LLM budget. Each one drafts, verifies claims and calls the judge with real model calls, up to the run limit below
+        on every tick, with nobody watching. It stays off until you turn it on, and every run still waits for approval before publishing.</span>
       </p>
       <div class="row">
         <div class="field">
@@ -291,8 +292,8 @@
 <style>
   .form {
     display: grid;
-    gap: var(--s-6);
-    max-width: 760px;
+    gap: var(--s-7);
+    max-width: 720px;
   }
   fieldset {
     border: 0;
@@ -303,6 +304,7 @@
     min-width: 0;
   }
   legend {
+    font-size: var(--t-ui);
     font-weight: 600;
     padding: 0;
     margin-bottom: var(--s-3);
@@ -314,13 +316,12 @@
   }
   .field {
     display: grid;
-    gap: 4px;
+    gap: var(--s-1);
     align-content: start;
     min-width: 0;
   }
   label,
   .label {
-    font-size: var(--t-sm);
     font-weight: 500;
   }
   .unit {
@@ -329,7 +330,7 @@
     align-items: center;
   }
   .unit input {
-    width: 110px;
+    width: 112px;
   }
   .wide {
     width: 100%;
@@ -353,29 +354,46 @@
     gap: var(--s-2);
     align-items: baseline;
     font-weight: 400;
-    font-size: var(--t-md);
     cursor: pointer;
+    min-height: 24px;
+  }
+  .radio input,
+  .check input {
+    flex-shrink: 0;
+    transform: translateY(2px);
   }
   .opt {
     display: grid;
     gap: 1px;
   }
+  /* A cost warning: needs your attention, so the hollow review mark (never orange, never a tint behind text). */
   .cost {
-    padding: var(--s-2) var(--s-3);
-    border-left: 3px solid var(--warn);
-    background: var(--warn-tint);
-    border-radius: var(--r-sm);
-    color: var(--ink);
+    display: flex;
+    gap: var(--s-2);
+    align-items: baseline;
+    max-width: var(--measure);
+    padding: var(--s-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--surface);
+  }
+  .cost-mark {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-px);
+    box-shadow: inset 0 0 0 1.5px var(--review-ring);
+    transform: translateY(-1px);
   }
   .actions {
     display: flex;
-    gap: var(--s-2);
+    gap: var(--s-2) var(--s-3);
     align-items: center;
     flex-wrap: wrap;
     padding-top: var(--s-4);
-    border-top: 1px solid var(--hair);
+    border-top: 1px solid var(--line);
   }
-  @media (max-width: 720px) {
+  @media (max-width: 719px) {
     .row {
       grid-template-columns: minmax(0, 1fr);
     }

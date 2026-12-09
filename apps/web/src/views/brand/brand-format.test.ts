@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clusterEvidence,
   clusterSourceLabel,
+  decisionMeaning,
   decisionProse,
   dedupeExamples,
   describeRulePayload,
@@ -11,8 +12,11 @@ import {
   linkLabel,
   lockReasonProse,
   matchedFieldLabel,
+  offerNextStep,
+  ownerLabel,
   parseChangeNote,
   reasonLabel,
+  ruleDirective,
   ruleTypeLabel,
   stripHeadingMarks,
   versionDelta,
@@ -74,7 +78,48 @@ describe("rule payload prose", () => {
   });
 });
 
+describe("rule directives", () => {
+  it("says the rule as the instruction the agent follows, with the words it is about", () => {
+    expect(ruleDirective({ op: "add_banned_claim", pattern: "free for a full year" })).toEqual({
+      text: "Never make this claim",
+      quote: "free for a full year",
+      pattern: false,
+    });
+    expect(ruleDirective({ op: "add_banned_claim", pattern: "/guarantee[sd]? rankings/i" })).toMatchObject({ pattern: true, quote: "/guarantee[sd]? rankings/i" });
+    expect(ruleDirective({ op: "add_voice_guideline", text: "Avoid hype." }).text).toBe("Follow this voice guideline");
+    expect(ruleDirective({ op: "add_voice_guideline", text: "x" }, "drafting_guideline").text).toBe("Follow this drafting guideline");
+    expect(ruleDirective({ op: "add_competitor_framing", text: "Stay factual." }).quote).toBe("Stay factual.");
+  });
+
+  it("names a locked section by its heading when known, else its anchor", () => {
+    const payload = { op: "add_locked_section", path: "/pricing", anchor: "plans", reason: "x" };
+    expect(ruleDirective(payload, "locked_section", "Plans and pricing").text).toBe("Never edit “Plans and pricing” on /pricing again");
+    expect(ruleDirective(payload).text).toBe("Never edit section #plans on /pricing again");
+    expect(ruleDirective({ op: "add_locked_page", path: "/demo" }).text).toBe("Never edit /demo again");
+  });
+
+  it("degrades to a plain statement for payloads it can't apply", () => {
+    for (const bad of [null, {}, { op: "nope" }, { op: "add_banned_claim" }]) {
+      expect(ruleDirective(bad)).toEqual({ text: "This rule has no change the agent can apply", quote: null, pattern: false });
+    }
+  });
+});
+
 describe("offer finding helpers", () => {
+  it("names the owner and what the decision means", () => {
+    expect(ownerLabel("pricing_owner")).toBe("The pricing owner");
+    expect(ownerLabel("legal_team")).toBe("Legal team");
+    expect(ownerLabel(null)).toBe("No owner recorded");
+    expect(decisionMeaning("keep_offer_copy_locked")).toMatch(/^Offer copy stays locked in refresh runs/);
+    expect(decisionMeaning("new_policy")).toBe("New policy.");
+  });
+
+  it("states the one site-level fix with the count and the pricing page", () => {
+    const s = offerNextStep(40, "blog posts", "/pricing");
+    expect(s).toContain("offer lines on the 40 blog posts");
+    expect(s).toContain("match /pricing");
+  });
+
   it("states the decision and owner", () => {
     expect(decisionProse("keep_offer_copy_locked", "pricing_owner")).toBe("Offer copy stays locked; routed to the pricing owner");
     expect(decisionProse("new_policy", null)).toBe("New policy");
