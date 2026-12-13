@@ -1,5 +1,7 @@
 # Refresh desk: design plan, "Action Hub"
 
+**Current revision** — [Editor workflow and responsive design](docs/design/desk-revision.md) updates the original brief below.
+
 The review desk for Maintouch's content refresh agent, redesigned so it reads as a Maintouch product. It should look
 like the Action Hub that maintouch.com describes: "Everything lands in one inbox, ranked by what it's worth. Open an
 item to see why it matters, then approve or dismiss it."
