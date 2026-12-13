@@ -1,0 +1,658 @@
+[
+  {
+    "code": "E01",
+    "round": 2,
+    "edit": 1,
+    "page": "S03",
+    "before": true,
+    "after": false,
+    "judge": "accept",
+    "warnings": [
+      {
+        "claim": 5,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "A human review runs before anything goes live",
+        "reason": "The quote does not say whether a human reviews technical fixes. Confirm which changes it covers."
+      }
+    ]
+  },
+  {
+    "code": "E02",
+    "round": 2,
+    "edit": 1,
+    "page": "S04",
+    "before": true,
+    "after": false,
+    "judge": "accept",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "added",
+        "status": "needs_review",
+        "text": "Experience is the gap most AI drafts leave open, so start with your own work: customer cases, product screenshots, and named reviewers.",
+        "reason": "Check the “most” wording. No source was tied to this assertion."
+      }
+    ]
+  },
+  {
+    "code": "E03",
+    "round": 1,
+    "edit": 6,
+    "page": "S05",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E04",
+    "round": 1,
+    "edit": 2,
+    "page": "S05",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E05",
+    "round": 1,
+    "edit": 2,
+    "page": "S07",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E06",
+    "round": 1,
+    "edit": 5,
+    "page": "S04",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Google's position on AI content has not changed since the March 2024 helpful content update.",
+        "reason": "The page under refresh already ties Google's position to the March 2024 helpful content update in its intro, but no fact or cited page confirms the date or that the position is unchanged."
+      },
+      {
+        "claim": 2,
+        "change": "saved",
+        "status": "ungrounded",
+        "text": "Google's position on AI content still holds as of December 2026.",
+        "reason": "No supplied evidence confirms what Google's position is as of December 2026; the date is a new freshness claim with no source."
+      }
+    ]
+  },
+  {
+    "code": "E07",
+    "round": 1,
+    "edit": 1,
+    "page": "S06",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Profound fits enterprise marketing teams that have a dedicated AEO owner, technical bandwidth for node-based workflows, and budget for the tier where multi-engine tracking unlocks",
+        "reason": "Competitor characterization restates the page's existing text but is not backed by a fact or cited page; the claim is a restatement rather than new, yet carries no external source."
+      },
+      {
+        "claim": 3,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Solo operators, thin-margin agencies, and early-stage teams without an AEO owner will struggle with Profound",
+        "reason": "Mirrors the existing page's list of poor-fit profiles, but no evidence is supplied for this competitor assessment."
+      }
+    ]
+  },
+  {
+    "code": "E08",
+    "round": 2,
+    "edit": 3,
+    "page": "S05",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "added",
+        "status": "needs_review",
+        "text": "On AI content: AIOSEO's analysis found it accounted for roughly 17% of Google's top 20 results.",
+        "reason": "The original dated this statistic to 2024. Restore the year or check for newer evidence."
+      }
+    ]
+  },
+  {
+    "code": "E09",
+    "round": 1,
+    "edit": 5,
+    "page": "S05",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Backlinko's local SEO research was published in 2024",
+        "reason": "[deterministic] downgraded verified → needs_review: no evidence snippet + source URL."
+      }
+    ]
+  },
+  {
+    "code": "E10",
+    "round": 1,
+    "edit": 1,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 3,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "No sales call is needed to start the Analytics & Visibility trial",
+        "reason": "The quote does not confirm the absence of “sales call”. Verify that condition separately."
+      }
+    ]
+  },
+  {
+    "code": "E11",
+    "round": 2,
+    "edit": 3,
+    "page": "S03",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E12",
+    "round": 2,
+    "edit": 1,
+    "page": "S05",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "A human reviews before anything goes live.",
+        "reason": "Human review before going live is documented for content pages (content-agent: 'runs a human review before anything goes live'), not for the technical SEO fixes this sentence is attached to. The technical-seo page says fixes are queued/one-click and says nothing about human review. Subject mismatch: the claim extends content-workflow review to technical fixes."
+      }
+    ]
+  },
+  {
+    "code": "E13",
+    "round": 1,
+    "edit": 2,
+    "page": "S03",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": []
+  },
+  {
+    "code": "E14",
+    "round": 1,
+    "edit": 3,
+    "page": "S04",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E15",
+    "round": 2,
+    "edit": 2,
+    "page": "S05",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "added",
+        "status": "needs_review",
+        "text": "Backlinko's local SEO research found that roughly 46% of Google searches carry local intent.",
+        "reason": "The original dated this statistic to 2024. Restore the year or check for newer evidence."
+      }
+    ]
+  },
+  {
+    "code": "E16",
+    "round": 2,
+    "edit": 4,
+    "page": "S07",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E17",
+    "round": 1,
+    "edit": 3,
+    "page": "S05",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E18",
+    "round": 2,
+    "edit": 3,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "Analytics & Visibility includes a 5-day free trial with no sales call needed",
+        "reason": "The quote does not confirm the absence of “sales call”. Verify that condition separately."
+      }
+    ]
+  },
+  {
+    "code": "E19",
+    "round": 2,
+    "edit": 5,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 3,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "Human review happens before anything goes live",
+        "reason": "The quote does not say whether a human reviews technical fixes. Confirm which changes it covers."
+      },
+      {
+        "claim": 5,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Maintouch fixes schema, not just flags it",
+        "reason": "Schema Markup module auto-injects validated JSON-LD, which supports fixing schema, but the 'unlike other tools that only report' comparison framing implied by the question is a competitor claim with no supporting evidence."
+      }
+    ]
+  },
+  {
+    "code": "E20",
+    "round": 2,
+    "edit": 2,
+    "page": "S07",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E21",
+    "round": 1,
+    "edit": 1,
+    "page": "S05",
+    "before": true,
+    "after": false,
+    "judge": "accept",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "added",
+        "status": "needs_review",
+        "text": "Most of the work is writing, keyword research, and basic fixes you can handle through your CMS without touching code: write pages that match search intent, set clear title tags and meta descriptions, and check Search Console monthly for indexing problems.",
+        "reason": "Check the “most” wording. No source was tied to this assertion."
+      }
+    ]
+  },
+  {
+    "code": "E22",
+    "round": 2,
+    "edit": 3,
+    "page": "S04",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Maintouch means you don't have to catch content decay by hand",
+        "reason": "The page supports monitoring and detection of decay, but 'so you don't have to catch it by hand' is a mild generalization about replacing manual effort that the source does not state explicitly."
+      }
+    ]
+  },
+  {
+    "code": "E23",
+    "round": 1,
+    "edit": 3,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": []
+  },
+  {
+    "code": "E24",
+    "round": 1,
+    "edit": 1,
+    "page": "S03",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": []
+  },
+  {
+    "code": "E25",
+    "round": 1,
+    "edit": 4,
+    "page": "S03",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 4,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Analytics & Visibility tracks ChatGPT, Claude, Gemini, Perplexity, and AI Overviews",
+        "reason": "Pricing page says Analytics & Visibility tracks 'Up to 5 AI models' and lists the five models only under the Marketing Agent Platform, so naming all five for this plan is not directly supported."
+      }
+    ]
+  },
+  {
+    "code": "E26",
+    "round": 1,
+    "edit": 4,
+    "page": "S05",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "AIOSEO's analysis was published in 2024",
+        "reason": "[deterministic] downgraded verified → needs_review: no evidence snippet + source URL."
+      }
+    ]
+  },
+  {
+    "code": "E27",
+    "round": 2,
+    "edit": 2,
+    "page": "S03",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E28",
+    "round": 2,
+    "edit": 4,
+    "page": "S06",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 4,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "A human reviews everything before it goes live",
+        "reason": "Human review is documented for Content Agent-generated pages; it is not shown to cover technical SEO fixes (one-click) or auto-refreshes, which are described as automatic, so 'everything' overgeneralizes."
+      }
+    ]
+  },
+  {
+    "code": "E29",
+    "round": 2,
+    "edit": 1,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "saved",
+        "status": "ungrounded",
+        "text": "Schema markup for AI search is JSON-LD that tells ChatGPT, Perplexity, Google AI Overviews, Gemini, and Claude exactly what your page is",
+        "reason": "Claim about how third-party AI engines consume JSON-LD; no supplied page states this and brand facts do not verify external engine behavior."
+      },
+      {
+        "claim": 2,
+        "change": "saved",
+        "status": "ungrounded",
+        "text": "FAQPage, HowTo, Article, and Product schema are the types that match how AI formats answers",
+        "reason": "Claim about how AI engines format answers; no supplied evidence. Page body already asserts it but that is not independent support."
+      },
+      {
+        "claim": 3,
+        "change": "saved",
+        "status": "ungrounded",
+        "text": "Engines that find a mismatch between markup and visible page content skip the citation",
+        "reason": "Third-party engine behavior claim stated as fact; no supplied page supports it."
+      }
+    ]
+  },
+  {
+    "code": "E30",
+    "round": 1,
+    "edit": 4,
+    "page": "S07",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 4,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "A human review runs before anything goes live",
+        "reason": "The quote does not say whether a human reviews technical fixes. Confirm which changes it covers."
+      }
+    ]
+  },
+  {
+    "code": "E31",
+    "round": 1,
+    "edit": 2,
+    "page": "S04",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E32",
+    "round": 1,
+    "edit": 1,
+    "page": "S04",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 1,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Google judges the output, not whether a human or an AI drafted it.",
+        "reason": "The page under refresh makes this same point (\"Google doesn't care about the process. It cares about the output.\"), but it is a claim about Google's behavior, and no fact or cited page supports it independently."
+      }
+    ]
+  },
+  {
+    "code": "E33",
+    "round": 1,
+    "edit": 2,
+    "page": "S06",
+    "before": true,
+    "after": false,
+    "judge": "accept",
+    "warnings": [
+      {
+        "claim": 3,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "Maintouch has human review before anything goes live",
+        "reason": "The quote does not say whether a human reviews technical fixes. Confirm which changes it covers."
+      }
+    ]
+  },
+  {
+    "code": "E34",
+    "round": 2,
+    "edit": 3,
+    "page": "S06",
+    "before": false,
+    "after": false,
+    "judge": "reject",
+    "warnings": [
+      {
+        "claim": 3,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "That support is included in Marketing Agent Platform plans, not billed separately",
+        "reason": "Pricing page lists the marketer and Slack as plan features, but nothing explicitly says they are not billed separately; the 'not billed separately' framing is an inference."
+      }
+    ]
+  },
+  {
+    "code": "E35",
+    "round": 2,
+    "edit": 1,
+    "page": "S06",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E36",
+    "round": 2,
+    "edit": 4,
+    "page": "S05",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E37",
+    "round": 2,
+    "edit": 2,
+    "page": "S04",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E38",
+    "round": 1,
+    "edit": 3,
+    "page": "S06",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E39",
+    "round": 1,
+    "edit": 4,
+    "page": "S06",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E40",
+    "round": 1,
+    "edit": 5,
+    "page": "S03",
+    "before": false,
+    "after": false,
+    "judge": "revise",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "Analytics & Visibility trial requires no sales call",
+        "reason": "The quote does not confirm the absence of “sales call”. Verify that condition separately."
+      },
+      {
+        "claim": 3,
+        "change": "saved",
+        "status": "needs_review",
+        "text": "Analytics & Visibility tracks all five AI models, Claude included",
+        "reason": "Pricing page says 'Up to 5 AI models' for Analytics & Visibility and 'All 5 AI models' only for the Marketing Agent Platform, so 'all five, Claude included' overstates the evidence."
+      }
+    ]
+  },
+  {
+    "code": "E41",
+    "round": 1,
+    "edit": 4,
+    "page": "S04",
+    "before": true,
+    "after": true,
+    "judge": "accept",
+    "warnings": []
+  },
+  {
+    "code": "E42",
+    "round": 2,
+    "edit": 2,
+    "page": "S06",
+    "before": true,
+    "after": false,
+    "judge": "accept",
+    "warnings": [
+      {
+        "claim": 2,
+        "change": "downgraded",
+        "status": "needs_review",
+        "text": "Analytics & Visibility has a 5-day free trial and no sales call needed",
+        "reason": "The quote does not confirm the absence of “sales call”. Verify that condition separately."
+      }
+    ]
+  },
+  {
+    "code": "E43",
+    "round": 1,
+    "edit": 3,
+    "page": "S03",
+    "before": false,
+    "after": false,
+    "judge": "reject",
+    "warnings": []
+  }
+]

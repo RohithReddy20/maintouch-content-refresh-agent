@@ -1,0 +1,145 @@
+{
+  "protocol": "Separate diagnostic pairs, built after the first scope revision. Repeated formats are correlated.",
+  "initialCommit": "b8305ed99daef6acf6d68b3913439c88ca6853a9",
+  "casesSha256": "955350595515bb466bda263ceed0754fd2a43389583daa6b601ca47f24e7e104",
+  "initialMismatches": {
+    "bullet": {
+      "review": [
+        "listing text versus photography",
+        "update with a passive construction",
+        "an explicit editor",
+        "person as approver",
+        "a verifier missed the assurance entirely",
+        "annual billing",
+        "monthly fee with a comma",
+        "lowercase package",
+        "price in front",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": [
+        "cohort shrinks or expands",
+        "extra statement alongside a repeated one",
+        "predicate changed"
+      ]
+    },
+    "emphasis": {
+      "review": [
+        "listing text versus photography",
+        "update with a passive construction",
+        "an explicit editor",
+        "person as approver",
+        "a verifier missed the assurance entirely",
+        "annual billing",
+        "monthly fee with a comma",
+        "lowercase package",
+        "price in front",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": [
+        "cohort shrinks or expands",
+        "extra statement alongside a repeated one",
+        "predicate changed"
+      ]
+    },
+    "plain": {
+      "review": [
+        "listing text versus photography",
+        "update with a passive construction",
+        "an explicit editor",
+        "person as approver",
+        "a verifier missed the assurance entirely",
+        "annual billing",
+        "monthly fee with a comma",
+        "lowercase package",
+        "price in front",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": [
+        "cohort shrinks or expands",
+        "extra statement alongside a repeated one",
+        "predicate changed"
+      ]
+    },
+    "spacing": {
+      "review": [
+        "listing text versus photography",
+        "update with a passive construction",
+        "an explicit editor",
+        "person as approver",
+        "a verifier missed the assurance entirely",
+        "annual billing",
+        "monthly fee with a comma",
+        "lowercase package",
+        "price in front",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": [
+        "cohort shrinks or expands",
+        "extra statement alongside a repeated one",
+        "predicate changed"
+      ]
+    }
+  },
+  "firstRevisionMismatches": {
+    "bullet": {
+      "review": [
+        "an explicit editor",
+        "person as approver",
+        "lowercase package",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": []
+    },
+    "emphasis": {
+      "review": [
+        "an explicit editor",
+        "person as approver",
+        "lowercase package",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": []
+    },
+    "plain": {
+      "review": [
+        "an explicit editor",
+        "person as approver",
+        "lowercase package",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": []
+    },
+    "spacing": {
+      "review": [
+        "an explicit editor",
+        "person as approver",
+        "lowercase package",
+        "separate restrictions in one row",
+        "extra statement alongside a repeated one",
+        "an absolute survey count",
+        "an old result attributed to a later year"
+      ],
+      "pass": []
+    }
+  }
+}

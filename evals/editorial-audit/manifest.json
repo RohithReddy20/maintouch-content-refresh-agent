@@ -1,0 +1,116 @@
+{
+  "protocol": "mt-editorial-v1",
+  "commit": "b8305ed99daef6acf6d68b3913439c88ca6853a9",
+  "files": {
+    "rounds/round-1/golden-set.json": "4d051e981e2e454306d5c3f3471ced9f06b0a0611e13e774ec5cbed19af00681",
+    "rounds/round-2/golden-set.json": "3716f9c264340c263a9e071d25db4bab8331cd21555c293dd30c405edb4645c8",
+    "editorial-audit/rubric.md": "c6230d03303dd31a218fbe396799910a9ce9808543d9e03657832be46694fef0"
+  },
+  "sources": [
+    {
+      "key": "S01",
+      "url": "https://maintouch.com/",
+      "savedUtc": "2026-12-04T11:47:30.506Z",
+      "contentHash": "dd09b33c2baf6e2350fbc89a24dc256acacd28271bae6b4a500e637825fc0f92",
+      "markdownSha256": "dd09b33c2baf6e2350fbc89a24dc256acacd28271bae6b4a500e637825fc0f92"
+    },
+    {
+      "key": "S02",
+      "url": "https://maintouch.com/about",
+      "savedUtc": "2026-12-04T11:48:07.651Z",
+      "contentHash": "710416ac2e0b13599236aad46730ea992551544d90cdeee9dff21b058ea458b2",
+      "markdownSha256": "710416ac2e0b13599236aad46730ea992551544d90cdeee9dff21b058ea458b2"
+    },
+    {
+      "key": "S03",
+      "url": "https://maintouch.com/blogs/best-generative-engine-optimization-tools",
+      "savedUtc": "2026-12-04T11:48:40.178Z",
+      "contentHash": "d550797b661528827f71df11405d4ced841a26580340d6be032ef0174cb6dfd4",
+      "markdownSha256": "d550797b661528827f71df11405d4ced841a26580340d6be032ef0174cb6dfd4"
+    },
+    {
+      "key": "S04",
+      "url": "https://maintouch.com/blogs/does-google-penalize-ai-generated-content",
+      "savedUtc": "2026-12-04T11:49:47.4Z",
+      "contentHash": "a5ff393a86d4bf6013923eb5fe7bf09c629b20ec519b2dbc7cf2cca3950d648c",
+      "markdownSha256": "a5ff393a86d4bf6013923eb5fe7bf09c629b20ec519b2dbc7cf2cca3950d648c"
+    },
+    {
+      "key": "S05",
+      "url": "https://maintouch.com/blogs/how-to-do-seo-yourself",
+      "savedUtc": "2026-12-04T11:48:31.598Z",
+      "contentHash": "2d76bd25365985a51401266bd2bb356fa40a2cdf5aecf3f76daf74cd072e50ca",
+      "markdownSha256": "2d76bd25365985a51401266bd2bb356fa40a2cdf5aecf3f76daf74cd072e50ca"
+    },
+    {
+      "key": "S06",
+      "url": "https://maintouch.com/blogs/profound-aeo-vs-alternatives",
+      "savedUtc": "2026-12-04T11:49:17.053Z",
+      "contentHash": "b53f365293965be46d8d2896a3c8df02ea50ba934b63aa7d955a60dd270ac428",
+      "markdownSha256": "b53f365293965be46d8d2896a3c8df02ea50ba934b63aa7d955a60dd270ac428"
+    },
+    {
+      "key": "S07",
+      "url": "https://maintouch.com/blogs/structured-data-for-ai-search",
+      "savedUtc": "2026-12-04T11:49:50.058Z",
+      "contentHash": "b796bf5824453b4ed2c44b2c2a42aac67bfc582bf0b224892e1564be3a18864b",
+      "markdownSha256": "b796bf5824453b4ed2c44b2c2a42aac67bfc582bf0b224892e1564be3a18864b"
+    },
+    {
+      "key": "S08",
+      "url": "https://maintouch.com/integrations/gsc",
+      "savedUtc": "2026-12-04T11:50:39.318Z",
+      "contentHash": "6773e48171bd3528f92d5fd4da59841a829813bc588136f59369514a7a912667",
+      "markdownSha256": "6773e48171bd3528f92d5fd4da59841a829813bc588136f59369514a7a912667"
+    },
+    {
+      "key": "S09",
+      "url": "https://maintouch.com/marketing-agents",
+      "savedUtc": "2026-12-04T11:47:51.658Z",
+      "contentHash": "3197f5ed77fdbe9fd48c761d77ee9bdfa663f628dd3f6be816e262f9aeb052fa",
+      "markdownSha256": "3197f5ed77fdbe9fd48c761d77ee9bdfa663f628dd3f6be816e262f9aeb052fa"
+    },
+    {
+      "key": "S10",
+      "url": "https://maintouch.com/platform/content-agent",
+      "savedUtc": "2026-12-04T11:47:56.634Z",
+      "contentHash": "2838abe951b40facfbb3ac9c3282b70ef560b1bba1e2b558b2dcab9d34bff647",
+      "markdownSha256": "2838abe951b40facfbb3ac9c3282b70ef560b1bba1e2b558b2dcab9d34bff647"
+    },
+    {
+      "key": "S11",
+      "url": "https://maintouch.com/platform/content-refresh",
+      "savedUtc": "2026-12-04T11:47:57.655Z",
+      "contentHash": "76a185e9620b03f424e848f8e156fedf492d74e9908b823d12a257d76d1e792b",
+      "markdownSha256": "76a185e9620b03f424e848f8e156fedf492d74e9908b823d12a257d76d1e792b"
+    },
+    {
+      "key": "S12",
+      "url": "https://maintouch.com/platform/keyword-data",
+      "savedUtc": "2026-12-04T11:47:55.59Z",
+      "contentHash": "a2b48f0e919d73480fea5882fc3a49e288dff779f980701287d85e2b4e96d200",
+      "markdownSha256": "a2b48f0e919d73480fea5882fc3a49e288dff779f980701287d85e2b4e96d200"
+    },
+    {
+      "key": "S13",
+      "url": "https://maintouch.com/platform/technical-seo",
+      "savedUtc": "2026-12-04T11:48:00.642Z",
+      "contentHash": "885d1b6c4c2878169e24ab7cc98286a1c8995541ec6c6180f1ae3f1ca151573a",
+      "markdownSha256": "885d1b6c4c2878169e24ab7cc98286a1c8995541ec6c6180f1ae3f1ca151573a"
+    },
+    {
+      "key": "S14",
+      "url": "https://maintouch.com/pricing",
+      "savedUtc": "2026-12-04T11:47:38.958Z",
+      "contentHash": "6d19204a5739bfa610c69e0f8fb5c8bac2ec82c3f09d411a16408e15f2bfb7c5",
+      "markdownSha256": "6d19204a5739bfa610c69e0f8fb5c8bac2ec82c3f09d411a16408e15f2bfb7c5"
+    },
+    {
+      "key": "S15",
+      "url": "https://maintouch.com/solutions/dev-tools",
+      "savedUtc": "2026-12-04T11:48:02.689Z",
+      "contentHash": "7a8cd0d06e778bb9006bd9c18ef6763b6a052890ef9ba26ae704ec9db1fdaf1c",
+      "markdownSha256": "7a8cd0d06e778bb9006bd9c18ef6763b6a052890ef9ba26ae704ec9db1fdaf1c"
+    }
+  ]
+}

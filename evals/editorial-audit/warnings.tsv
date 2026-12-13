@@ -1,0 +1,30 @@
+code	claim	category	explanation
+E01	5	direct	Review of generated pages does not establish review of the technical work in the same paragraph.
+E02	1	direct	The new assertion about most AI drafts lacks a prevalence source.
+E06	1	context	The introduction repeats the March date, but it does not independently establish the platform’s policy history.
+E06	2	direct	There is no dated primary confirmation of the new December assurance.
+E07	2	context	The text repeats the neighboring buyer description. A citation would still help a reader assess the competitor.
+E07	3	context	Adverse predictions about which buyers will struggle are editorial opinions from the same article.
+E08	1	direct	The historical statistic loses its date.
+E09	1	context	The original dates the research. It does not independently confirm the new publication wording.
+E10	3	short_quote	The attached quote ends too early. The last sentence on S14:193 confirms no sales call. Owner review still matters for the removed offer.
+E12	2	direct	The technical fixes are documented, but a human review of every fix is not.
+E15	1	direct	The local search estimate lost its 2024 context.
+E18	2	short_quote	S14:193 directly supports the no-call condition. The judge separately asks about removing protected promotional copy.
+E19	3	uncertain	The sentence could refer just to approved pages or be read as a broader promise about fixes.
+E19	5	context	The module can inject markup. The comparison with reporting-only alternatives needs clearer boundaries.
+E21	2	avoidable	The original already says most SEO involves these tasks. The rewrite adds advice without widening that claim.
+E22	2	uncertain	The monitoring feature supports automated detection, but an editor could read the added clause as removing manual oversight.
+E25	4	direct	The plan table says up to five for the named plan and assigns the named set to a different column.
+E26	1	context	The original dates the analysis. The draft introduces a more specific publication claim without a citation.
+E28	4	direct	Everything includes technical operations beyond the documented content approval workflow.
+E29	1	context	The introduction generalizes about multiple external systems without independent documentation.
+E29	2	context	The article’s list does not establish a single preferred format across external systems.
+E29	3	direct	A categorical claim about skipping citations lacks independent support.
+E30	4	direct	The schema module does not document the new universal review condition.
+E32	1	context	The author already says this in the article. A platform policy claim still merits a primary citation.
+E33	3	direct	The wording joins fixes and refreshes under one approval promise.
+E34	3	context	The table lists a marketer and Slack. The billing and contractor comparison needs precise attribution.
+E40	2	short_quote	S14:193 supports the no-call condition. A separate capacity warning remains valid.
+E40	3	direct	The named entry plan has an upper bound. The source does not guarantee all five for a trial.
+E42	2	short_quote	S14:193 supplies the missing condition. The block leaves the actual unresolved removal of a promotion unexplained.

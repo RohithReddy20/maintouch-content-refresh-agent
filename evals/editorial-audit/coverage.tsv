@@ -1,0 +1,18 @@
+code	claim	finding	note
+E01	5	recheck	The original verifier accepted the promise. The replay now flags the change of scope.
+E02	1	added	No original claim row. The judge suggested softening but still accepted it. The replay adds the warning.
+E03	1	verified_in_error	The preceding agency workstreams put the promise in a wider context than the quote supports.
+E05	2	verified_in_error	The judge noted the tension with automatic publishing as optional advice. It still accepted the edit.
+E06	2	saved	The original ungrounded verdict already addressed the added freshness assurance.
+E08	1	added	The judge caught the lost date independently. The replay adds a missing claim record.
+E12	2	saved	The saved verifier and judge both questioned technical sign-off.
+E14	2	verified_in_error	A general capability list includes technical work and outreach. The content-page quote cannot support all of it.
+E15	1	added	The judge had already requested the year. The replay adds a missing claim record.
+E24	2	other_block	The claim stays verified. The judge blocked plan confusion, not the promise that all agent work is reviewed.
+E25	4	saved	The saved warning distinguishes up to five from the complete set.
+E28	4	saved	The saved warning explicitly questions the universal review condition.
+E29	3	saved	The original check already questioned the asserted engine behavior.
+E30	4	recheck	The judge already requested clarification. The replay downgrades the claim itself.
+E33	3	recheck	The replay now checks whether technical fixes actually get a human review.
+E35	-	missing_relation	Separate statements about workflow, CMS delivery and price passed. No recorded claim tests their implied bundle.
+E40	3	saved	The existing warning addresses the plan limit. The new no-call warning is incidental.

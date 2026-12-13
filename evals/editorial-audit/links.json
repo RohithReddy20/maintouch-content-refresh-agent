@@ -1,0 +1,56 @@
+[
+  {
+    "key": "S16",
+    "url": "https://maintouch.com/blogs/ai-citation-visibility-optimization",
+    "savedUtc": "2026-12-04T11:50:34.091Z",
+    "contentHash": "1d8f1987f1fa9d360270f76aac2ce214efb4045249995ff146158c3683a9718c",
+    "markdownSha256": "1d8f1987f1fa9d360270f76aac2ce214efb4045249995ff146158c3683a9718c",
+    "status": 200,
+    "title": "Get Cited in AI Answers: December 2026 | Maintouch"
+  },
+  {
+    "key": "S17",
+    "url": "https://maintouch.com/blogs/ai-seo-tools-compared",
+    "savedUtc": "2026-12-04T11:50:23.12Z",
+    "contentHash": "3503ef909906e986d76ab801a9ba79361a87a9893d9870016fc678eb415a566e",
+    "markdownSha256": "3503ef909906e986d76ab801a9ba79361a87a9893d9870016fc678eb415a566e",
+    "status": 200,
+    "title": "AI SEO Tools Ranked for December 2026 | Maintouch"
+  },
+  {
+    "key": "S18",
+    "url": "https://maintouch.com/blogs/geo-aeo-llm-seo-which-first",
+    "savedUtc": "2026-12-04T11:50:18.717Z",
+    "contentHash": "443a0c8adc34633fcce2590c653922505e892e035adc7e21a3f531b9f6465fe0",
+    "markdownSha256": "443a0c8adc34633fcce2590c653922505e892e035adc7e21a3f531b9f6465fe0",
+    "status": 200,
+    "title": "GEO vs AEO vs LLM SEO Explained"
+  },
+  {
+    "key": "S19",
+    "url": "https://maintouch.com/blogs/refresh-vs-new-content-improve-rankings",
+    "savedUtc": "2026-12-04T11:50:31.898Z",
+    "contentHash": "d662757abdc667aa3f2c9352d4de2df7ea4deed226fb5ffd2ef1042e579f814a",
+    "markdownSha256": "d662757abdc667aa3f2c9352d4de2df7ea4deed226fb5ffd2ef1042e579f814a",
+    "status": 200,
+    "title": "Refresh Blog Posts or Write New Content? | Maintouch"
+  },
+  {
+    "key": "S20",
+    "url": "https://maintouch.com/blogs/schema-drift-ai-search",
+    "savedUtc": "2026-12-04T11:50:38.337Z",
+    "contentHash": "b59d2bb4733c20ff07e7efc1b0e1710a6abadaddbd9317a454f43cb920cbc8e9",
+    "markdownSha256": "b59d2bb4733c20ff07e7efc1b0e1710a6abadaddbd9317a454f43cb920cbc8e9",
+    "status": 200,
+    "title": "How Schema Drift Hurts Citations | Maintouch"
+  },
+  {
+    "key": "S21",
+    "url": "https://maintouch.com/blogs/schema-markup-ai-citations",
+    "savedUtc": "2026-12-04T11:48:55.898Z",
+    "contentHash": "2f4ea2926528182cc572e7733054a51523df091acc354a5a977f0840dc22d2b8",
+    "markdownSha256": "2f4ea2926528182cc572e7733054a51523df091acc354a5a977f0840dc22d2b8",
+    "status": 200,
+    "title": "What Is Schema Markup? AI Search Guide | Maintouch"
+  }
+]
