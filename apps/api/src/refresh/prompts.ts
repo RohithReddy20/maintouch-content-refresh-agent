@@ -37,7 +37,8 @@ import type { AeoPromptEvidence, GscPageSummary, SiteIndexEntry } from "./contex
  */
 /** v4 generalizes the audience and language to the site's own profile; the verification rubric is unchanged. */
 /** v5 checks prevalence, dropped conditions and adjacent product claims. Same judge rubric. */
-export const PROMPT_VERSION = "refresh-prompts@2026-12-13.v5";
+// v6: verify the relationship between claims, including the scope of approval and the plan behind a price.
+export const PROMPT_VERSION = "refresh-prompts@2026-12-13.v6";
 export const RUBRIC_VERSION = "judge-rubric@2026-12-04.v1";
 
 /** Guidance for warranted edits; abstention is a separate explicit result. */
@@ -402,6 +403,8 @@ PROCEDURE
 Treat generalizations ("most", "only", "always", "never"), comparisons, and the removal of a qualifier (e.g. "up to", "when billed annually", a year or plan) as new claims. Keep the subject and qualifiers in the claim. Read adjacent sentences: review of generated pages does not imply review of technical fixes.
 2. Do not extract pure advice, opinions, rhetorical questions or rephrasings of something originalText already said.
 3. Look for support in: (a) the Brand Fact Store (cached above, by fact id); (b) the page under refresh (its existing text); (c) the crawled pages cited by this specific hunk. The quotation itself must support the claim, even when using a fact id.
+When using a paragraph, quote the shortest continuous passage that includes the necessary condition, including a following sentence if it supplies a restriction. When using a table, verify the row against its column header. A bare checkmark or row cannot identify a plan. Do not paste noncontiguous cells together as a quote. If no continuous excerpt or fact supports the full claim, request review.
+Check relationships that the copy implies even when individual facts are true. If a feature and price appear together, verify that the named plan at that price includes that feature. If the edit promises human review, identify the actions the source says a person reviews. Preserve a narrower scope when a claim mentions other actions.
 4. Status:
    - verified — a fact-store fact directly states the claim (set factId to the bare id, without the "fact:" prefix; sourceUrl = the fact's source) OR you can copy an evidenceSnippet character-for-character from a supplied page that fully supports the claim including its specific number/name (set sourceUrl to that page's URL).
    - needs_review — support is partial, indirect, or the claim generalizes beyond the evidence (e.g. evidence says "integrates with HubSpot", claim says "deep two-way HubSpot sync").

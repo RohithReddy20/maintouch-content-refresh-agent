@@ -513,6 +513,12 @@ export function recheckClaimEvidence(
     if (c.status !== "verified") return c;
     const snippet = c.evidenceSnippet;
     const current = c.sourceUrl ? currentPages?.get(urlKey(c.sourceUrl, selfUrl ?? c.sourceUrl)) : undefined;
+    if (currentPages && current === undefined) {
+      return {
+        ...c, evidenceVerbatim: false, status: "needs_review", downgradedFrom: "verified",
+        reasoning: "The source is missing or its latest scan failed. Check the source before approving. Verifier said: " + c.reasoning,
+      };
+    }
     if (snippet && current !== undefined && !containsVerbatim(current, snippet)) {
       return {
         ...c, evidenceVerbatim: false, status: "needs_review", downgradedFrom: "verified",

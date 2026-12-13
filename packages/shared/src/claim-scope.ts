@@ -1,4 +1,5 @@
 /** Conservative English review signals. These can request a human decision, never verify text. */
+import { planEvidenceWarning } from "./plan-evidence.js";
 import type { ClaimVerification, RefreshHunk } from "./schemas.js";
 import { maskMarkdownCode, normalizeForMatch, stripMarkdown } from "./text.js";
 
@@ -6,8 +7,8 @@ const plain = (text: string) => stripMarkdown(maskMarkdownCode(text));
 const normalized = (text: string) => normalizeForMatch(plain(text)).replace(/[.!?;]+$/, "");
 const words = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 const FIXES = /\b(?:technical (?:seo )?(?:fixes|changes|updates)|one-click fixes|fix(?:es|ing)? (?:broken )?metadata)\b/;
-const REVIEW = /\bhuman (?:reviews?|reviewers?|approval)\b/;
-const BROAD = /\b(?:anything|everything|all changes|all updates|all fixes)\b/;
+const REVIEW = /\b(?:humans? (?:reviews?|reviewers?|approval|sign[- ]off|approves?)|(?:editors?|moderators?|reviewers?|person|people|staff member) (?:checks?|reviews?|approves?|vets?|signs? off)|(?:checked|reviewed|approved) by (?:an? )?(?:human|person|editor|moderator|reviewer))\b/;
+const BROAD = /\b(?:anything|everything|all (?:changes|updates|fixes|work|submissions|uploads)|every (?:change|update|fix|submission|upload))\b/;
 const LIMITS = /\b(?:up to|at most|at least|starting (?:at|from)|starts? (?:at|from)|as low as|from(?= *[$£€₹])|(?:when |if )?(?:billed |paid )?annually|annual billing|annual plans? only|per (?:user|seat))\b/g;
 const PLAN = /\b(?:free|starter|basic|standard|plus|pro|premium|business|enterprise|team|growth|professional|unlimited)\b/g;
 const PLAN_CONTEXT = /\b(?:plans?|tiers?|customers?|users?|subscribers?|accounts?|members?)\b/;
@@ -41,12 +42,30 @@ function technicalReview(text: string, draft: string): boolean {
   return REVIEW.test(text) && (FIXES.test(text) || (BROAD.test(text) && FIXES.test(draft)));
 }
 
+function broadReview(text: string) {
+  return REVIEW.test(text) && BROAD.test(text);
+}
+
+/** Only a few interchangeable verbs. The subject, quantity, negation, object and conditions
+ * must all remain identical. This does not clear an existing verifier warning. */
+function sameMajority(text: string, originals: string[]): boolean {
+  const canonical = (value: string) => value
+    .replace(/\bcome in (?=(?:by|via|online|through|from)\b)/g, "arrive ")
+    .replace(/\bsign up (?=(?:by|via|online|through|for|at)\b)/g, "register ");
+  return text.startsWith("most ") && originals.some(original =>
+    original.startsWith("most ") && canonical(original) === canonical(text));
+}
+
 /** A real quotation may still refer to a different audience, obligation or product. */
 export function scopeMismatch(claim: string, snippet: string, draft: string): string | null {
   const text = normalized(claim);
   const quote = normalized(snippet);
   if (technicalReview(text, normalized(draft)) && !FIXES.test(quote)) {
     return "The quote does not say whether a human reviews technical fixes. Confirm which changes it covers.";
+  }
+  if (broadReview(text) && !quote.includes(normalized(draft)) &&
+      !sentences(snippet).some(part => normalized(part) === text)) {
+    return "The quote may cover a narrower review process. Name the work a person actually checks before promising review of everything.";
   }
   const stated = planNames(text);
   const supported = planNames(quote);
@@ -91,13 +110,24 @@ function sentences(text: string): string[] {
 }
 
 /** Match a retained statistic to the sentence that originally dated it, even across a rephrase. */
-function missingYear(before: string[], text: string): string | undefined {
-  const percentages = (s: string) => [...s.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)/g)].map((m) => m[1]!);
-  const values = percentages(text);
-  if (!values.length || /\b(?:19|20)\d{2}\b/.test(text)) return;
+function measurements(text: string) {
+  const values = [...text.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)/g)].map(m => `${m[1]}%`);
+  for (const match of text.matchAll(/(?<![$£€₹.,\w])(\d{1,3}(?:,\d{3})+|\d+)\s+(responses|participants|visits|subscribers|respondents|users|customers|entries|members|orders|households|people|attendees)\b/g)) {
+    values.push(match[1]!.replaceAll(",", "") + " " + match[2]);
+  }
+  return values;
+}
+
+const YEARS = /\b(?:19|20)\d{2}\b/g;
+function displacedYear(before: string[], text: string): string | undefined {
+  const values = measurements(text);
+  if (!values.length) return;
+  const currentYears: readonly string[] = text.match(YEARS) ?? [];
   for (const original of before) {
-    const year = original.match(/\b(?:19|20)\d{2}\b/)?.[0];
-    if (year && percentages(original).some((v) => values.includes(v))) return year;
+    const originalYears = original.match(YEARS);
+    if (originalYears?.length !== 1) continue;
+    const year = originalYears[0]!;
+    if (!currentYears.includes(year) && measurements(original).some(value => values.includes(value))) return year;
   }
 }
 
@@ -117,18 +147,30 @@ export function missedScopeClaims(hunk: RefreshHunk, hunkIndex: number, claims: 
     const text = normalized(sentence);
     if (!text || unchanged.has(text) || sentence.endsWith("?")) continue;
     unchanged.add(text);
-    const signal = assertion(text);
-    // A neighboring clause may have changed while the assertion remained verbatim.
-    if (signal && text.split(/, (?:and |but )?/).some((part) =>
-      part.length >= 12 && assertion(part) === signal && before.some((old) => old.includes(part)))) continue;
+    // An unchanged clause must not hide a second, newly added assertion.
+    const pieces = text.split(/,\s+(?:(?:and|but)\s+)?|\s+(?:and|but)\s+(?=(?:most|every|all|only|never|always)\b)/u);
+    const fresh = pieces.find(part => {
+      const word = assertion(part);
+      if (!word) return false;
+      if (pieces.length > 1 && part.length >= 12 && before.some(old => old.includes(part))) return false;
+      if (word === "most" && sameMajority(part, before)) return false;
+      return !covered.some(claim => covers(part, claim) && assertion(claim) === word);
+    });
+    const signal = fresh ? assertion(fresh) : undefined;
+    const bundle = planEvidenceWarning(sentence, claims);
+    const approval = broadReview(text) || technicalReview(text, draft);
     let reason: string | undefined;
-    const year = missingYear(before, text);
+    const year = displacedYear(before, text);
     if (year) {
       reason = "The original dated this statistic to " + year + ". Restore the year or check for newer evidence.";
+    } else if (bundle) {
+      reason = bundle;
     } else if (signal) {
       reason = `Check the “${signal}” wording. No source was tied to this assertion.`;
     } else if (technicalReview(text, draft)) {
       reason = "Confirm whether human review also covers technical fixes.";
+    } else if (broadReview(text)) {
+      reason = "Check which actions a person reviews. A promise covering everything needs a source.";
     } else if (/\d/.test(text)) {
       for (const original of before) {
         const removed = original.match(LIMITS)?.find((limit) => !text.includes(limit));
@@ -139,8 +181,13 @@ export function missedScopeClaims(hunk: RefreshHunk, hunkIndex: number, claims: 
       }
     }
     if (!reason || covered.some((claim, index) => {
-      if (year) return claim === text && claims[index]!.status !== "verified";
-      return covers(text, claim) && (!signal || assertion(claim) === signal);
+      if (year) return claim === text && (claims[index]!.status !== "verified" ||
+        (!!text.match(YEARS) && normalized(claims[index]!.evidenceSnippet ?? "").includes(text)));
+      if (bundle) return claim === text && claims[index]!.status !== "verified";
+      if (signal) return claim === text;
+      if (approval && !signal) return (broadReview(claim) || technicalReview(claim, draft)) &&
+        (covers(text, claim) || claims[index]!.status !== "verified" && BROAD.test(claim) && BROAD.test(text));
+      return covers(text, claim);
     })) continue;
     extra.push({
       hunkIndex, claim: sentence, claimType: year ? "date" : "other", status: "needs_review", factId: null, sourceUrl: null,

@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { DraftOutput, RefreshHunk } from "@maintouch/shared";
 import { MockProvider } from "../llm/mock.js";
 import { draftHunks, draftPromptInput, type RepairOutput } from "./drafter.js";
-import { buildDraftPrompt, DRAFTER_SYSTEM, PROMPT_VERSION } from "./prompts.js";
+import { buildDraftPrompt, DRAFTER_SYSTEM, PROMPT_VERSION, VERIFIER_SYSTEM } from "./prompts.js";
 import { AEO_PROMPT_TEXT, cannedDraft, memoryContext, SNIPPETS, STRIKING_QUERY } from "./test-fixtures.js";
 
 const NOW = new Date("2026-12-04T09:00:00Z");
 const meta = { workspaceId: "ws", refreshRunId: "run", runStepId: "step" };
+
+it("keeps quotation scope explicit for conditions, table headings and combined assertions", () => {
+  expect(VERIFIER_SYSTEM).toContain("following sentence");
+  expect(VERIFIER_SYSTEM).toContain("column header");
+  expect(VERIFIER_SYSTEM).toContain("noncontiguous cells");
+  expect(VERIFIER_SYSTEM).toContain("named plan at that price");
+  expect(VERIFIER_SYSTEM).toContain("actions the source says a person reviews");
+});
 
 describe("buildDraftPrompt", () => {
   const ctx = memoryContext();
@@ -62,7 +70,7 @@ describe("buildDraftPrompt", () => {
   });
 
   it("retains the prior evidence guards while generalizing the website audience", () => {
-    expect(PROMPT_VERSION).toBe("refresh-prompts@2026-12-13.v5");
+    expect(PROMPT_VERSION).toBe("refresh-prompts@2026-12-13.v6");
     expect(DRAFTER_SYSTEM).toContain("KEEP the source's original year");
     expect(DRAFTER_SYSTEM).toContain("Pricing and offer copy is locked");
     expect(DRAFTER_SYSTEM).toContain("AT MOST 2 sentences");
