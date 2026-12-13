@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateTime } from "$lib/format";
   import type { Attachment } from "svelte/attachments";
   import type { ClaimView } from "$lib/api";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
@@ -35,7 +36,7 @@
 
 <ol class="claims">
   {#each items as { claim: c, n } (c.id)}
-    <li class="claim" class:on={active === c.id} data-testid="claim" data-status={c.status} {@attach track(c.id)}>
+    <li id={"claim-" + c.id} tabindex="-1" class="claim" class:on={active === c.id} data-testid="claim" data-status={c.status} {@attach track(c.id)}>
       <span class="n num" aria-hidden="true">{n}</span>
       <div class="body">
         <p class="head">
@@ -45,15 +46,26 @@
         {#if c.sourceUrl || c.evidenceSnippet}
           <p class="source">
             {#if c.sourceUrl}<span class="url"><ExternalLink href={c.sourceUrl}>{shortUrl(c.sourceUrl)}</ExternalLink></span>{/if}
-            {#if c.evidenceSnippet}<span class="snippet" title={c.evidenceSnippet}>“{c.evidenceSnippet}”</span>{/if}
+            {#if c.sourceCrawledAt}<span class="meta">Source saved {dateTime(c.sourceCrawledAt)}</span>{/if}
+            {#if c.evidenceSnippet}
+              {#if !c.evidenceVerbatim}
+                <strong class="review">Could not confirm this quote in the source</strong>
+              {:else if c.downgradedFrom}
+                <strong class="review">Quote found · Check what it supports</strong>
+              {/if}
+              <span class="snippet">“{c.evidenceSnippet}”</span>
+            {/if}
           </p>
         {/if}
         {#if c.status !== "verified" && (c.reasoning || c.downgradedFrom || c.origin === "deterministic")}
-          <p class="why">
-            {#if c.downgradedFrom}Downgraded from {CLAIM_STATUS_LABELS[c.downgradedFrom].toLowerCase()}.{" "}{/if}
-            {#if c.origin === "deterministic"}Raised by the number and name check.{" "}{/if}
-            {c.reasoning}
-          </p>
+          {@const [reason = "", ...notes] = c.reasoning.split(" Verifier said: ")}
+          <p class="why">{reason.replace(/^\[deterministic\] downgraded verified → needs_review: /, "")}</p>
+          {#if notes.length}
+            <details class="why">
+              <summary>Original verifier reasoning</summary>
+              <p>{notes.join(" Verifier said: ")}</p>
+            </details>
+          {/if}
         {/if}
       </div>
     </li>
@@ -71,7 +83,8 @@
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr);
     gap: var(--s-2);
-    padding: 6px var(--s-2) 6px 0;
+    padding: 12px var(--s-2) 12px 0;
+    scroll-margin-block: 96px;
     border-top: 1px solid var(--line);
     border-radius: var(--r-1);
     transition: background-color var(--d-hover) var(--ease-out);
@@ -140,26 +153,19 @@
   }
   .source {
     display: flex;
-    gap: var(--s-2);
+    flex-direction: column;
+    gap: 4px;
     min-width: 0;
     padding-left: calc(92px + var(--s-2));
     font-size: var(--t-meta);
     line-height: var(--lh-meta);
     color: var(--text-2);
-  }
-  .url {
-    flex: none;
-    max-width: 45%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .snippet {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    border-left: 2px solid var(--line-strong);
+    padding-left: 10px;
+    line-height: 1.55;
   }
   .why {
     padding-left: calc(92px + var(--s-2));
@@ -167,6 +173,11 @@
     line-height: var(--lh-meta);
     color: var(--text-2);
     max-width: var(--measure);
+  }
+  .why summary {
+    cursor: pointer;
+    min-height: 28px;
+    padding-block: 4px;
   }
   @media (max-width: 599px) {
     .head {
@@ -177,19 +188,6 @@
     .why {
       padding-left: 0;
     }
-    .source {
-      flex-direction: column;
-      gap: 0;
-    }
-    .url {
-      max-width: 100%;
-    }
-    .snippet {
-      white-space: normal;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      -webkit-box-orient: vertical;
-    }
   }
+  @media (pointer: coarse) { .url :global(a) { display: inline-flex; align-items: center; min-height: 40px; } }
 </style>

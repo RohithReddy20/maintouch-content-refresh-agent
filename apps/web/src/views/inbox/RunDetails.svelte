@@ -33,23 +33,28 @@
   {/if}
 
   <section>
-    <h4 id="{uid}-cost">LLM cost {usd(detail.cost.totalUsd)}{detail.cost.costIsEstimate ? ", estimated" : ""}</h4>
+    <h4 id="{uid}-cost">Model usage for this refresh</h4>
     {#if detail.cost.byPurpose.length}
+      <p class="muted">Excludes site setup and visibility checks. {detail.cost.costIsEstimate
+        ? "Estimates use reference rates. Your provider determines charges and subscription usage."
+        : "Your provider determines charges and subscription usage."}</p>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="table-scroll" tabindex="0" role="region" aria-labelledby="{uid}-cost">
-        <table class="data">
+        <table class="data usage">
           <thead>
-            <tr><th>Step</th><th class="r">Calls</th><th class="r">Cost</th><th class="r">Tokens out</th><th class="r">Time</th><th>Model</th></tr>
+            <tr><th>Step</th><th class="r">Calls</th><th class="r">Uncached input</th><th class="r">Tokens out</th><th class="r">Cache read / write</th><th class="r">Value</th><th class="r">Time</th><th>Model</th></tr>
           </thead>
           <tbody>
             {#each detail.cost.byPurpose as p (p.purpose)}
               <tr>
                 <td>{humanize(p.purpose)}</td>
-                <td class="r num">{int(p.calls)}</td>
-                <td class="r num">{usd(p.costUsd)}</td>
-                <td class="r num">{int(p.outputTokens)}</td>
-                <td class="r num">{duration(p.latencyMs)}</td>
-                <td><code>{p.models.join(", ")}</code></td>
+                <td class="r num" data-label="Calls">{int(p.calls)}</td>
+                <td class="r num" data-label="Uncached input">{int(p.inputTokens)}</td>
+                <td class="r num" data-label="Tokens out">{int(p.outputTokens)}</td>
+                <td class="r num" data-label="Cache read / write">{int(p.cacheReadTokens)} / {int(p.cacheWriteTokens)}</td>
+                <td class="r num" data-label="Value">{usd(p.costUsd)}{p.costIsEstimate ? " est." : ""}</td>
+                <td class="r num" data-label="Time">{duration(p.latencyMs)}</td>
+                <td data-label="Model"><code>{p.models.join(", ")}</code></td>
               </tr>
             {/each}
           </tbody>
@@ -160,5 +165,13 @@
   }
   .prose-sm {
     font-size: var(--t-ui);
+  }
+  @media (max-width: 700px) {
+    table.usage, .usage tbody, .usage tr { display: block; width: 100%; }
+    .usage thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .usage td { display: flex; justify-content: space-between; gap: var(--s-2); white-space: normal; text-align: right; }
+    .usage td:first-child { font-weight: 600; }
+    .usage td[data-label]::before { content: attr(data-label); color: var(--text-2); }
+    .usage td code { min-width: 0; overflow-wrap: anywhere; }
   }
 </style>

@@ -77,6 +77,7 @@
     justify-items: start;
     min-width: 0;
   }
+  del + ins, ins + del { margin-inline-start: 0.28em; }
   .proof {
     font-size: var(--t-read);
     line-height: var(--lh-read);

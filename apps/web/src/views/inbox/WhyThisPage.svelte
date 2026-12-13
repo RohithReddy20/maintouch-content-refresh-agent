@@ -34,8 +34,8 @@
             value: b.aeoGap,
             text: b.matchedAeoPrompts.length ? `${plural(b.matchedAeoPrompts.length, "matched prompt")} where AI answers rarely name the brand.` : "No matched prompts.",
           },
-          { label: "Search decay", value: b.gscDecay, text: b.gscDecay >= 0.3 ? "Clicks or click-through rate are falling." : "Clicks and click-through rate are holding." },
-          { label: "Staleness", value: b.staleness, text: b.staleness >= 0.3 ? "The page is old or names an outdated year." : "Recently updated." },
+          { label: "Search decay", value: b.gscDecay, text: b.gscDecay >= 0.3 ? "Clicks or position-adjusted click-through rate fell." : "No strong decline signal." },
+          { label: "Staleness", value: b.staleness, text: b.staleness >= 0.3 ? "The page is old or names an outdated year." : "No strong age signal." },
         ].sort((x, y) => y.value - x.value)
       : [],
   );

@@ -12,8 +12,9 @@
   let { c }: { c: RunsConsole } = $props();
   const uid = $props.id();
 
-  const run = $derived(c.runList.find((r) => r.id === c.selectedRunId) ?? null);
-  const steps = $derived(c.steps.data && c.steps.data.runId === c.selectedRunId ? c.steps.data : null);
+  const selected = $derived(c.steps.data?.id === c.selectedRunId ? c.steps.data : null);
+  const run = $derived(c.runList.find((r) => r.id === c.selectedRunId) ?? selected?.run ?? null);
+  const steps = $derived(selected?.log ?? null);
   const runState = $derived(steps?.state ?? run?.state ?? "queued");
   const timeline = $derived(steps ? buildTimeline(steps.steps, runState) : []);
   const summary = $derived(timelineSummary(timeline));
@@ -30,7 +31,7 @@
     rejected: { word: "Rejected", tone: "bad" },
   };
   const attemptTone = (s: string): Tone => STATUS[s as StageStatus]?.tone ?? "idle";
-  const stateWord = (s: string) => (s === "awaiting_approval" ? "Awaiting approval" : humanize(s));
+  const stateWord = (s: string) => (s === "no_changes" ? "No edit proposed" : humanize(s));
 </script>
 
 <section class="r-section" aria-labelledby="{uid}-h">
@@ -48,7 +49,7 @@
     <ErrorNotice error={c.runs.error} retry={c.runs.load} />
   {:else if !c.runs.data}
     <div class="r-surface pad"><Loading label="Loading runs" /></div>
-  {:else if c.runList.length === 0}
+  {:else if c.runList.length === 0 && !pinned}
     <div class="r-surface">
       <EmptyState title="No runs yet">Start a refresh under Manual triggers. Its steps appear here while they run.</EmptyState>
     </div>
@@ -61,7 +62,7 @@
             <li>
               <button type="button" class="run" aria-current={r.id === c.selectedRunId ? "true" : undefined} onclick={() => c.selectRun(r.id)}>
                 <span class="r-state state"><StatusMark tone={runStateTone(r.state)} />{stateWord(r.state)}</span>
-                <span class="cost num">{usd2(r.costUsd)}</span>
+                <span class="cost num">{usd2(r.costUsd)}{r.costIsEstimate ? " est." : ""}</span>
                 <span class="path">{pathOf(r.page.url)}</span>
                 <span class="meta">{triggerLabel(r.trigger)}, {relTime(r.createdAt)}</span>
               </button>
@@ -78,6 +79,7 @@
             {#if runState === "awaiting_approval"}
               <p class="r-note">This run stopped at human approval. <a href={router.href("inbox", run.id)}>Review its edits in the inbox</a></p>
             {/if}
+            {#if run.noChangeReason}<p>{run.noChangeReason}</p>{/if}
             <dl class="stats">
               <div><dt>Trigger</dt><dd>{triggerLabel(run.trigger)}</dd></div>
               <div><dt>Created</dt><dd class="num">{dateTime(run.createdAt)}</dd></div>
@@ -86,13 +88,17 @@
               <div><dt>Cost</dt><dd class="num">{usd2(run.costUsd)}{run.costIsEstimate ? " estimated" : ""}</dd></div>
               <div><dt>Run id</dt><dd><code>{run.id.slice(0, 8)}</code></dd></div>
             </dl>
-            {#if run.cooldownOverride}<p class="r-note">This run overrode the publish cooldown.</p>{/if}
+            {#if run.cooldownOverride}<p class="r-note">This run overrode the refresh cooldown.</p>{/if}
             {#if run.error}<p class="run-error r-err">{run.error}</p>{/if}
           </div>
         {/if}
 
         {#if c.steps.error && !steps}
           <ErrorNotice error={c.steps.error} retry={c.steps.load} />
+        {:else if selected && !selected.run}
+          <EmptyState title="This run is unavailable for this website">
+            <Button size="sm" onclick={() => c.selectRun(null)}>Return to this website’s runs</Button>
+          </EmptyState>
         {:else if !steps}
           <Loading label="Loading the step log" />
         {:else}

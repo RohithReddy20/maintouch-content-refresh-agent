@@ -4,6 +4,7 @@
  */
 import {
   getApiHealth,
+  findWorkspaceRun,
   getCmsHealth,
   getCooldowns,
   getCosts,
@@ -86,9 +87,12 @@ export class RunsConsole {
     this.cooldowns = resource((signal) => getCooldowns(ws, signal));
     this.costs = resource((signal) => getCosts(ws, { groupBy: this.costGroup }, signal));
     this.runCosts = resource((signal) => getCosts(ws, { groupBy: "run" }, signal));
-    this.steps = resource((signal) => {
+    this.steps = resource(async (signal) => {
       const id = this.selectedRunId;
-      return id ? getRunSteps(id, signal) : Promise.resolve(null);
+      if (!id || !this.runs.data) return null;
+      // Deep links can point beyond the first 100 runs. Establish website ownership before requesting a step log.
+      const run = this.runList.find((r) => r.id === id) ?? await findWorkspaceRun(ws, id, signal);
+      return { id, run, log: run ? await getRunSteps(run.id, signal) : null };
     });
     this.publications = resource((signal) => this.#loadPublications(this.publicationRuns, signal));
     this.deliveries = resource((signal) => listWebhookDeliveries({ workspaceId: ws, limit: 50 }, signal));
@@ -117,7 +121,7 @@ export class RunsConsole {
   selectedRunId = $derived<string | null>(router.query.run ?? this.autoRunId);
 
   selectRun = (id: string | null): void => {
-    router.setQuery({ run: id });
+    router.setQuery({ run: id, section: "timeline" });
   };
 
   async #loadPublications(runs: RunListItem[], signal: AbortSignal): Promise<{ run: RunListItem; publication: Publication }[]> {

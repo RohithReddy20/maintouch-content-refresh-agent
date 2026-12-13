@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { HunkReviewStatus } from "@maintouch/shared";
   import { tick, untrack } from "svelte";
-  import { ApiError, bulkApprove, errorMessage, getRun, reviewHunk, type BulkApproveResult, type HunkView } from "$lib/api";
+  import { ApiError, bulkApprove, errorMessage, findWorkspaceRun, getRun, reviewHunk, type BulkApproveResult, type HunkView } from "$lib/api";
   import { humanize, plural, relTime, usd } from "$lib/format";
+  import { router } from "$lib/router.svelte";
   import { resource } from "$lib/resource.svelte";
   import { live } from "$lib/sse.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -14,22 +15,25 @@
   import Loading from "$lib/ui/Loading.svelte";
   import PixelStrip, { type PixelCell } from "$lib/ui/PixelStrip.svelte";
   import { workspace } from "$lib/workspace.svelte";
+  import SourceCheck from "./SourceCheck.svelte";
   import GatePanel from "./GatePanel.svelte";
   import HunkCard from "./HunkCard.svelte";
-  import { andList, coalesce, displayTitle, nextUndecided, priorityLabel, REJECTION_LABELS, reasonText, runGate, sentence, whyLine } from "./logic";
+  import { publicationLabel, andList, coalesce, displayTitle, nextUndecided, priorityLabel, REJECTION_LABELS, reasonText, runGate, sentence, whyLine } from "./logic";
   import PublicationList from "./PublicationList.svelte";
   import PublishModal from "./PublishModal.svelte";
+  import ReviewFileModal from "./ReviewFileModal.svelte";
   import RejectRunModal from "./RejectRunModal.svelte";
   import RunDetails from "./RunDetails.svelte";
   import WhyThisPage from "./WhyThisPage.svelte";
 
   /**
-   * One run under review, decision first (DESIGN_PLAN.md §1, research-products.md "Run review"): the page and one line
-   * on why, a sticky decision bar with progress, the gate (blockers first), the edits, then the evidence folded away.
+   * Begin with the page and its checks. The decision bar precedes the edits on a wide screen.
+   * On a phone, show one edit and its evidence before offering the run actions.
    * Keyed by run id in the parent, so switching runs resets every form and result.
    */
   let {
     runId,
+    listed,
     narrow,
     backHref = null,
     focusOnLoad = false,
@@ -37,7 +41,8 @@
     onchanged,
   }: {
     runId: string;
-    /** ≤899px: list-then-detail, the decision bar sticks to the bottom above the tab bar. */
+    listed: boolean;
+    /** ≤899px: list-then-detail with the decision bar after the active edit. */
     narrow: boolean;
     backHref?: string | null;
     /** Move focus into the review once it loads (the queue's Enter). */
@@ -47,7 +52,14 @@
     onchanged: () => void;
   } = $props();
 
-  const detail = resource((signal) => getRun(runId, signal));
+  const detail = resource(async (signal) => {
+    const id = runId;
+    const ws = workspace.id;
+    if (!ws || (!listed && !await findWorkspaceRun(ws, id, signal))) {
+      throw new ApiError(404, "run_not_found", "This run is unavailable for this website.");
+    }
+    return getRun(id, signal);
+  });
   $effect(() => {
     detail.load();
   });
@@ -55,8 +67,8 @@
   // Live: anything that touches this run (or a reconnect) refetches the detail, coalesced across bursts.
   const refresh = coalesce(() => detail.load(), 120);
   $effect(() =>
-    live.subscribe(["run.state", "run.step", "hunk.reviewed", "publication", "rollback"], (e) => {
-      if (!e || ("runId" in e && e.runId === runId)) refresh();
+    live.subscribe(["run.state", "run.step", "hunk.reviewed", "brand.changed", "rule.decided", "offer.reviewed", "crawl", "publication", "rollback"], (e) => {
+      if (!e || (e.type === "offer.reviewed" && e.pageId === detail.data?.run.pageId) || (e.type === "crawl" && e.status === "finished") || e.type === "brand.changed" || e.type === "rule.decided" || ("runId" in e && e.runId === runId)) refresh();
     }),
   );
   $effect(() => () => refresh.cancel());
@@ -80,15 +92,19 @@
   const statusOf = (h: Pick<HunkView, "id" | "reviewStatus">): HunkReviewStatus => overrides[h.id]?.status ?? h.reviewStatus;
   const statuses = $derived(hunks.map(statusOf));
   const canReview = $derived(d?.run.state === "awaiting_approval");
-  const decided = $derived(statuses.filter((s) => s !== "pending").length);
+  const decided = $derived(statuses.filter((s) => s === "approved" || s === "rejected").length);
   const pending = $derived(hunks.length - decided);
-  const shipping = $derived(statuses.filter((s) => s === "approved" || s === "edited").length);
-  const blockedPending = $derived(hunks.filter((h) => statusOf(h) === "pending" && !h.approvalEligibility.eligible).length);
+  const delivery = $derived(d?.run.state === "publishing" || d?.run.state === "published");
+  const stale = $derived(canReview && (!!d?.page.snapshotChangedSinceRun || d?.run.baseContentHash === null));
+  const github = $derived(workspace.current?.github);
+  const retiredApproved = $derived(hunks.some(h => h.approvalEligibility.retiredFact && statusOf(h) === "approved"));
+  const shipping = $derived(statuses.filter((s) => s === "approved").length);
+  const blockedPending = $derived(hunks.filter((h) => statusOf(h) === "edited" || (statusOf(h) === "pending" && !h.approvalEligibility.eligible)).length);
   const gate = $derived(
     d
       ? runGate({
           hunks: hunks.map((h) => ({ ...h, reviewStatus: statusOf(h) })),
-          page: d.page,
+          page: { ...d.page, snapshotChangedSinceRun: stale },
           approvalError: d.approval.error,
           evaluation: d.eval,
         })
@@ -106,7 +122,7 @@
   async function approveHunk(h: HunkView): Promise<void> {
     overrides[h.id] = { status: "approved", settled: false };
     try {
-      await reviewHunk(runId, h.id, { action: "approve" });
+      await reviewHunk(runId, h.id, { action: "approve", editedText: h.editedText ?? undefined });
       overrides[h.id] = { status: "approved", settled: true };
       refreshAfterOwn();
     } catch (err) {
@@ -124,7 +140,12 @@
 
   let titleEl = $state<HTMLElement | null>(null);
 
-  function focusCard(index: number) {
+  let currentEdit = $state(0);
+  let focused = $state<boolean | null>(null);
+  const single = $derived(focused ?? narrow);
+  async function focusCard(index: number) {
+    currentEdit = index;
+    await tick();
     const el = document.getElementById(`hunk-${hunks[index]?.id}`);
     if (!el) return;
     el.focus({ preventScroll: true });
@@ -142,7 +163,7 @@
     untrack(() => {
       tick().then(() => {
         // On a phone the run replaces the list: start at its title so the page and the way back stay in view.
-        const first = narrow ? -1 : statuses.indexOf("pending");
+        const first = narrow ? -1 : statuses.findIndex((s) => s === "pending" || s === "edited");
         if (first >= 0) focusCard(first);
         else titleEl?.focus({ preventScroll: true });
         onfocused?.();
@@ -152,13 +173,12 @@
 
   /* ---------------- bulk approve: the one authored success moment ---------------- */
 
-  let override = $state(false);
   let bulkBusy = $state(false);
   let bulkError = $state<unknown>(null);
   let bulkResult = $state<BulkApproveResult | null>(null);
   let flash = $state(false);
   const bulkIds = $derived(d ? d.approval.bulkApprovableHunkIds.filter((id) => statusOf({ id, reviewStatus: "pending" }) === "pending") : []);
-  const bulkCount = $derived(override ? pending : bulkIds.length);
+  const bulkCount = $derived(stale ? 0 : bulkIds.length);
   const position = (id: string) => hunks.findIndex((h) => h.id === id) + 1;
 
   async function doBulk() {
@@ -166,7 +186,7 @@
     bulkBusy = true;
     bulkError = null;
     try {
-      const res = await bulkApprove(runId, override ? { override: true } : {});
+      const res = await bulkApprove(runId, { hunkIds: bulkIds });
       // Flip the edit pixels signal → ok, left to right (≤5 items, 40ms apart), then refetch.
       flash = true;
       for (const id of res.approved) overrides[id] = { status: "approved", settled: true };
@@ -174,9 +194,8 @@
       const n = res.approved.length;
       toast.push({
         tone: "ok",
-        title: `${plural(n, "edit")} approved${res.refused.length ? `, ${res.refused.length} blocked` : ""}${res.overridden.length ? `, ${res.overridden.length} by override` : ""}`,
+        title: `${plural(n, "edit")} approved${res.refused.length ? `, ${res.refused.length} blocked` : ""}`,
       });
-      override = false;
       refreshAfterOwn();
       setTimeout(() => (flash = false), 700);
     } catch (err) {
@@ -188,6 +207,8 @@
 
   /* ---------------- run-level dialogs ---------------- */
 
+  let fileOpen = $state(false);
+  let fileEdit = $state("");
   let publishOpen = $state(false);
   let rejectOpen = $state(false);
 
@@ -196,8 +217,8 @@
       const s = statuses[i]!;
       return {
         id: h.id,
-        tone: s === "pending" ? (canReview ? "signal" : "idle") : s === "rejected" ? "bad" : "ok",
-        label: `Edit ${i + 1}: ${s}`,
+        tone: delivery && (s === "edited" || s === "pending") ? "idle" : s === "edited" ? "review" : s === "pending" ? (canReview ? "signal" : "idle") : s === "rejected" ? "bad" : "ok",
+        label: `Edit ${i + 1}: ${delivery && (s === "edited" || s === "pending") ? "left out" : s}`,
       };
     }),
   );
@@ -223,17 +244,21 @@
             size="sm"
             cells={editCells}
             stagger={flash && hunks.length <= 5}
-            label="{decided} of {hunks.length} edits decided: {shipping} approved, {statuses.filter((s) => s === 'rejected').length} rejected, {pending} pending"
+            label="{decided} of {hunks.length} edits decided: {shipping} approved, {statuses.filter((s) => s === 'rejected').length} rejected, {pending} {delivery ? "left out" : "pending"}"
           />
         {/if}
         <p>
           {#if canReview}
-            <strong class="num">{decided} of {plural(hunks.length, "edit")}</strong> decided{#if pending === 0 && shipping > 0}<span class="muted">, {shipping} ready to publish</span>{/if}
+            {#if hunks.length === 1}
+              <strong>{decided ? "Review complete" : "1 edit to review"}</strong>
+            {:else}
+              <strong class="num">{decided} of {hunks.length} edits</strong> decided
+            {/if}{#if pending === 0 && shipping > 0}<span class="muted">, {retiredApproved || stale ? "publication blocked" : `${shipping} approved`}</span>{/if}
           {:else if d.run.state === "publishing"}
             <strong>Publishing</strong> <span class="muted">the approved edits</span>
           {:else if d.run.state === "published"}
-            <strong class="ok-text">Published</strong>
-            <span class="muted">{latestPub?.publishedAt ? relTime(latestPub.publishedAt) : ""}{latestPub?.status === "rolled_back" ? `, rolled back ${relTime(latestPub.rolledBackAt)}` : ""}</span>
+            <strong>{latestPub ? publicationLabel(latestPub) : "Delivery recorded"}</strong>
+            <span class="muted">{latestPub?.rolledBackAt ? relTime(latestPub.rolledBackAt) : latestPub?.publishedAt ? relTime(latestPub.publishedAt) : ""}</span>
           {:else if d.run.state === "rejected"}
             <strong class="bad-text">Rejected</strong>
             <span class="muted">{d.run.reviewedAt ? relTime(d.run.reviewedAt) : ""}{d.run.reviewNote ? `: “${d.run.reviewNote}”` : ""}</span>
@@ -245,35 +270,36 @@
         </p>
       </div>
       <div class="buttons">
-        {#if canReview && pending > 0}
+        {#if canReview && !stale && pending > 0}
           <Button
             variant="primary"
             busy={bulkBusy}
             disabled={bulkCount === 0}
             data-testid="bulk-approve"
             title={bulkCount === 0
-              ? "No pending edit passes the gate. Edit or reject the blocked ones, or override the gate."
-              : override
-                ? "Approves every pending edit, including the ones the gate blocks (Shift+A)"
-                : "Approves the pending edits that pass the gate (Shift+A)"}
+              ? "Review each remaining edit individually."
+              : "Approve only pending edits with clear checks (Shift+A)"}
             aria-keyshortcuts="Shift+A"
             onclick={doBulk}
           >
-            {bulkCount === 0 ? "Nothing can ship yet" : `Approve ${plural(bulkCount, "edit")}`}
+            {bulkCount === 0 ? "No clear edits" : `Approve ${plural(bulkCount, "clear edit")}`}
           </Button>
         {/if}
-        {#if canReview || d.run.state === "publishing" || d.run.state === "published"}
+        {#if latestPub?.status === "rolled_back"}
+          <Button data-testid="new-revision" onclick={() => router.setQuery({ draft: d!.run.pageId })}>Review a new revision</Button>
+        {:else if canReview && !stale}
           <Button
               variant={canReview && pending === 0 && shipping > 0 ? "primary" : "secondary"}
               data-testid="publish-open"
-              title="Preview what ships and choose where to publish"
+              disabled={retiredApproved || !shipping}
+              title={retiredApproved ? "An approved edit cites a retired fact" : canReview && !shipping ? "Approve an edit to preview it" : "Preview approved changes and choose a destination"}
               onclick={() => (publishOpen = true)}
             >
-              {canReview ? "Publish…" : "Publish again…"}
+              Preview &amp; publish
             </Button>
         {/if}
         {#if canReview}
-          <Button variant="danger" data-testid="reject-run-open" aria-haspopup="dialog" onclick={() => (rejectOpen = true)}>Reject run…</Button>
+          <Button variant="danger" data-testid="reject-run-open" aria-haspopup="dialog" onclick={() => (rejectOpen = true)}>{stale ? "Close outdated draft" : "Reject draft"}</Button>
         {/if}
       </div>
     </div>
@@ -294,24 +320,34 @@
   <div class="pad"><Loading label="Loading the run" lines={6} /></div>
 {:else}
   {@const report = d.draft.invariantReports.final ?? d.eval?.invariantReport ?? null}
-  <article class="review marked" data-testid="review-workspace" data-run-id={d.run.id} data-state={d.run.state} aria-labelledby="run-title">
+  <article class="review" data-testid="review-workspace" data-run-id={d.run.id} data-state={d.run.state} aria-labelledby="run-title">
     {#if backHref}<a class="back" href={backHref}><span aria-hidden="true">‹</span> Back to queue</a>{/if}
 
     <header class="identity">
       <p class="path">
         <span class="page-path">{d.page.path}</span>
-        <ExternalLink href={d.page.url}>Open the live page</ExternalLink>
+        <ExternalLink href={d.page.url}>Live page ↗</ExternalLink>
       </p>
       <h1 id="run-title" class="display" tabindex="-1" bind:this={titleEl}>{displayTitle(d.page.title)}</h1>
-      <p class="why-line">
-        <span class="k">Why this page</span>
-        {#if why}{why}. <span class="muted">{priorityLabel(d.priority.score)}.</span>{:else if d.draft.summary}{d.draft.summary}{:else}No priority signals were recorded for this run.{/if}
-      </p>
+      {#if d.run.state !== "no_changes" || why}
+        <p class="why-line">
+          <span class="k">Why this page</span>
+          {#if why}{why}.{:else if d.draft.summary}{d.draft.summary}{:else}No priority signals were recorded for this run.{/if}
+        </p>
+      {/if}
+      {#if canReview}
+        <p class="muted small">Saved page {d.page.lastCrawledAt ? relTime(d.page.lastCrawledAt) : "date unknown"} · Public page not checked live</p>
+      {/if}
     </header>
+    {#if canReview && !stale && github?.effectiveMode === "remote"}
+      {#key JSON.stringify([runId, github, d.page.contentHash])}
+        <SourceCheck {runId} repo={github.repo || "Configured repository"} configured={github.tokenConfigured} />
+      {/key}
+    {/if}
 
     {#if detail.error}<ErrorNotice error={detail.error} retry={detail.load} />{/if}
 
-    {#if !narrow}{@render bar()}{/if}
+
 
     {#if bulkError}
       <div class="api-error" role="alert">
@@ -324,16 +360,8 @@
           <strong>{plural(bulkResult.approved.length, "edit")} approved.</strong>
           {#if bulkResult.refused.length}{plural(bulkResult.refused.length, "blocked edit")} {bulkResult.refused.length === 1 ? "is" : "are"} left for you.{/if}
         </p>
-        {#if bulkResult.overridden.length || bulkResult.refused.length}
+        {#if bulkResult.refused.length}
           <ul>
-            {#each bulkResult.overridden as o (o.hunkId)}
-              <li>
-                <button type="button" class="jump" onclick={() => focusCard(position(o.hunkId) - 1)}>Edit {position(o.hunkId)}</button> approved over the gate: {o.reasons
-                  .map(reasonText)
-                  .join("; ")
-                  .toLowerCase()}.
-              </li>
-            {/each}
             {#each bulkResult.refused as r (r.hunkId)}
               <li>
                 <button type="button" class="jump" onclick={() => focusCard(position(r.hunkId) - 1)}>Edit {position(r.hunkId)}</button> still blocked: {r.reasons
@@ -349,7 +377,9 @@
     {/if}
 
     {#if canReview}
-      <GatePanel {gate} {blockedPending} {canReview} bind:override onjump={(n) => focusCard(n - 1)} />
+      <GatePanel {gate} {blockedPending} {canReview} onjump={(n) => focusCard(n - 1)} />
+    {:else if delivery && pending}
+      <p class="muted" data-testid="omitted-summary">{shipping} included · {pending} left out. Unfinished edits are saved here for reference only.</p>
     {:else if d.run.state === "rejected" && hunks.some((h) => h.rejectionReason)}
       <p class="muted">
         Rejected as {rejectedAs}.
@@ -360,46 +390,102 @@
       <PublicationList detail={d} onchanged={refreshAfterOwn} />
     {/if}
 
+    {#if !narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
+    {#if hunks.length > 1}
+      <nav class="edit-nav" aria-label="Browse edits">
+        <span>Edits</span>
+        {#each hunks as h, i (h.id)}
+          <button type="button" class="step" class:done={statuses[i] === "approved" || statuses[i] === "rejected"}
+            aria-current={single && i === currentEdit ? "step" : undefined}
+            aria-label={`Edit ${i+1}, ${h.sectionHeading}, ${delivery && (statuses[i] === "edited" || statuses[i] === "pending") ? "left out" : statuses[i]}`}
+            title={h.sectionHeading}
+            onclick={() => focusCard(i)}>{i+1}</button>
+        {/each}
+        <button type="button" class="mode" onclick={() => { focused = !single; currentEdit = 0; }}>
+          {single ? "Show all edits" : "One at a time"}
+        </button>
+      </nav>
+    {/if}
     <section class="edits" aria-labelledby="edits-h">
       <h2 id="edits-h" class="visually-hidden">Edits</h2>
-      {#if hunks.length === 0}
+      {#if d.run.state === "no_changes"}
+        <section class="assessment" aria-label="Draft assessment">
+          <h3 data-testid="run-state" data-state={d.run.state}>No edit proposed</h3>
+          <p>{d.run.noChangeReason ?? "The run returned no suggested edits."}</p>
+          {#if d.offerReview}
+            {@const decision = d.offerReview.decision}
+            <div class="offer-check" data-testid="offer-check">
+              {#if decision === "unavailable"}
+                <strong>Offer check unavailable</strong>
+                <a href={router.href("brand", null, { section: "findings" })}>Check site findings</a>
+              {:else}
+                <strong>{decision === "valid" ? "Offer marked valid" : decision === "expired" ? "Offer marked expired" : "Offer needs review"}</strong>
+                <p>We couldn’t match {d.offerReview.offers.join(" or ")} on the pricing page. This offer may have different terms.</p>
+                <a href={router.href("brand", null, { section: "findings", offer: d.page.id })}>
+                  {decision === "valid" || decision === "expired" ? "View offer decision" : "Review this offer"}
+                </a>
+              {/if}
+            </div>
+          {/if}
+          {#if d.page.cooldown.inCooldown}
+            <p class="muted">Automatic recheck paused for {plural(d.page.cooldown.daysRemaining, "day")}.{d.offerReview && d.offerReview.decision !== "unavailable" ? " You can review the offer now without using a model." : ""}</p>
+          {/if}
+          <div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>
+        </section>
+      {:else if hunks.length === 0}
         <p class="muted">This run proposed no edits.</p>
       {/if}
       {#each hunks as h, i (h.id)}
+        <div class="edit-slot" hidden={single && i !== currentEdit}>
         <HunkCard
           hunk={h}
           runId={d.run.id}
+          pageUrl={d.page.url}
           position={i + 1}
           total={hunks.length}
           status={statuses[i]!}
+          leftOut={delivery && (statuses[i] === "edited" || statuses[i] === "pending")}
           {canReview}
+          {stale}
           {report}
+          onexport={() => { fileEdit = h.id; fileOpen = true; }}
           onapprove={() => approveHunk(h)}
           onreviewed={(s) => reviewed(h, s)}
           ondecided={() => focusNext(i)}
         />
+        </div>
       {/each}
     </section>
 
+    {#if single && hunks.length > 1}
+      <div class="pagination">
+        <Button disabled={currentEdit === 0} onclick={() => focusCard(currentEdit - 1)}>← Previous</Button>
+        <span class="muted" aria-live="polite">{currentEdit + 1} of {hunks.length}</span>
+        <Button disabled={currentEdit === hunks.length - 1} onclick={() => focusCard(currentEdit + 1)}>Next edit →</Button>
+      </div>
+    {/if}
+    {#if narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
     <div class="folds">
       <Disclosure title="Why this page">
         {#snippet summary()}{priorityLabel(d.priority.score)}, signals, queries and AI-answer prompts{/snippet}
         <WhyThisPage detail={d} />
       </Disclosure>
       <Disclosure title="Run details">
-        {#snippet summary()}{usd(d.cost.totalUsd)} in LLM cost{#if d.eval}, judge score {d.eval.overallScore.toFixed(2)} of 5{/if}{#if d.run.draftModel}, drafted by {d.run.draftModel}{/if}{/snippet}
+        {#snippet summary()}{usd(d.cost.totalUsd)} {d.cost.costIsEstimate ? "estimated" : "recorded"} for this refresh{#if d.eval}, judge score {d.eval.overallScore.toFixed(2)} of 5{/if}{#if d.run.draftModel}, drafted by {d.run.draftModel}{/if}{/snippet}
         <RunDetails detail={d} />
       </Disclosure>
     </div>
 
-    {#if narrow}{@render bar()}{/if}
   </article>
 
+  {#if fileOpen && d.hunks.some(h => h.id === fileEdit)}
+    <ReviewFileModal bind:open={fileOpen} detail={d} editId={fileEdit} />
+  {/if}
   {#if publishOpen}
     <PublishModal bind:open={publishOpen} detail={d} onchanged={refreshAfterOwn} />
   {/if}
   {#if canReview}
-    <RejectRunModal bind:open={rejectOpen} detail={d} onchanged={refreshAfterOwn} />
+    <RejectRunModal {stale} bind:open={rejectOpen} detail={d} onchanged={refreshAfterOwn} />
   {/if}
 {/if}
 
@@ -411,7 +497,9 @@
   .review {
     display: grid;
     gap: var(--s-4);
-    max-width: 920px;
+    max-width: 960px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0,1fr);
     padding: var(--s-6) var(--s-7) var(--s-8);
     min-width: 0;
   }
@@ -427,17 +515,6 @@
     display: grid;
     gap: var(--s-1);
     min-width: 0;
-  }
-  /* Corner marks frame the surface you're deciding on (DESIGN_PLAN.md §6), inside the pane's padding. */
-  .review.marked::before,
-  .review.marked::after {
-    top: var(--s-3);
-  }
-  .review.marked::before {
-    left: var(--s-3);
-  }
-  .review.marked::after {
-    right: var(--s-3);
   }
   .path {
     display: flex;
@@ -471,14 +548,26 @@
   .muted {
     color: var(--text-2);
   }
-  .ok-text {
-    color: var(--ok);
+  .assessment, .offer-check {
+    display: grid;
+    gap: var(--s-2);
+    max-width: var(--measure);
+    overflow-wrap: anywhere;
+    line-height: var(--lh-read);
   }
+  .assessment h3 { font-size: var(--t-read); }
+  .offer-check {
+    padding: var(--s-3) var(--s-4);
+    margin-block: var(--s-2);
+    border-left: 2px solid var(--review);
+    background: var(--review-tint);
+  }
+  .offer-check a { display: inline-flex; align-items: center; min-height: 36px; color: var(--ink); width: fit-content; text-underline-offset: 3px; font-weight: 550; }
   .bad-text {
     color: var(--bad);
   }
 
-  /* The decision bar: sticky so progress and the run's actions never scroll away. */
+  /* Keep actions visible only where the reading column has room for one row. */
   .bar {
     position: sticky;
     top: 0;
@@ -496,10 +585,9 @@
     box-shadow: var(--z-1);
   }
   .bar.bottom {
-    top: auto;
-    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s-2));
+    position: static;
     margin: 0;
-    box-shadow: var(--z-2);
+    padding: var(--s-4);
   }
   .progress {
     display: flex;
@@ -574,16 +662,6 @@
       padding: var(--s-2) var(--s-4) var(--s-4);
       gap: var(--s-3);
     }
-    .review.marked::before,
-    .review.marked::after {
-      top: var(--s-1);
-    }
-    .review.marked::before {
-      left: var(--s-1);
-    }
-    .review.marked::after {
-      right: var(--s-1);
-    }
     .bar {
       gap: var(--s-2);
     }
@@ -596,5 +674,35 @@
     .buttons :global(.btn) {
       flex: 1 1 auto;
     }
+  }
+  .review .identity { gap: 8px; }
+  .identity h1 { line-height: 1.12; text-wrap: pretty; }
+  .why-line { color: var(--text-2); font-size: 13px; }
+  .why-line .k { color: var(--ink); }
+  .review .bar { margin: 0; }
+  .review .bar:not(.bottom) { top: 8px; }
+  .edit-slot { min-width: 0; }
+  .edit-nav, .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .pagination { justify-content: space-between; }
+  .edit-nav { color: var(--text-2); font-size: 13px; font-weight: 500; }
+  .edit-nav span { margin-right: 4px; }
+  .edit-nav button { background: var(--surface); border-radius: 6px; border: 1px solid var(--line-strong); min-height: 30px; min-width: 30px; }
+  .edit-nav .step.done { background: var(--wash-strong); text-decoration: line-through; }
+  .edit-nav .mode { margin-left: auto; padding-inline: 8px; border-color: transparent; background: none; }
+  .edit-nav button:hover { border-color: var(--ink); color: var(--ink); }
+  .edit-nav button[aria-current] { background: var(--ink); color: white; border-color: var(--ink); }
+  @media (max-width: 1160px) { .review .bar { position: static; } }
+  @media (max-width: 899px) {
+    .review .identity { gap: 4px; }
+    .identity h1 { font-size: 28px; }
+    .path :global(a) { display: inline-flex; align-items: center; min-height: 36px; }
+    .path .page-path { flex: 1; min-width: 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .edit-nav button { min-height: 40px; min-width: 36px; }
+    .review .back { text-decoration: none; min-height: 40px; }
+    .review { gap: 12px; padding-top: 6px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .edit-slot:not([hidden]) { animation: show-edit 180ms var(--ease-out); }
+    @keyframes show-edit { from { opacity: 0; transform: translateY(4px); } }
   }
 </style>

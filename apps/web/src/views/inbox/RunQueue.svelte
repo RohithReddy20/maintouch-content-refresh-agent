@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { RunListItem } from "$lib/api";
-  import { dateTime, plural, usd } from "$lib/format";
+  import { dateTime, plural } from "$lib/format";
   import type { Resource } from "$lib/resource.svelte";
   import { router } from "$lib/router.svelte";
   import Button from "$lib/ui/Button.svelte";
@@ -9,7 +9,7 @@
   import Loading from "$lib/ui/Loading.svelte";
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
-  import { age, decisionLoad, blockedEdits, priorityLabel, QUEUE_FILTER_LABELS, QUEUE_FILTERS, QUEUE_GROUP_LABELS, type QueueFilter, type QueueGroup } from "./logic";
+  import { age, displayTitle, decisionLoad, blockedEdits, QUEUE_FILTER_LABELS, QUEUE_FILTERS, QUEUE_GROUP_LABELS, type QueueFilter, type QueueGroup } from "./logic";
 
   /**
    * The ranked queue (research-products.md "Inbox queue row"): each row says what the page is, how much deciding it
@@ -51,30 +51,27 @@
 
   const heading = $derived.by(() => {
     if (filter === "awaiting_approval") return count === 0 ? "Nothing waits for you" : `${plural(count, "refresh", "refreshes")} ${count === 1 ? "waits" : "wait"} for you`;
-    if (filter === "published") return plural(count, "published run");
+    if (filter === "published") return plural(count, "delivery record");
     if (filter === "rejected") return plural(count, "rejected run");
     return plural(count, "run");
   });
 
   const claimsLine = (r: RunListItem) => {
     const total = r.claims.verified + r.claims.needs_review + r.claims.ungrounded;
-    if (!total) return "No factual claims";
+    if (r.state === "awaiting_approval" && r.hunks.edited) return "Saved wording needs sign-off";
+    if (!total) return "No checked claims";
     if (r.claims.ungrounded) return `${r.claims.verified} of ${total} verified, ${r.claims.ungrounded} ungrounded`;
     return `${r.claims.verified} of ${total} claims verified`;
   };
-  const tone = (r: RunListItem) =>
-    r.state === "awaiting_approval" ? "signal" : r.state === "published" ? "ok" : r.state === "rejected" || r.state === "failed" ? "bad" : "idle";
 </script>
 
 <aside class="queue" aria-labelledby="queue-h" data-queue>
   <header class:narrow>
-    {#if narrow}
-      <h1 id="queue-h" class="display">Inbox</h1>
-      <p class="lede">{heading}{filter === "awaiting_approval" && count ? ", ranked by priority." : "."}</p>
-    {:else}
-      <h2 id="queue-h">{heading}</h2>
-      {#if filter === "awaiting_approval" && count}<p class="lede">Ranked by priority. Press <kbd>J</kbd> and <kbd>K</kbd> to move.</p>{/if}
-    {/if}
+    <div class="queue-top">
+      <svelte:element this={selectedId ? "h2" : "h1"} id="queue-h" class="queue-title">Review inbox</svelte:element>
+      <Button size="sm" aria-haspopup="dialog" onclick={() => router.setQuery({ draft: "pick" })}><span aria-hidden="true">＋</span> New refresh</Button>
+    </div>
+    <p class="lede">{filter === "awaiting_approval" ? count ? `${plural(count, "draft")} to review. Check the sources and decide which edits to keep.` : "Review suggested changes before publishing." : heading + "."}</p>
     <Segmented {options} value={filter} label="Filter runs by state" testidPrefix="run-filter" onchange={onfilter} />
   </header>
 
@@ -83,14 +80,19 @@
   {:else if !runs.data || stale}
     <div class="pad"><Loading label="Loading runs" lines={5} /></div>
   {:else if shown === 0 && held === 0}
-    {#if filter === "awaiting_approval"}
-      <EmptyState title="Nothing waits for you.">
-        New refreshes land here, ranked by priority, when a run finishes drafting. Start one from <a href={router.href("runs")}>Runs & reliability</a>.
+    {#if counts.all === 0 || filter === "awaiting_approval"}
+      <EmptyState title={counts.all === 0 ? "Start your first refresh" : "All caught up"}>
+        {#if narrow}
+          Choose a page to draft changes. You’ll check each edit here.
+          <p class="show-all"><Button variant="primary" onclick={() => router.setQuery({ draft: "pick" })}>Choose a page</Button></p>
+        {:else}
+          New drafts appear in this list when they’re ready.
+        {/if}
       </EmptyState>
     {:else}
       <EmptyState title={filter === "all" ? "No refresh runs yet." : `No ${QUEUE_FILTER_LABELS[filter].toLowerCase()} runs.`}>
         {#if filter === "all"}
-          Start a refresh from <a href={router.href("runs")}>Runs & reliability</a>.
+          Start a refresh from <a href={router.href("runs", null, { action: "refresh" })}>Runs & reliability</a>.
         {:else}
           <p>{filter === "published" ? "Approve edits on a run, then publish it." : "Runs you reject land here with their reason."}</p>
           <p class="show-all"><Button size="sm" onclick={() => onfilter("all")}>Show all runs</Button></p>
@@ -106,7 +108,7 @@
     {#each groups as g (g.group ?? "all")}
       <section class="group" aria-labelledby={g.group ? `qg-${g.group}` : undefined} aria-label={g.group ? undefined : "Runs"}>
         {#if g.group}
-          <h3 id="qg-{g.group}" class="group-h">{QUEUE_GROUP_LABELS[g.group]} <span class="num">{g.items.length}</span></h3>
+          <svelte:element this={narrow ? "h2" : "h3"} id="qg-{g.group}" class="group-h">{QUEUE_GROUP_LABELS[g.group]} <span class="num">{g.items.length}</span></svelte:element>
         {/if}
         <ul class="list">
           {#each g.items as r (r.id)}
@@ -114,6 +116,7 @@
             <li>
               <a
                 class="item"
+                aria-label={`${r.page.title || r.page.path}, ${decisionLoad(r)}, ${claimsLine(r)}`}
                 class:selected={r.id === selectedId}
                 href={router.href("inbox", r.id, { filter: filterParam })}
                 aria-current={r.id === selectedId ? "true" : undefined}
@@ -123,15 +126,16 @@
                 onclick={() => onopen(r.id)}
               >
                 <span class="row1">
-                  <span class="px {tone(r)}" aria-hidden="true"></span>
-                  <span class="path">{r.page.path}</span>
+                  <span class="path" title={r.page.path}>{displayTitle(r.page.title) || r.page.path}</span>
                   <span class="age num" title={dateTime(r.createdAt)}><span class="visually-hidden">Drafted </span>{age(r.createdAt)}<span class="visually-hidden"> ago</span></span>
                 </span>
                 <span class="row2">
-                  <span class="load" class:bad-text={blocked > 0 || r.state === "rejected" || r.state === "failed"}>{decisionLoad(r)}</span>
-                  {#if r.state === "awaiting_approval" || filter === "all"}<span class="prio num">{priorityLabel(r.priorityScore)}</span>{/if}
+                  <span class="load" class:warn-text={blocked > 0 && r.state === "awaiting_approval"}>{decisionLoad(r)}</span>
                 </span>
                 <span class="row3">
+                  {#if r.state === "publishing" || r.state === "published"}
+                    <span class="claims">{r.hunks.approved} included · {r.hunks.edited + r.hunks.pending} left out</span>
+                  {:else}
                   <PixelStrip
                     size="xs"
                     max={14}
@@ -139,7 +143,8 @@
                     label="Claims: {r.claims.verified} verified, {r.claims.needs_review} need review, {r.claims.ungrounded} ungrounded"
                   />
                   <span class="claims">{claimsLine(r)}</span>
-                  <span class="cost num" title="LLM cost of this run">{usd(r.costUsd)}{r.costIsEstimate ? " est." : ""}</span>
+                  {/if}
+
                 </span>
               </a>
             </li>
@@ -169,9 +174,8 @@
   header.narrow {
     padding: var(--s-5) var(--s-4) var(--s-4);
   }
-  h2 {
-    font-size: var(--t-read);
-  }
+  .queue-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+  .queue-title { font-size: 19px; letter-spacing: -0.035em; }
   .lede {
     font-size: var(--t-meta);
     line-height: var(--lh-meta);
@@ -212,129 +216,35 @@
       background: var(--wash-strong);
     }
   }
-  .group-h {
-    padding: var(--s-3) var(--s-4) var(--s-1);
-    font-size: var(--t-meta);
-    line-height: var(--lh-meta);
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  .group-h .num {
-    font-weight: 400;
-  }
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
+  .group-h { padding: 18px 17px 7px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .group-h .num { margin-left: 4px; }
+  .list { list-style: none; padding: 0 8px; margin: 0; }
   .item {
     display: grid;
-    gap: 3px;
-    padding: var(--s-3) var(--s-4) var(--s-3) calc(var(--s-4) - 2px);
-    border-left: 2px solid transparent;
-    border-bottom: 1px solid var(--line);
-    color: var(--ink);
+    gap: 5px;
+    padding: 13px 11px;
+    margin-bottom: 3px;
     text-decoration: none;
-    transition: background-color var(--d-hover) var(--ease-out);
+    border-radius: 8px;
+    border: 1px solid transparent;
+    border-bottom-color: var(--line);
   }
-  .group:first-of-type .list li:first-child .item,
-  .held + .group .list li:first-child .item {
-    border-top: 0;
+  .item:hover { background: var(--canvas); }
+  .item.selected { background: #fff3e9; border-color: var(--signal-line); box-shadow: inset 3px 0 var(--signal); }
+  .row1, .row2, .row3 { display: flex; gap: 8px; min-width: 0; align-items: baseline; }
+  .row3 { align-items: center; flex-wrap: wrap; }
+  .path { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .row3, .age, .row2 { color: var(--text-2); font-size: var(--t-meta); line-height: var(--lh-meta); }
+  .age { margin-left: auto; white-space: nowrap; }
+  .load { font-weight: 500; }
+  .more { padding: var(--s-4); }
+  @media (max-width: 899px) {
+    .queue-title { font-size: 22px; }
+    .path { font-size: var(--t-read); }
+    .list { padding: 0 12px; }
+    .item { padding: 14px 6px; }
   }
-  @media (hover: hover) and (pointer: fine) {
-    .item:hover {
-      background: var(--wash);
-    }
-  }
-  .item.selected {
-    background: var(--wash);
-    border-left-color: var(--ink);
-  }
-  .item:focus-visible {
-    outline-offset: -2px;
-  }
-  .row1,
-  .row2,
-  .row3 {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    min-width: 0;
-  }
-  .px {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: var(--r-px);
-  }
-  .px.signal {
-    background: var(--signal);
-  }
-  .px.ok {
-    background: var(--ok-fill);
-  }
-  .px.bad {
-    background: var(--bad-fill);
-  }
-  .px.idle {
-    box-shadow: inset 0 0 0 1.5px var(--line-strong);
-  }
-  .path {
-    flex: 1;
-    min-width: 0;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .age {
-    flex: none;
-    font-size: var(--t-meta);
-    color: var(--text-2);
-  }
-  .row2 {
-    padding-left: calc(8px + var(--s-2));
-    justify-content: space-between;
-  }
-  .load {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .bad-text {
-    color: var(--bad);
-  }
-  .prio {
-    flex: none;
-    font-size: var(--t-meta);
-    color: var(--text-2);
-  }
-  .row3 {
-    padding-left: calc(8px + var(--s-2));
-    font-size: var(--t-meta);
-    line-height: var(--lh-meta);
-    color: var(--text-2);
-  }
-  .claims {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cost {
-    flex: none;
-  }
-  .more {
-    padding: var(--s-3) var(--s-4);
-    font-size: var(--t-meta);
-    color: var(--text-2);
-  }
-  @media (pointer: coarse) {
-    .item {
-      padding-top: var(--s-4);
-      padding-bottom: var(--s-4);
-    }
+  @media (max-width: 365px), (min-width: 900px) and (max-width: 1399px) {
+    header :global(.seg button) { gap: 3px; padding-inline: 5px; }
   }
 </style>

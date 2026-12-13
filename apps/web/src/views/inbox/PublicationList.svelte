@@ -5,7 +5,7 @@
   import Button from "$lib/ui/Button.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import Modal from "$lib/ui/Modal.svelte";
-  import { publicationRefs, sentence } from "./logic";
+  import { publicationLabel, publicationRefs, sentence } from "./logic";
 
   /**
    * This run's publications, newest first: the persistent record of what shipped (a toast only points here). Roll back
@@ -16,7 +16,6 @@
   const pubs = $derived(detail.publications);
   const livePub = $derived(pubs.find((p) => p.status === "published") ?? null);
 
-  const LABEL = { published: "Published", failed: "Failed", rolled_back: "Rolled back", pending: "Publishing…" } as const;
   const TONE = { published: "ok", failed: "bad", rolled_back: "idle", pending: "idle" } as const;
 
   function destination(p: Publication): string {
@@ -46,7 +45,7 @@
       confirmOpen = false;
       const refs = result.publication ? publicationRefs(result.publication) : null;
       const ref = refs?.revertSha ?? result.rollbackRef;
-      toast.push({ tone: "ok", title: result.duplicate ? "Already rolled back" : "Rolled back", body: ref ? `Recorded on the run's publication, ${shortSha(ref)}.` : undefined });
+      toast.push({ tone: "ok", title: result.publication ? publicationLabel(result.publication) : "Rollback recorded", body: ref ? `Recorded on the run's publication, ${shortSha(ref)}.` : undefined });
       onchanged();
     } catch (err) {
       error = err;
@@ -64,6 +63,9 @@
 
 <section class="pubs" aria-labelledby="pubs-h">
   <h2 id="pubs-h">Publications</h2>
+  <p class="muted">These records show actions at the destination. They don’t verify the public site.
+    {#if detail.page.cooldown?.inCooldown}Automatic refreshes pause for {detail.page.cooldown.daysRemaining} more days after delivery.{/if}
+  </p>
   <ul>
     {#each pubs as p (p.id)}
       {@const r = publicationRefs(p)}
@@ -71,7 +73,7 @@
         <div class="main">
           <p class="status {TONE[p.status]}">
             <span class="px" aria-hidden="true"></span>
-            <strong>{LABEL[p.status]}</strong>
+            <strong>{publicationLabel(p)}</strong>
             {#if p.publishedAt}<span class="when" title={dateTime(p.publishedAt)}>{relTime(p.publishedAt)}</span>{/if}
           </p>
           <p class="dest">{destination(p)}</p>
@@ -85,7 +87,7 @@
           {#if p.error}<p class="err">{sentence(p.error)}</p>{/if}
           {#if p.rolledBackAt}
             <p class="rolled">
-              Rolled back {relTime(p.rolledBackAt)}{#if r.revertSha}, revert commit <code title={r.revertSha}>{shortSha(r.revertSha)}</code>{:else if r.rollbackDeliveryId}, delivery <code>{r.rollbackDeliveryId}</code>{:else if p.rollbackRef}, <code>{p.rollbackRef}</code>{/if}. The publication stays in the history.
+              {publicationLabel(p)} {relTime(p.rolledBackAt)}{#if r.revertSha}, revert commit <code title={r.revertSha}>{shortSha(r.revertSha)}</code>{:else if r.rollbackDeliveryId}, delivery <code>{r.rollbackDeliveryId}</code>{:else if p.rollbackRef}, <code>{p.rollbackRef}</code>{/if}. The publication stays in the history.
             </p>
           {/if}
         </div>
@@ -98,11 +100,10 @@
 
   {#if result}
     <p class="result" data-testid="rollback-result" role="status">
-      <strong>{result.duplicate ? "Already rolled back." : "Rolled back."}</strong>
-      {#if resultRef}{result.adapterType === "webhook" ? "Rollback delivery" : "Revert commit"} <code>{result.adapterType === "webhook" ? resultRef : shortSha(resultRef)}</code>.{/if}
-      {#if restored}The page text of version <span class="num">{restored.version}</span> is live again{#if result.rollbackVersion !== null}, saved as version <span
-            class="num">{result.rollbackVersion}</span>{/if}.{:else if result.rollbackVersion !== null}The page before this publish is live again, saved as version
-        <span class="num">{result.rollbackVersion}</span>.{/if}
+      <strong>{result.publication ? publicationLabel(result.publication) : "Rollback recorded"}.</strong>
+      {#if resultRef}Reference <code>{resultRef.startsWith("https://") ? resultRef : shortSha(resultRef)}</code>.{/if}
+      {#if restored}The original text is saved in version <span class="num">{restored.version}</span>.{/if}
+      Public deployment has not been checked.
     </p>
   {/if}
 </section>
@@ -116,14 +117,13 @@
         {#if livePub.adapterType === "github_pr" && r.mergeSha}
           This reverts merge commit <code>{shortSha(r.mergeSha)}</code> with a new revert commit on the git mirror's main branch.
         {:else if livePub.adapterType === "github_pr"}
-          This opens a pull request that reverts {r.prNumber ? `pull request #${r.prNumber}` : "the published pull request"}.
+          This closes the original pull request if it is unmerged. If it was merged, a revert pull request still needs review and merging.
         {:else}
           This sends a signed rollback delivery to the webhook receiver.
         {/if}
       </p>
       <p>
-        The page goes back to {pre ? `version ${pre.version}, saved ${dateTime(pre.createdAt)} before this publish` : "the version saved before this publish"}. The publication stays in
-        the history, marked rolled back.
+        The rollback uses {pre ? `version ${pre.version}, saved ${dateTime(pre.createdAt)}` : "the saved version before this change"}. It stays in the publication history.
       </p>
       {#if error}
         <div class="api-error" role="alert">

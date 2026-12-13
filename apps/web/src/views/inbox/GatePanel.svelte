@@ -5,25 +5,24 @@
 
   /**
    * The run's gate, blockers first, each naming the edits it's about with a jump link; what passed folds into one
-   * line (research-products.md "premium #6"). The bulk-approve override lives here, next to the reasons it overrides.
+   * line (research-products.md "premium #6").
    */
   let {
     gate,
     blockedPending,
     canReview,
-    override = $bindable(false),
     onjump,
   }: {
     gate: GateSummary;
-    /** Undecided edits the gate blocks (what an override would add to bulk approve). */
+    /** Undecided edits the gate blocks. */
     blockedPending: number;
     canReview: boolean;
-    override?: boolean;
     onjump: (position: number) => void;
   } = $props();
 
   const uid = $props.id();
   let showPassed = $state(false);
+  const stale = $derived(gate.rows.some(row => row.key === "stale"));
   const blockedOpen = $derived(gate.open - gate.canShip);
 </script>
 
@@ -39,12 +38,16 @@
 <section class="gate" aria-labelledby="{uid}-h" data-testid="run-gate">
   <div class="head">
     <h2 id="{uid}-h">
-      {#if gate.open === 0}
+      {#if stale}
+        This draft is outdated
+      {:else if gate.open === 0}
         Every edit is rejected
       {:else if gate.canShip === gate.open}
-        {gate.open === 1 ? "The edit can ship" : `All ${gate.open} edits can ship`}
+        {gate.open === 1 ? "The edit passes automatic checks" : `All ${gate.open} edits pass automatic checks`}
+      {:else if gate.open === 1}
+        This edit needs review
       {:else}
-        <span class="num">{gate.canShip} of {gate.open}</span> edits can ship<span class="sub">, {blockedOpen} blocked</span>
+        <span class="num">{gate.canShip} of {gate.open}</span> edits pass automatic checks<span class="sub">, {blockedOpen} {blockedOpen === 1 ? "needs" : "need"} review</span>
       {/if}
     </h2>
     {#if gate.passed.length}
@@ -75,27 +78,15 @@
             <span class="px {row.tone}" aria-hidden="true"></span>
           {/if}
           <p>
-            <span class="visually-hidden">{row.tone === "bad" ? "Blocker: " : row.tone === "review" ? "Needs a look: " : ""}</span>{#each row.parts as part, i (i)}{#if i > 0}; {/if}{part.text}{#if part.edits.length}{" "}{@render edits(part.edits)}{/if}{/each}.
+            <span class="visually-hidden">{row.tone === "bad" ? "Blocker: " : row.tone === "review" ? "Needs a look: " : ""}</span>{#each row.parts as part, i (i)}{#if i > 0}{", "}{/if}{part.text}{#if part.edits.length}{" "}{@render edits(part.edits)}{/if}{/each}.
           </p>
         </li>
       {/each}
     </ul>
   {/if}
 
-  {#if canReview && blockedPending > 0}
-    <div class="override">
-      <label>
-        <input type="checkbox" bind:checked={override} data-testid="bulk-override" aria-describedby="{uid}-ovr" />
-        Override the gate in bulk approve
-      </label>
-      <p id="{uid}-ovr" class:on={override}>
-        {#if override}
-          Bulk approve will also approve {plural(blockedPending, "blocked edit")}. Use it only when you've read why they're blocked and disagree.
-        {:else}
-          Bulk approve skips the {plural(blockedPending, "blocked edit")}.
-        {/if}
-      </p>
-    </div>
+  {#if canReview && !stale && blockedPending > 0 && gate.open > 1}
+    <p class="individual">Bulk approval skips {plural(blockedPending, "edit")} pending individual review.</p>
   {/if}
 </section>
 
@@ -233,35 +224,14 @@
       background: var(--wash);
     }
   }
-  .override {
-    display: grid;
-    gap: 2px;
-    padding-top: var(--s-2);
-    border-top: 1px solid var(--line);
-  }
-  .override label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-2);
-    width: fit-content;
-    min-height: 32px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  @media (pointer: coarse) {
-    .override label {
-      min-height: 44px;
-    }
-  }
-  .override input {
-    margin: 0;
-  }
-  .override p {
+  .individual {
     font-size: var(--t-meta);
     color: var(--text-2);
-    max-width: var(--measure);
   }
-  .override p.on {
-    color: var(--review);
-  }
+  .gate { border-left: 3px solid var(--line-strong); padding-left: 14px; }
+  .gate:has(.review, .individual) { border-color: var(--review-ring); }
+  .gate:has(.bad) { border-color: var(--bad-fill); }
+  .sub { color: var(--review); }
+  .gate .jump { display: inline-grid; place-items: center; min-width: 26px; min-height: 26px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); text-decoration: none; }
+  @media (pointer: coarse) { .gate .jump { min-width: 28px; min-height: 30px; } .passed { min-height: 40px; } }
 </style>

@@ -20,7 +20,7 @@
   import Loading from "$lib/ui/Loading.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { workspace } from "$lib/workspace.svelte";
-  import { publicationRefs, sentence } from "./logic";
+  import { publicationLabel, publicationRefs, sentence } from "./logic";
   import UnifiedDiff from "./UnifiedDiff.svelte";
 
   /**
@@ -47,6 +47,7 @@
     health.load();
   });
   $effect(() => {
+    confirmedPreview = null;
     preview.load();
   });
 
@@ -54,11 +55,15 @@
   const remote = $derived(healthOf("github_pr")?.mode === "remote");
 
   function destination(type: CmsAdapterType): { name: string; where: string } {
-    const d = healthOf(type)?.details ?? {};
+    const h = healthOf(type);
+    const d = h?.details ?? {};
     if (type === "github_pr") {
+      if (!h) return { name: "GitHub publishing", where: "Checking this website’s destination…" };
       return remote
-        ? { name: "GitHub pull request", where: typeof d.repo === "string" ? d.repo : "the configured repository" }
-        : { name: "Local git mirror", where: "Merged on a refresh branch. No remote repository is configured." };
+        ? { name: "GitHub pull request", where: [typeof d.repo === "string" ? d.repo : "Configured repository",
+            typeof d.baseBranch === "string" ? `branch ${d.baseBranch}` : "default branch",
+            typeof d.contentDir === "string" ? `directory ${d.contentDir}` : null].filter(Boolean).join(" · ") }
+        : { name: "Local git mirror", where: "Merge approved edits into this website’s local mirror." };
     }
     return { name: "Signed webhook", where: typeof d.url === "string" ? (d.loopback === true ? `${d.url} (loopback receiver)` : d.url) : "the configured receiver" };
   }
@@ -72,9 +77,10 @@
         : "Publishing again with the same edits won't merge a second time.",
   );
 
-  /** No approved or edited edit yet: the API answers 422 publish_error. */
+  /** No approved edit yet: the API answers 422 publish_error. */
   const nothingApproved = $derived(preview.error instanceof ApiError && preview.error.status === 422);
-  const excluded = $derived(preview.data ? Math.max(0, detail.hunks.length - preview.data.approved) : 0);
+  let confirmedPreview = $state<string | null>(null);
+  const leavingOut = $derived(!!preview.data?.previewToken && confirmedPreview === preview.data.previewToken);
 
   /* publish */
   let requesting = $state(false);
@@ -82,10 +88,12 @@
   let result = $state<PublishResult | null>(null);
 
   async function confirm() {
+    if (!canConfirm) return;
     requesting = true;
     requestError = null;
     try {
-      result = await publishRun(runId, { adapterType: adapter });
+      result = await publishRun(runId, { adapterType: adapter, previewToken: preview.data?.previewToken,
+        resolvedBranch: preview.data?.resolvedBranch, leaveOutUnfinished: leavingOut, });
       pubs.load();
       onchanged();
     } catch (err) {
@@ -116,12 +124,13 @@
     return () => clearInterval(timer);
   });
 
-  const canConfirm = $derived(!result && !requesting && ((preview.data?.ok ?? false) || alreadyShipping));
+  const canConfirm = $derived(!result && !requesting && !alreadyShipping && !preview.loading && !preview.error && preview.data?.adapterType === adapter && preview.data.ok && (!preview.data.pending || leavingOut) && healthOf(adapter)?.ok);
 </script>
 
 <Modal bind:open title="Publish this refresh" width="760px" testid="publish-modal">
   <div class="body">
-    <fieldset disabled={!!result}>
+    {#if health.error}<ErrorNotice error={health.error} retry={health.load} />{/if}
+    <fieldset disabled={!!result || requesting}>
       <legend>Destination</legend>
       {#each ["github_pr", "webhook"] as const as type (type)}
         {@const h = healthOf(type)}
@@ -147,14 +156,12 @@
     {#if result}
       <section class="result" data-testid="publish-result" data-already-published={String(result.alreadyPublished)} role="status" aria-live="polite">
         <p class="result-head">
-          {#if result.alreadyPublished}
-            <strong>Already published.</strong> This run was published before, so nothing new was started.
-          {:else if publication?.status === "published"}
-            <span class="px ok" aria-hidden="true"></span><strong>Published</strong> <span class="muted">{relTime(publication.publishedAt)}</span>
+          {#if publication?.status === "published"}
+            <span class="px ok" aria-hidden="true"></span><strong>{publicationLabel(publication)}</strong> <span class="muted">{relTime(publication.publishedAt)}</span>
           {:else if publication?.status === "failed"}
             <span class="px bad" aria-hidden="true"></span><strong class="bad-text">Publishing failed.</strong>{#if publication.error}{" "}{sentence(publication.error)}{/if}
           {:else if publication?.status === "rolled_back"}
-            <strong>Rolled back</strong> <span class="muted">{relTime(publication.rolledBackAt)}</span>
+            <strong>{publicationLabel(publication)}</strong> <span class="muted">{relTime(publication.rolledBackAt)}</span>
           {:else}
             <strong>Publishing…</strong> <span class="muted">The worker is shipping the approved edits.</span>
           {/if}
@@ -168,7 +175,7 @@
             {#if refs?.deliveryId}<dt>Delivery</dt><dd><code>{refs.deliveryId}</code></dd>{/if}
             {#if publication.externalRef && !refs?.mergeSha && !refs?.prUrl && !refs?.deliveryId}<dt>Reference</dt><dd><code>{publication.externalRef}</code></dd>{/if}
           </dl>
-          <p class="meta muted">It stays on the run under Publications, where you can roll it back.</p>
+          <p class="meta muted">Check the destination for deployment status. This receipt does not verify the public page.</p>
         {/if}
       </section>
     {/if}
@@ -176,18 +183,41 @@
     <section class="preview" data-testid="publish-preview" aria-labelledby="{uid}-pv">
       <h3 id="{uid}-pv" class="visually-hidden">What ships</h3>
       {#if nothingApproved}
-        <p class="calm">Nothing is approved yet. Approve at least one edit; only approved and edited edits ship.</p>
+        <p class="calm">Nothing is approved yet. Approve at least one edit. Saved changes need individual sign-off.</p>
       {:else if preview.error}
         <ErrorNotice error={preview.error} retry={preview.load} />
-      {:else if !preview.data}
+      {:else if preview.loading || !preview.data || preview.data.adapterType !== adapter}
         <Loading label="Rendering what would ship" />
       {:else}
         {@const p = preview.data}
         <p class="summary">
-          <strong><span class="num">{plural(p.approved, "edit")}</span> included, <span class="num">{excluded}</span> excluded.</strong>
-          {#if p.pending}{plural(p.pending, "edit is", "edits are")} still pending; only approved edits ship.{/if}
+          <strong>{plural(p.approved, "edit")} included</strong>{#if p.rejected} · {p.rejected} rejected{/if}{#if p.pending} · {p.pending} unfinished{/if}
         </p>
-        <p class="meta">Lands in <code class="target">{p.target}</code></p>
+        {#if p.pending && !alreadyShipping}
+          <section class="unfinished" aria-label="Unfinished edits">
+            <strong>{result ? "Left out of this delivery" : "Publishing closes this review"}</strong>
+            <p>{result ? "These edits remain in the review history." : "Return to review to finish these edits, or leave them out. Their wording will stay in history. You cannot approve them later in this review."}</p>
+            {#each p.unfinished as edit (edit.id)}
+              <details>
+                <summary>Edit {edit.position} · {edit.heading || "Introduction"} · {edit.status === "edited" ? "Saved without sign-off" : "Pending"}</summary>
+                <p class="omitted-copy">{edit.text}</p>
+              </details>
+            {/each}
+            {#if !result}
+              <label>
+                <input type="checkbox" data-testid="leave-out-unfinished" disabled={requesting} checked={leavingOut}
+                  onchange={(event) => (confirmedPreview = event.currentTarget.checked ? p.previewToken ?? null : null)} />
+                Leave out {plural(p.pending, "unfinished edit")} and close this review
+              </label>
+            {/if}
+          </section>
+        {/if}
+        <p class="meta">Page snapshot {detail.page.lastCrawledAt ? relTime(detail.page.lastCrawledAt) : "date unknown"}.
+          {#if p.mode === "remote"}The repository file is checked again before writing.{:else}Public page changes are not checked live.{/if}
+        </p>
+        <p class="destination">{p.mode === "local" ? "Local Git mirror" : p.adapterType === "webhook" ? "Webhook" : "Repository"}
+          <code class="target">{p.mode === "local" ? p.target.replace(/^.* main:/, "main · ") : p.target}</code>
+        </p>
         {#if alreadyShipping && !result}
           <p class="calm">This run is already {detail.run.state}. {repeatLine}</p>
         {:else if p.problems.length}
@@ -205,8 +235,12 @@
             <UnifiedDiff diff={p.diff} />
           </details>
         {:else}
-          <p class="meta muted">{repeatLine} Key <code class="key">{p.idempotencyKey}</code></p>
           <UnifiedDiff diff={p.diff} />
+          <details>
+            <summary>Delivery details</summary>
+            {#if p.mode === "local"}<p class="meta">Full path <code class="target">{p.target}</code></p>{/if}
+            <p class="meta muted">{repeatLine} Request key <code class="key">{p.idempotencyKey}</code></p>
+          </details>
         {/if}
       {/if}
     </section>
@@ -216,7 +250,7 @@
     {#if result}
       <Button variant="primary" onclick={() => (open = false)}>Done</Button>
     {:else}
-      <Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="ghost" onclick={() => (open = false)}>{preview.data?.pending ? "Back to review" : "Cancel"}</Button>
       <Button variant="primary" busy={requesting} disabled={!canConfirm} data-testid="publish-confirm" onclick={confirm}>{act}</Button>
     {/if}
   {/snippet}
@@ -302,6 +336,8 @@
   .muted {
     color: var(--text-2);
   }
+  .destination { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: baseline; font-weight: 550; }
+  .destination code { font-weight: 400; }
   .target,
   .key {
     overflow-wrap: anywhere;
@@ -312,6 +348,27 @@
     cursor: pointer;
     font-size: var(--t-meta);
   }
+  .unfinished {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-3);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--review);
+    border-radius: var(--r-2);
+    background: var(--wash);
+    overflow-wrap: anywhere;
+  }
+  .unfinished label {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .unfinished input { width: 18px; height: 18px; flex: none; accent-color: var(--ink); }
+  .unfinished summary { padding-block: var(--s-2); }
+  .omitted-copy { white-space: pre-wrap; color: var(--text-2); }
   .calm {
     padding: var(--s-2) var(--s-3);
     background: var(--wash);

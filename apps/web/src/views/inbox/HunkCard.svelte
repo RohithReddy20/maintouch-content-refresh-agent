@@ -18,6 +18,7 @@
     CLAIM_TONE,
     INVARIANT_LABELS,
     invariantChecklist,
+    liveInvariantFailures,
     REJECTION_LABELS,
     reasonText,
     sectionLabel,
@@ -32,17 +33,22 @@
   let {
     hunk,
     runId,
+    pageUrl,
     position,
     total,
     status,
     canReview,
+    leftOut,
+    stale,
     report,
+    onexport,
     onapprove,
     onreviewed,
     ondecided,
   }: {
     hunk: HunkView;
     runId: string;
+    pageUrl: string;
     /** 1-based place in the run ("Edit 2 of 5"). */
     position: number;
     total: number;
@@ -50,10 +56,13 @@
     status: HunkReviewStatus;
     /** The run is awaiting approval (the API refuses reviews in any other state). */
     canReview: boolean;
+    leftOut: boolean;
+    stale: boolean;
     /** Drafting-time invariant report (final), for check details. */
     report: InvariantReport | null;
     /** Optimistic approve (the parent flips the status at once and reverts on error; this rejects with the error). */
     onapprove: () => Promise<void>;
+    onexport: () => void;
     /** A server-confirmed edit or reject: the parent records it and refetches. */
     onreviewed: (status: HunkReviewStatus) => void;
     /** Move focus to the next undecided edit. */
@@ -69,6 +78,8 @@
   let rejectReason = $state<RejectionReason | "">("");
   let rejectNote = $state("");
   let detailsOpen = $state(false);
+  let reading = $state<"Changes" | "Original" | "Revised">("Changes");
+  let showSources = $state(false);
   let activeClaim = $state<string | null>(null);
   let card = $state<HTMLElement | null>(null);
   let editArea = $state<HTMLTextAreaElement | null>(null);
@@ -77,9 +88,10 @@
   const gate = $derived(hunk.approvalEligibility);
   const eligible = $derived(gate.eligible);
   const rejected = $derived(status === "rejected");
-  const decided = $derived(status !== "pending");
-  // Approving an edited hunk would discard the edit (the API clears editedText), so it is not offered.
-  const canApprove = $derived(canReview && status !== "approved" && status !== "edited");
+  const decided = $derived(status === "approved" || rejected);
+  const human = $derived(hunk.editedText !== null || status === "edited");
+  const invariantBlocked = $derived(stale || gate.retiredFact || liveInvariantFailures(gate.reasons).length > 0);
+  const canApprove = $derived(canReview && status !== "approved" && !invariantBlocked && (status !== "edited" || hunk.editedText !== null));
   const canReject = $derived(canReview && !rejected);
 
   const after = $derived(hunk.effectiveText);
@@ -98,11 +110,14 @@
   const claimTotal = $derived(cs.verified + cs.needs_review + cs.ungrounded);
 
   const look = $derived.by(() => {
+    if (stale && !rejected) return { word: "Outdated", tone: "bad" };
+    if (leftOut) return { word: "Left out", tone: "idle" };
     if (rejected) return { word: "Rejected", tone: "bad" };
-    if (status === "edited") return { word: "Edited and approved", tone: "ok" };
-    if (status === "approved") return { word: "Approved", tone: "ok" };
+    if (status === "edited") return { word: "Needs sign-off", tone: "review" };
+    if (status === "approved") return { word: human ? "Signed off by reviewer" : "Approved", tone: "ok" };
     if (!canReview) return { word: "Not decided", tone: "idle" };
-    return eligible ? { word: "Awaiting you", tone: "signal" } : { word: "Blocked", tone: "bad" };
+    if (invariantBlocked || cs.ungrounded) return { word: "Blocked", tone: "bad" };
+    return eligible ? { word: "Ready", tone: "signal" } : { word: "Needs review", tone: "review" };
   });
 
   const checklist = $derived(invariantChecklist(hunk, report));
@@ -128,15 +143,16 @@
     error = null;
     mode = "idle";
     const request = onapprove(); // flips the status synchronously
-    ondecided();
     try {
       await request;
+      ondecided();
     } catch (err) {
       error = { what: "approve", err };
     }
   }
 
   async function openEdit() {
+    if (stale || gate.retiredFact) return;
     error = null;
     editText = hunk.effectiveText;
     mode = "edit";
@@ -152,8 +168,8 @@
       const res = await reviewHunk(runId, hunk.id, { action: "edit", editedText: editText });
       editWarnings = res.warnings ?? [];
       mode = "idle";
+      reading = "Changes";
       onreviewed("edited");
-      ondecided();
     } catch (err) {
       error = { what: "save the edit", err };
     } finally {
@@ -226,7 +242,7 @@
       }
       if (isTyping(t) || busy) return;
       const k = e.key.toLowerCase();
-      if (k === "a" && !e.shiftKey && canApprove) {
+      if (k === "a" && !e.shiftKey && canApprove && !human) {
         e.preventDefault();
         approve();
       } else if (k === "e" && !e.shiftKey) {
@@ -274,10 +290,21 @@
       {#if hunk.rejectionReason}Rejected as {REJECTION_LABELS[hunk.rejectionReason].toLowerCase()}.{:else}Rejected.{/if}
       {#if hunk.rejectionNote}“{hunk.rejectionNote}”{/if}
     </p>
+  {:else if leftOut}
+    <p class="verdict muted" data-testid="hunk-eligibility">{human ? "Saved without sign-off." : "Review was unfinished."} This wording was excluded from delivery.</p>
+  {:else if stale}
+    <p class="verdict bad-text" data-testid="hunk-eligibility">The saved snapshot no longer supports this edit. Approval and delivery are blocked.</p>
+  {:else if gate.retiredFact}
+    <p class="verdict bad-text" data-testid="hunk-eligibility">Cannot publish. {gate.reasons[0]}</p>
+  {:else if human && !invariantBlocked}
+    <p class="verdict review" data-testid="hunk-eligibility">
+      {status === "approved" ? "A reviewer signed off on this wording." : "Check the facts in your saved text before signing off."}
+      The original claim checks and judge verdict only cover the earlier draft.
+    </p>
   {:else if !eligible}
-    <div class="verdict bad" data-testid="hunk-eligibility">
+    <div class="verdict" class:review={look.tone === "review"} class:bad={look.tone !== "review"} data-testid="hunk-eligibility">
       <p>
-        {decided ? "Approved over the gate, which blocks it: " : "Blocked: "}{gate.reasons.map((r) => reasonText(r).replace(/^The /, "the ")).join("; ")}.
+        {invariantBlocked ? "Cannot publish. " : decided ? "Approved individually. " : ""}{gate.reasons.map(reasonText).join(". ")}.
       </p>
       {#if hunk.judgeVerdict && hunk.judgeVerdict.verdict !== "accept"}<p class="judge">Judge: {hunk.judgeVerdict.note}</p>{/if}
     </div>
@@ -286,8 +313,6 @@
       <p>Passes the gate. {gate.warnings.map(warningLabel).join(". ")}.</p>
       {#if hunk.judgeVerdict && hunk.judgeVerdict.verdict !== "accept"}<p class="judge">Judge: {hunk.judgeVerdict.note}</p>{/if}
     </div>
-  {:else}
-    <p class="verdict ok" data-testid="hunk-eligibility">Passes the gate: invariants hold, no ungrounded claims, the judge accepts it.</p>
   {/if}
 
   {#if mode === "edit"}
@@ -298,16 +323,27 @@
         saveEdit();
       }}
     >
-      <label for="{uid}-edit">Your version of this section <span class="hint">Markdown. The gate re-checks it when you save.</span></label>
+      <label for="{uid}-edit">Your version of this section <span class="hint">Saving clears previous approval. Check your facts before signing off.</span></label>
       <textarea id="{uid}-edit" bind:this={editArea} rows={Math.min(14, Math.max(4, editText.split("\n").length + 1))} bind:value={editText} data-testid="hunk-edit-text"></textarea>
       <div class="row">
-        <Button type="submit" variant="primary" busy={busy === "edit"} disabled={!editText.trim()} data-testid="hunk-edit-save">Save edit</Button>
+        <Button type="submit" variant="primary" busy={busy === "edit"} disabled={stale || !editText.trim()} data-testid="hunk-edit-save">Save edit</Button>
         <Button variant="ghost" disabled={busy !== null} onclick={close}>Cancel</Button>
         <span class="hint keys"><kbd>{submitKey}</kbd> saves, <kbd>Esc</kbd> cancels</span>
       </div>
     </form>
   {:else}
-    <ProofDiff before={hunk.originalText} {after} {spans} {markers} active={activeSentence} tone={rejected ? "rejected" : decided ? "settled" : "proposed"} />
+    <div class="manuscript">
+      <div class="versions" role="group" aria-label="Compare wording">
+        {#each ["Changes", "Original", "Revised"] as label}
+          <button aria-pressed={reading === label} onclick={() => reading = label as typeof reading}>{label}</button>
+        {/each}
+      </div>
+      {#if reading === "Changes"}
+        <ProofDiff before={hunk.originalText} {after} {spans} {markers} active={activeSentence} tone={rejected ? "rejected" : decided ? "settled" : "proposed"} />
+      {:else}
+        <p class="plain-copy">{(reading === "Original" ? hunk.originalText : after) || "This section is empty."}</p>
+      {/if}
+    </div>
   {/if}
 
   {#if hunk.section.applyError}
@@ -331,30 +367,40 @@
     </div>
   {/if}
 
-  <section class="claims" aria-labelledby="{uid}-c">
+  <section class="claims" aria-labelledby="{uid}-c {uid}-h">
     <div class="claims-head">
-      <h4 id="{uid}-c">Claims</h4>
+      <h4 id="{uid}-c">Evidence</h4>
       {#if claimTotal}
         <PixelStrip
           {cells}
           interactive
           active={activeClaim}
           onfocuscell={(id) => (activeClaim = id)}
+          onselect={async (id) => {
+            showSources = true;
+            await tick();
+            const row = document.getElementById("claim-" + id);
+            row?.focus({ preventScroll: true });
+            row?.scrollIntoView({ block: "nearest" });
+          }}
           label="{cs.verified} verified, {cs.needs_review} need review, {cs.ungrounded} ungrounded"
         />
         <span class="claims-sum">
           <span class="num">{cs.verified} of {claimTotal}</span> verified{#if cs.needs_review}, <span class="num">{cs.needs_review}</span> {cs.needs_review === 1 ? "needs" : "need"} review{/if}{#if cs.ungrounded}, <span class="bad-text"><span class="num">{cs.ungrounded}</span> ungrounded</span>{/if}
         </span>
+        {#if !cs.ungrounded && !cs.needs_review}
+          <button class="sources" aria-expanded={showSources} onclick={() => showSources = !showSources}>{showSources ? "Hide sources ↑" : "Check sources ↓"}</button>
+        {/if}
       {:else}
-        <span class="claims-sum">No factual claims in this edit.</span>
+        <span class="claims-sum">{human ? "Claims in this wording have not been verified." : "No new claims detected in this edit."}</span>
       {/if}
     </div>
-    {#if claimTotal}
+    {#if claimTotal && (showSources || cs.ungrounded || cs.needs_review)}
       <ClaimList items={numbered} active={activeClaim} onactive={(id) => (activeClaim = id)} />
     {/if}
   </section>
 
-  <p class="why"><span class="k">Why this edit</span> {hunk.rationale}</p>
+  {#if !human}<p class="why"><span class="k">Why this edit</span> {hunk.rationale}</p>{/if}
 
   <div class="actions">
     {#if canReview}
@@ -362,16 +408,16 @@
         <Button
           variant={eligible && !rejected ? "primary" : "secondary"}
           data-testid="hunk-approve"
-          title={eligible ? "Approve (A)" : rejected ? "Undo the rejection and approve (A)" : "The gate blocks this edit. Approving records your override (A)"}
+          title={human ? "I checked this exact wording and approve it for publication" : eligible ? "Approve (A)" : rejected ? "Undo the rejection and approve (A)" : "The gate blocks this edit. Approving records your override (A)"}
           aria-keyshortcuts="a"
           onclick={approve}
         >
-          {eligible ? "Approve" : rejected ? "Approve instead" : "Approve anyway"}<kbd>A</kbd>
+          {#if human}Sign off on my text{:else}{eligible ? "Approve" : rejected ? "Approve instead" : "Approve anyway"}<kbd>A</kbd>{/if}
         </Button>
       {/if}
       <Button
         data-testid="hunk-edit"
-        disabled={busy !== null}
+        disabled={busy !== null || stale || gate.retiredFact}
         aria-expanded={mode === "edit"}
         title="Edit the text (E)"
         aria-keyshortcuts="e"
@@ -393,6 +439,8 @@
         </Button>
       {/if}
     {/if}
+    <button type="button" class="more" aria-haspopup="dialog" data-testid="export-edit" disabled={mode !== "idle" || busy !== null}
+      title="Preview this saved edit and its evidence as a text file" onclick={onexport}>Export edit</button>
     <button type="button" class="more" aria-expanded={detailsOpen} aria-controls="{uid}-details" onclick={() => (detailsOpen = !detailsOpen)}>
       {detailsOpen ? "Hide checks and sources" : "Checks and sources"}
     </button>
@@ -456,7 +504,7 @@
           <ul class="plain">
             {#each hunk.linkAudit as l, i (i)}
               <li>
-                <ExternalLink href={l.href}>{l.internal ? pathOf(l.href) : l.href}</ExternalLink>
+                <ExternalLink href={l.href} base={pageUrl}>{l.internal ? pathOf(l.href) : l.href}</ExternalLink>
                 <span class={l.internal && l.crawled === false ? "bad-text" : "muted"}>{l.internal ? (l.crawled ? "a live page" : "not in the crawl") : "external"}</span>
               </li>
             {/each}
@@ -577,9 +625,6 @@
     font-size: var(--t-ui);
     max-width: var(--measure);
   }
-  .verdict.ok {
-    color: var(--ok);
-  }
   .verdict.bad {
     color: var(--bad);
   }
@@ -619,11 +664,6 @@
     font-size: var(--t-ui);
     color: var(--text-2);
     max-width: var(--measure);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
   .k {
     font-weight: 600;
@@ -652,6 +692,7 @@
       display: none;
     }
   }
+  .more + .more { margin-left: 0; }
   .more {
     margin-left: auto;
     min-height: 32px;
@@ -793,5 +834,33 @@
     .more {
       margin-left: 0;
     }
+  }
+  .hunk { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .hunk .sec { color: var(--ink); font-weight: 600; font-size: var(--t-read); }
+  .hunk .ord { color: var(--text-2); font-weight: 500; font-size: var(--t-meta); }
+  .status { padding: 4px 8px; border-radius: 6px; background: var(--canvas); }
+  .status.signal { background: var(--signal-tint); color: var(--signal-ink); }
+  .status.review, .verdict.review { background: var(--review-tint); color: var(--review); }
+  .status.review .px { background: var(--review-ring); }
+  .status.bad, .verdict.bad { background: var(--bad-tint); }
+  .verdict.bad, .verdict.review { padding: 12px; border-radius: 6px; }
+  .manuscript { border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  .versions { display: flex; padding: 0 10px; border-bottom: 1px solid var(--line); gap: 12px; }
+  .versions button, .sources { background: none; color: var(--text-2); border: 0; min-height: 36px; font-size: 13px; font-weight: 500; }
+  .versions button { padding: 0 4px; border-bottom: 2px solid transparent; }
+  .versions button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .versions button:hover, .sources:hover { color: var(--ink); }
+  .manuscript :global(.proof-wrap), .plain-copy { padding: 16px; overflow-wrap: anywhere; }
+  .plain-copy { white-space: pre-wrap; font-size: var(--t-read); line-height: var(--lh-read); }
+  .sources { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+  .actions { border-top: 1px solid var(--line); padding-top: 14px; }
+  .why { font-size: 13px; }
+  @media (max-width: 599px) {
+    .hunk { padding: 14px; }
+    .versions { gap: 6px; padding-inline: 5px; justify-content: space-around; }
+    .versions button, .sources { min-height: 44px; }
+    .manuscript :global(.proof-wrap), .plain-copy { padding: 12px; }
+    .claims-head { gap: 6px; }
+    .sources { margin-left: 0; }
   }
 </style>

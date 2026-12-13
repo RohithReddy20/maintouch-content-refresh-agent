@@ -89,7 +89,7 @@
   $effect(() => {
     if (narrow.current || selectedId || stale || runs.loading) return;
     const first = displayIds[0];
-    if (first) window.location.replace(router.href("inbox", first, { filter: filterParam(filter) }));
+    if (first) window.location.replace(router.href("inbox", first, { ...router.query, filter: filterParam(filter) }));
   });
 
   function setFilter(f: QueueFilter) {
@@ -99,7 +99,7 @@
 
   // Live: new runs, state moves, reviews and publications change rows; the order holds (see reconcileQueue).
   const refreshList = coalesce(() => runs.load(), 200);
-  $effect(() => live.subscribe(["run.created", "run.state", "hunk.reviewed", "publication", "rollback"], () => refreshList()));
+  $effect(() => live.subscribe(["run.created", "run.state", "hunk.reviewed", "brand.changed", "rule.decided", "publication", "rollback"], () => refreshList()));
   $effect(() => () => refreshList.cancel());
 
   function changed() {
@@ -238,6 +238,7 @@
       {#key selectedId}
         <ReviewWorkspace
           runId={selectedId}
+          listed={!stale && byId.has(selectedId)}
           narrow={narrow.current}
           backHref={narrow.current ? router.href("inbox", null, { filter: filterParam(filter) }) : null}
           focusOnLoad={focusReview}
@@ -249,13 +250,16 @@
   {:else if !narrow.current}
     <div class="pane" bind:this={paneEl}>
       {#if !stale && displayIds.length === 0}
-        <EmptyState title={filter === "awaiting_approval" ? "Inbox zero." : "No run to review here."}>
-          {#if filter === "awaiting_approval"}
-            Every refresh has a decision. The next one lands at the top of the queue.
-          {:else}
-            Pick another filter on the left.
-          {/if}
-        </EmptyState>
+        {#if counts.all === 0 || filter === "awaiting_approval"}
+          <div class="waiting">
+            <h2 class="display">Which page needs a second look?</h2>
+            <p>Choose an article to check for outdated information. Review each proposed edit against its sources before you publish.</p>
+            <button class="choose" onclick={() => router.setQuery({ draft: "pick" })}>Choose a page →</button>
+            <a href={router.href("aeo", null, { section: "priorities" })}>See ranked pages</a>
+          </div>
+        {:else}
+          <EmptyState title="No runs in this view">Choose another filter to find a draft.</EmptyState>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -269,6 +273,7 @@
     min-height: 0;
   }
   .queue-col {
+    position: relative;
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
@@ -277,6 +282,7 @@
     background: var(--surface);
   }
   .pane {
+    position: relative;
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
@@ -294,4 +300,8 @@
   .narrow .pane {
     overflow: visible;
   }
+  .waiting { display: grid; max-width: 470px; gap: 16px; padding: 24px; margin: 12vh auto; justify-items: start; }
+  .waiting p { font-size: var(--t-read); line-height: var(--lh-read); color: var(--text-2); }
+  .choose { background: var(--signal); border: none; box-shadow: var(--keycap); border-radius: 7px; min-height: 42px; padding-inline: 18px; font-weight: 600; }
+  .pane { scroll-padding-block: 84px 28px; }
 </style>

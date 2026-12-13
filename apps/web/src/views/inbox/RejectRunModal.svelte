@@ -1,6 +1,6 @@
 <script lang="ts">
   import { REJECTION_REASONS, type RejectionReason } from "@maintouch/shared";
-  import { ApiError, errorMessage, rejectRun, type RunDetail } from "$lib/api";
+  import { ApiError, closeStaleDraft, errorMessage, rejectRun, type RunDetail } from "$lib/api";
   import { plural } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -9,9 +9,14 @@
   import { REJECTION_LABELS, sentence } from "./logic";
 
   /** Rejecting the whole run is terminal and teaches the agent, so it gets a dialog that says so (R16). */
-  let { open = $bindable(), detail, onchanged }: { open: boolean; detail: RunDetail; onchanged: () => void } = $props();
+  let { open = $bindable(), stale: initiallyStale, detail, onchanged }: { open: boolean; stale: boolean; detail: RunDetail; onchanged: () => void } = $props();
 
   const uid = $props.id();
+  // Keep the exact snapshot and action the reviewer saw, even if another tab changes the page.
+  // svelte-ignore state_referenced_locally
+  const stale = initiallyStale;
+  // svelte-ignore state_referenced_locally
+  const expectedPageHash = detail.page.contentHash;
   let reason = $state<RejectionReason | "">("");
   let note = $state("");
   let busy = $state(false);
@@ -19,10 +24,19 @@
   const pending = $derived(detail.hunks.filter((h) => h.reviewStatus === "pending").length);
 
   async function submit() {
-    if (!reason || busy) return;
+    if ((!reason && !stale) || busy) return;
     busy = true;
     error = null;
     try {
+      if (stale) {
+        await closeStaleDraft(detail.run.id, expectedPageHash);
+        open = false;
+        toast.push({ tone: "info", title: "Outdated draft closed", body: "The original edits remain in history." });
+        onchanged();
+        router.setQuery({ draft: detail.page.id });
+        return;
+      }
+      if (!reason) return;
       const res = await rejectRun(detail.run.id, { reason, note: note.trim() || undefined });
       open = false;
       toast.push({
@@ -40,7 +54,7 @@
   }
 </script>
 
-<Modal bind:open title="Reject this run" width="560px">
+<Modal bind:open title={stale ? "Close outdated draft?" : "Reject this run"} width="560px">
   <form
     id="{uid}-form"
     class="form"
@@ -49,6 +63,10 @@
       submit();
     }}
   >
+    {#if stale}
+      <p>This will move the draft to Rejected and keep its original edits in history. It won’t publish anything, propose a rule or create an evaluation case.</p>
+      <p>You can review the latest page next. The app will ask before starting a new refresh.</p>
+    {:else}
     <p>
       This rejects the {plural(pending, "pending edit")} and closes the run without publishing. Your reason becomes a proposed brand rule and a
       regression eval case, so the agent learns from it.
@@ -64,6 +82,7 @@
       <label for="{uid}-note">Note <span class="hint">Optional. It seeds the proposed rule.</span></label>
       <textarea id="{uid}-note" rows="3" bind:value={note} data-testid="reject-run-note"></textarea>
     </div>
+    {/if}
     {#if error}
       <div class="api-error" role="alert">
         <p>Couldn't reject the run: {sentence(errorMessage(error))}.</p>
@@ -73,7 +92,7 @@
   </form>
   {#snippet footer()}
     <Button variant="ghost" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
-    <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={!reason} data-testid="reject-run-submit">Reject run</Button>
+    <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={!stale && !reason} data-testid="reject-run-submit">{stale ? "Close draft" : "Reject run"}</Button>
   {/snippet}
 </Modal>
 
