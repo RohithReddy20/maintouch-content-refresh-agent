@@ -3,7 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { ZodType } from "zod";
 import { describeLlmResult } from "./cli.js";
 import { excerpt, parseStructuredText, repairInstruction, structuredOutputInstruction } from "./json.js";
-import { LlmCallError, addUsage, errorMessage, trackCall, zeroUsage, type CallIdentity, type LlmErrorKind } from "./ledger.js";
+import { LlmCallError, addUsage, errorMessage, reserveRepair, trackCall, zeroUsage, type CallIdentity, type LlmErrorKind } from "./ledger.js";
 import { computeCostUsd } from "./pricing.js";
 import type {
   GenerateStructuredOptions,
@@ -66,6 +66,7 @@ function textOf(content: Anthropic.ContentBlock[]): string {
 }
 
 function classifySdkError(err: unknown): { kind: LlmErrorKind; label: string } | null {
+  if (err instanceof Anthropic.APIUserAbortError) return { kind: "cancelled", label: "request cancelled" };
   if (err instanceof Anthropic.RateLimitError) return { kind: "rate_limited", label: "rate limited" };
   if (err instanceof Anthropic.AuthenticationError) return { kind: "auth", label: "authentication failed" };
   if (err instanceof Anthropic.PermissionDeniedError) return { kind: "auth", label: "permission denied" };
@@ -208,7 +209,7 @@ export class AnthropicProvider implements LlmProvider {
         const started = performance.now();
         let msg: Anthropic.Message;
         try {
-          msg = await this.client.messages.create(this.params(opts, model, [{ role: "user", content: opts.prompt }]));
+          msg = await this.client.messages.create(this.params(opts, model, [{ role: "user", content: opts.prompt }]), { signal: opts.signal });
         } catch (err) {
           throw toLlmError(err, this.identity(model), zeroUsage(Math.round(performance.now() - started)));
         }
@@ -259,7 +260,8 @@ export class AnthropicProvider implements LlmProvider {
         let usage = zeroUsage();
         let repairsLeft = maxRepairs;
 
-        for (;;) {
+        for (let attempt = 0; ; attempt++) {
+          if (attempt > 0) await reserveRepair(this.ledger, opts.meta, usage);
           const started = performance.now();
           let msg: Anthropic.Message;
           let native: T | null = null;
@@ -268,11 +270,11 @@ export class AnthropicProvider implements LlmProvider {
               const parsed = await this.client.messages.parse({
                 ...this.params(opts, model, messages),
                 output_config: { effort: this.effort, format },
-              });
+              }, { signal: opts.signal });
               msg = parsed;
               native = parsed.parsed_output;
             } else {
-              msg = await this.client.messages.create(this.params(opts, model, messages));
+              msg = await this.client.messages.create(this.params(opts, model, messages), { signal: opts.signal });
             }
           } catch (err) {
             if (format && err instanceof Anthropic.BadRequestError) {

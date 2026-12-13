@@ -19,11 +19,12 @@ function tryParseContainer(text: string): ParseAttempt {
  * Index of the bracket closing the object/array that opens at `start`, or -1 when unbalanced.
  * Only JSON double-quoted strings are tracked, so braces inside string values are ignored.
  */
-function findBalancedEnd(text: string, start: number): number {
+function findBalancedEnd(text: string, start: number, budget: { steps: number }): number {
   const closers: string[] = [];
   let inString = false;
   let escaped = false;
-  for (let i = start; i < text.length; i++) {
+  for (let i = start; i < text.length && budget.steps > 0; i++) {
+    budget.steps--;
     const ch = text[i];
     if (inString) {
       if (escaped) escaped = false;
@@ -31,6 +32,7 @@ function findBalancedEnd(text: string, start: number): number {
       else if (ch === '"') inString = false;
       continue;
     }
+    if (closers.length > 1024) return -1;
     if (ch === '"') inString = true;
     else if (ch === "{") closers.push("}");
     else if (ch === "[") closers.push("]");
@@ -44,10 +46,13 @@ function findBalancedEnd(text: string, start: number): number {
 
 /** First balanced, parseable top-level JSON object/array embedded anywhere in `text`. */
 function scanForJson(text: string): ParseAttempt {
-  for (let i = 0; i < text.length; i++) {
+  // A truncated model response may have many unmatched opens. Limit repeated scans while still
+  // allowing one full-size valid embedded value. Whole responses and standalone fences parse first.
+  const budget = { steps: text.length + Math.min(4 * text.length + 4096, 1024 * 1024) };
+  for (let i = 0; i < text.length && budget.steps > 0; i++) {
     const ch = text[i];
     if (ch !== "{" && ch !== "[") continue;
-    const end = findBalancedEnd(text, i);
+    const end = findBalancedEnd(text, i, budget);
     if (end === -1) continue;
     const parsed = tryParseContainer(text.slice(i, end + 1));
     if (parsed.ok) return parsed;
@@ -100,7 +105,14 @@ export type StructuredParse<T> = { ok: true; data: T } | { ok: false; error: str
 export function parseStructuredText<T>(text: string, schema: ZodType<T>): StructuredParse<T> {
   let value: unknown;
   try {
-    value = extractJson(text);
+    const trimmed = text.trim();
+    const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed);
+    try {
+      // Scalar and union schemas can validly produce a number, string, boolean or null.
+      value = JSON.parse(fence?.[1] ?? trimmed);
+    } catch {
+      value = extractJson(text);
+    }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -110,9 +122,10 @@ export function parseStructuredText<T>(text: string, schema: ZodType<T>): Struct
 
 function topLevelNoun(schema: ZodType): string {
   try {
-    return zodToPromptSchema(schema).type === "array" ? "JSON array" : "JSON object";
+    const type = zodToPromptSchema(schema).type;
+    return type === "array" ? "JSON array" : type === "object" ? "JSON object" : "JSON value";
   } catch {
-    return "JSON object";
+    return "JSON value";
   }
 }
 

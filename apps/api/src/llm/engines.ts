@@ -1,6 +1,7 @@
-import { accessSync, constants as fsConstants } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { accessSync, constants as fsConstants, statSync } from "node:fs";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import { CliCancelledError, cliCommand, cliEnvironment, withTempDir } from "./subprocess.js";
+import { cliFailureHint } from "./local-provider.js";
 import { delimiter, isAbsolute, join } from "node:path";
 import pLimit, { type LimitFunction } from "p-limit";
 import { AnthropicProvider, anthropicEngineName, resolveAnthropicModel, type AnthropicClient } from "./anthropic.js";
@@ -168,9 +169,29 @@ export function codexEngineName(model: string | null): string {
   return model ? `${CODEX_ENGINE_PREFIX}:${model}` : CODEX_ENGINE_PREFIX;
 }
 
-/** Exact invocation: `codex exec --skip-git-repo-check -c model_reasoning_effort=low -o <outFile> -`. */
-export function buildCodexArgs(outFile: string): string[] {
-  return ["exec", "--skip-git-repo-check", "-c", "model_reasoning_effort=low", "-o", outFile, "-"];
+/** Disable optional host integrations when processing page text from external websites. */
+export function buildCodexArgs(outFile: string, model?: string, json = false): string[] {
+  const args = [
+    "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+    "-c", 'approval_policy="never"',
+    "-c", 'default_permissions="maintouch"',
+    "-c", 'permissions.maintouch.filesystem={":root"="deny",":workspace_roots"="read"}',
+    "-c", "permissions.maintouch.network.enabled=false",
+    "-c", "tools.experimental_request_user_input.enabled=false",
+    "-c", 'web_search="disabled"',
+    "-c", "skills.include_instructions=false",
+    "-c", "project_doc_max_bytes=0",
+    "-c", "include_environment_context=false",
+    "-c", "memories.use_memories=false",
+    "-c", "memories.generate_memories=false",
+    "-c", 'model_reasoning_effort="low"',
+  ];
+  for (const feature of ["shell_tool", "unified_exec", "apps", "hooks", "plugins", "computer_use", "multi_agent", "goals", "image_generation"]) {
+    args.push("--disable", feature);
+  }
+  if (json) args.push("--json");
+  if (model) args.push("--model", model);
+  return [...args, "-o", outFile, "-"];
 }
 
 export interface CodexRunInfo {
@@ -223,6 +244,33 @@ export function estimateCodexUsage(prompt: string, answer: string, info: CodexRu
   return { ...tokens, costUsd: computeCostUsd(OPENAI_ESTIMATE_MODEL, tokens), costIsEstimate: true, latencyMs };
 }
 
+interface CodexEvents {
+  usage?: Pick<LlmUsage, "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens">;
+  error?: string;
+}
+
+/** Read only typed protocol events. The agent message and reported errors are never token counters. */
+export function parseCodexEvents(stdout: string): CodexEvents {
+  const events: CodexEvents = {};
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith("{")) continue;
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event?.type === "turn.failed" && typeof event.error?.message === "string") events.error = event.error.message;
+    if (event?.type !== "turn.completed") continue;
+    const usage = event.usage;
+    const count = (val: unknown): val is number => typeof val === "number" && Number.isSafeInteger(val) && val >= 0;
+    if (!count(usage?.input_tokens) || !count(usage.output_tokens)) continue;
+    const read = count(usage.cached_input_tokens) ? Math.min(usage.input_tokens, usage.cached_input_tokens) : 0;
+    const write = count(usage.cache_write_input_tokens) ? Math.min(usage.input_tokens - read, usage.cache_write_input_tokens) : 0;
+    events.usage = {
+      inputTokens: usage.input_tokens - read - write, outputTokens: usage.output_tokens,
+      cacheReadTokens: read, cacheWriteTokens: write,
+    };
+  }
+  return events;
+}
+
 /** Last non-noise stderr lines (codex logs hooks/MCP chatter before real errors). */
 function codexErrorTail(stderr: string): string {
   const lines = stderr
@@ -240,7 +288,7 @@ export function isCommandOnPath(command: string, env: NodeJS.ProcessEnv = proces
   return candidates.some((p) => {
     try {
       accessSync(p, fsConstants.X_OK);
-      return true;
+      return statSync(p).isFile();
     } catch {
       return false;
     }
@@ -260,6 +308,9 @@ export interface CodexCliEngineOptions extends BaseAnswerEngineOptions {
   fallback?: BaseAnswerEngine | null;
   /** Installation probe (default: `command` found on PATH). */
   isInstalled?: () => boolean;
+  model?: string;
+  /** Use JSONL turn usage in place of the legacy human-readable model header. */
+  json?: boolean;
 }
 
 export class CodexCliEngine extends BaseAnswerEngine {
@@ -268,17 +319,20 @@ export class CodexCliEngine extends BaseAnswerEngine {
   private readonly timeoutMs: number;
   private readonly fallback: BaseAnswerEngine | null;
   private readonly isInstalled: () => boolean;
-  private installed: boolean | undefined;
+  private readonly model: string | undefined;
+  private readonly json: boolean;
 
   constructor(opts: CodexCliEngineOptions) {
     super(opts);
     this.spawner = opts.spawner ?? nodeSpawner;
-    this.command = opts.command ?? process.env.CODEX_CLI_BIN ?? "codex";
+    this.command = cliCommand("codex", opts.command ?? process.env.CODEX_CLI_BIN);
     this.timeoutMs = opts.timeoutMs ?? envPositiveInt("AEO_CODEX_TIMEOUT_MS", DEFAULT_CODEX_TIMEOUT_MS);
     this.fallback =
       opts.fallback === undefined
         ? new ClaudeCliEngine({ slot: opts.slot, persona: opts.persona, model: "haiku" })
         : opts.fallback;
+    this.json = opts.json ?? false;
+    this.model = opts.model ?? (process.env.CODEX_CLI_MODEL?.trim() || undefined);
     this.isInstalled = opts.isInstalled ?? (() => isCommandOnPath(this.command));
   }
 
@@ -286,16 +340,11 @@ export class CodexCliEngine extends BaseAnswerEngine {
     return { provider: "cli", engine: CODEX_ENGINE_PREFIX, model: "unknown" };
   }
 
-  async answer(prompt: string, meta: LlmCallMeta): Promise<AnswerEngineResult> {
-    if (this.installed === undefined) {
-      this.installed = this.isInstalled();
-      if (!this.installed && this.fallback) {
-        console.warn(`[llm] codex CLI (${this.command}) not found on PATH; ${this.slot} answers will come from its fallback`);
-      }
-    }
-    if (!this.installed) {
+  async answer(prompt: string, meta: LlmCallMeta, signal?: AbortSignal): Promise<AnswerEngineResult> {
+    signal?.throwIfAborted();
+    if (!this.isInstalled()) {
       if (!this.fallback) {
-        throw new LlmCallError(`codex CLI (${this.command}) is not installed`, {
+        throw new LlmCallError("Codex CLI is not installed. Install it on the worker or set CODEX_CLI_BIN.", {
           kind: "process",
           ...this.failureIdentity(),
           usage: zeroUsage(),
@@ -305,10 +354,10 @@ export class CodexCliEngine extends BaseAnswerEngine {
     }
 
     try {
-      return await this.runCodex(prompt);
+      return await this.runCodex(prompt, signal);
     } catch (err) {
-      if (!this.fallback) throw err;
       const failed = err instanceof LlmCallError ? err : undefined;
+      if (!this.fallback || signal?.aborted || failed?.kind === "cancelled") throw err;
       // The failed codex attempt gets its own ledger row; the fallback's row is written by ask().
       await recordSafely(this.ledger, {
         meta,
@@ -319,6 +368,7 @@ export class CodexCliEngine extends BaseAnswerEngine {
         success: false,
         error: errorMessage(err),
       });
+      await this.ledger?.reserve?.(meta);
       return this.viaFallback(prompt, meta);
     }
   }
@@ -329,37 +379,43 @@ export class CodexCliEngine extends BaseAnswerEngine {
     return { ...fb, engine: `${fb.engine} (fallback from ${CODEX_ENGINE_PREFIX})`, fallbackFrom: CODEX_ENGINE_PREFIX };
   }
 
-  private async runCodex(prompt: string): Promise<AnswerEngineResult> {
-    // Empty working dir (no repo context for the agent); the answer file lives in a separate dir.
-    const workDir = await mkdtemp(join(tmpdir(), "maintouch-codex-cwd-"));
-    const outDir = await mkdtemp(join(tmpdir(), "maintouch-codex-out-"));
-    const outFile = join(outDir, "last-message.txt");
-    const started = performance.now();
-    try {
+  private runCodex(prompt: string, signal?: AbortSignal): Promise<AnswerEngineResult> {
+    return withTempDir("maintouch-codex-", async temp => {
+      const workDir = join(temp, "workspace");
+      await mkdir(workDir);
+      const outFile = join(temp, "last-message.txt");
+      const started = performance.now();
       let res: SpawnResult;
       try {
         res = await this.spawner({
           command: this.command,
-          args: buildCodexArgs(outFile),
+          args: buildCodexArgs(outFile, this.model, this.json),
+          signal,
           stdin: prompt,
-          env: { ...process.env },
+          env: cliEnvironment(),
           cwd: workDir,
           timeoutMs: this.timeoutMs,
         });
       } catch (err) {
-        throw new LlmCallError(`failed to start codex CLI (${this.command}): ${errorMessage(err)}`, {
-          kind: "process",
+        const missing = (err as NodeJS.ErrnoException)?.code === "ENOENT";
+        throw new LlmCallError(missing ? "Codex CLI is missing. Install it on the worker or set CODEX_CLI_BIN." : `codex CLI process failed: ${errorMessage(err)}`, {
+          kind: err instanceof CliCancelledError || signal?.aborted ? "cancelled" : "process",
           ...this.failureIdentity(),
           usage: zeroUsage(Math.round(performance.now() - started)),
           cause: err,
         });
       }
 
-      const info = parseCodexOutput(res.stdout, res.stderr);
-      const engine = codexEngineName(info.model);
-      const model = info.model ?? "unknown";
+      const events = this.json ? parseCodexEvents(res.stdout) : {};
+      const info = this.json ? { model: null, provider: null, tokensUsed: null } : parseCodexOutput(res.stdout, res.stderr);
+      const engine = codexEngineName(info.model ?? this.model ?? null);
+      const model = info.model ?? this.model ?? "unknown";
+      const size = (await stat(outFile).catch(() => null))?.size ?? 0;
+      if (size > 8 * 1024 * 1024) throw new Error("Codex answer exceeded the 8 MiB limit");
       const answer = (await readFile(outFile, "utf8").catch(() => "")).trim();
-      const usage = estimateCodexUsage(prompt, answer, info, res.durationMs);
+      const usage = events.usage
+        ? { ...events.usage, costUsd: computeCostUsd(OPENAI_ESTIMATE_MODEL, events.usage), costIsEstimate: true, latencyMs: res.durationMs }
+        : estimateCodexUsage(prompt, answer, info, res.durationMs);
       const identity = { provider: "cli", engine, model };
 
       if (res.timedOut) {
@@ -369,9 +425,11 @@ export class CodexCliEngine extends BaseAnswerEngine {
           usage,
         });
       }
-      if (res.exitCode !== 0) {
-        throw new LlmCallError(`codex CLI exited with code ${res.exitCode}: ${codexErrorTail(res.stderr)}`, {
-          kind: "process",
+      if (res.exitCode !== 0 || events.error) {
+        const detail = events.error ?? codexErrorTail(res.stderr);
+        const hint = cliFailureHint("codex", detail);
+        throw new LlmCallError(`codex CLI exited with code ${res.exitCode}: ${hint?.message ?? detail.slice(0, 600)}`, {
+          kind: hint?.kind ?? "process",
           ...identity,
           usage,
         });
@@ -384,11 +442,6 @@ export class CodexCliEngine extends BaseAnswerEngine {
         });
       }
       return { answer, engine, engineFamily: "openai", model, usage };
-    } finally {
-      await Promise.all([
-        rm(workDir, { recursive: true, force: true }),
-        rm(outDir, { recursive: true, force: true }),
-      ]);
-    }
+    });
   }
 }

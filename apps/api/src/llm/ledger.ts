@@ -1,3 +1,4 @@
+import { DailyCallLimitError, reserveCall } from "./call-limit.js";
 import type { Db } from "../db/client.js";
 import { llmCostLedger } from "../db/schema.js";
 import type { LedgerEntry, LedgerSink, LlmCallMeta, LlmUsage } from "./types.js";
@@ -6,6 +7,7 @@ export type LlmErrorKind =
   | "refusal"
   | "max_tokens"
   | "validation"
+  | "cancelled"
   | "timeout"
   | "process"
   | "cli_error"
@@ -111,18 +113,21 @@ export async function trackCall<R>(
   fn: () => Promise<R>,
   describe: (result: R) => CallIdentity & { usage: LlmUsage },
 ): Promise<R> {
+  await sink?.reserve?.(meta);
   const started = performance.now();
   let result: R;
   try {
     result = await fn();
   } catch (err) {
+    // A denied fallback has no second ledger entry. The original failure is already recorded.
+    if (err instanceof DailyCallLimitError && !err.usage) throw err;
     const known = err instanceof LlmCallError ? err : undefined;
     await recordSafely(sink, {
       meta,
       provider: known?.provider ?? failureIdentity.provider,
       engine: known?.engine ?? failureIdentity.engine,
       model: known?.model ?? failureIdentity.model,
-      usage: known?.usage ?? zeroUsage(Math.round(performance.now() - started)),
+      usage: known?.usage ?? (err instanceof DailyCallLimitError ? err.usage : undefined) ?? zeroUsage(Math.round(performance.now() - started)),
       success: false,
       error: errorMessage(err),
     });
@@ -131,6 +136,16 @@ export async function trackCall<R>(
   const d = describe(result);
   await recordSafely(sink, { meta, provider: d.provider, engine: d.engine, model: d.model, usage: d.usage, success: true });
   return result;
+}
+
+/** Repairs share a ledger entry with the original call, but each needs a separate slot. */
+export async function reserveRepair(sink: LedgerSink | undefined, meta: LlmCallMeta, usage: LlmUsage) {
+  try {
+    await sink?.reserve?.(meta);
+  } catch (err) {
+    if (err instanceof DailyCallLimitError) err.usage = usage;
+    throw err;
+  }
 }
 
 /** In-memory sink for tests and smoke runs. */
@@ -155,6 +170,10 @@ const MAX_ERROR_CHARS = 4000;
 /** Persists every entry to `llm_cost_ledger`. */
 export class DbLedgerSink implements LedgerSink {
   constructor(private readonly db: Db) {}
+
+  async reserve(meta: LlmCallMeta) {
+    if (meta.workspaceId) await reserveCall(this.db, meta.workspaceId);
+  }
 
   async record(entry: LedgerEntry): Promise<void> {
     const { meta, usage } = entry;

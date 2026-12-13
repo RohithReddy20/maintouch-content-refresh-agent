@@ -10,7 +10,8 @@ import {
 } from "./engines.js";
 import { errorMessage } from "./ledger.js";
 import { MockAnswerEngine, MockProvider, isTestEnvironment } from "./mock.js";
-import type { AnswerEngine, LedgerSink, LlmProvider } from "./types.js";
+import { CodexProvider, GeminiProvider, subscriptionAnswerEngine } from "./subscription.js";
+import type { AnswerEngine, LedgerSink, LlmProvider, ProviderName, LocalProviderName } from "./types.js";
 
 export type * from "./types.js";
 export * from "./pricing.js";
@@ -21,7 +22,9 @@ export * from "./anthropic.js";
 export * from "./engines.js";
 export * from "./mock.js";
 
-export type ProviderName = LlmProvider["name"];
+export * from "./subscription.js";
+export * from "./readiness.js";
+export { cancelLocalCliCalls } from "./subprocess.js";
 
 export interface ProviderSelection {
   provider: ProviderName;
@@ -31,14 +34,14 @@ export interface ProviderSelection {
 export interface CreateLlmProviderOptions {
   ledger?: LedgerSink;
   /** Soft preference; LLM_PROVIDER overrides it, and "anthropic" needs ANTHROPIC_API_KEY. */
-  prefer?: "anthropic" | "cli";
+  prefer?: "anthropic" | "cli" | LocalProviderName;
 }
 
 export const ENGINE_A_PERSONA = "claude-sonnet answer engine";
 export const ENGINE_B_PERSONA = "gpt answer engine";
 
 /**
- * Precedence: LLM_PROVIDER (anthropic | cli | mock; mock only in tests) > `prefer` >
+ * Precedence: explicit LLM_PROVIDER (mock only in tests), then `prefer`, then
  * ANTHROPIC_API_KEY present → anthropic, else cli.
  */
 export function selectProvider(
@@ -49,16 +52,17 @@ export function selectProvider(
   if (forced) {
     if (forced === "mock") {
       if (!isTestEnvironment(env)) {
-        throw new Error("LLM_PROVIDER=mock is test-only; unset it or use LLM_PROVIDER=cli / anthropic for live runs");
+        throw new Error("LLM_PROVIDER=mock is test-only; unset it or use a local CLI or anthropic for live runs");
       }
       return { provider: "mock", reason: "LLM_PROVIDER=mock (test environment)" };
     }
-    if (forced === "cli") return { provider: "cli", reason: "LLM_PROVIDER=cli" };
-    if (forced === "anthropic") return { provider: "anthropic", reason: "LLM_PROVIDER=anthropic" };
-    throw new Error(`Unknown LLM_PROVIDER "${env.LLM_PROVIDER}" (expected anthropic | cli | mock)`);
+    if (forced === "cli" || forced === "anthropic" || forced === "claude" || forced === "codex" || forced === "gemini") {
+      return { provider: forced, reason: `LLM_PROVIDER=${forced}` };
+    }
+    throw new Error("Unknown LLM_PROVIDER (expected claude | codex | gemini | anthropic | cli | mock)");
   }
   const hasKey = Boolean(env.ANTHROPIC_API_KEY?.trim());
-  if (opts.prefer === "cli") return { provider: "cli", reason: "prefer=cli" };
+  if (opts.prefer && opts.prefer !== "anthropic") return { provider: opts.prefer, reason: `prefer=${opts.prefer}` };
   if (opts.prefer === "anthropic") {
     return hasKey
       ? { provider: "anthropic", reason: "prefer=anthropic and ANTHROPIC_API_KEY is set" }
@@ -76,15 +80,20 @@ export function createLlmProvider(opts: CreateLlmProviderOptions = {}): LlmProvi
     case "anthropic":
       return new AnthropicProvider(ledger);
     case "cli":
-      return new CliProvider(ledger);
+    case "claude":
+      return new CliProvider({ ...ledger, name: provider });
+    case "codex":
+      return new CodexProvider(ledger);
+    case "gemini":
+      return new GeminiProvider(ledger);
     case "mock":
       return new MockProvider(ledger);
   }
 }
 
 /**
- * AEO answer engines: engine_a = Claude Sonnet; engine_b = GPT via `codex exec`, falling back to Claude
- * Haiku when codex fails or is missing. SDK-backed Claude engines when the provider selection is anthropic.
+ * Explicit local providers reuse the chosen CLI for one AEO slot. Legacy cli/SDK modes pair
+ * Claude with Codex, falling back to Haiku when the Codex engine is unavailable.
  */
 export function createAnswerEngines(opts: { ledger?: LedgerSink } = {}): AnswerEngine[] {
   const { provider } = selectProvider();
@@ -102,6 +111,10 @@ export function createAnswerEngines(opts: { ledger?: LedgerSink } = {}): AnswerE
         new ClaudeCliEngine({ ...a, model: "sonnet" }),
         new CodexCliEngine({ ...b, fallback: new ClaudeCliEngine({ slot: b.slot, persona: b.persona, model: "haiku" }) }),
       ];
+    case "claude":
+    case "codex":
+    case "gemini":
+      return [subscriptionAnswerEngine(provider, createLlmProvider(opts))];
     case "mock":
       return [
         new MockAnswerEngine({ ...a, answer: "Mock answer from engine_a." }),
@@ -122,7 +135,7 @@ export function describeProviderSelection(
     return `invalid LLM configuration: ${errorMessage(err)}`;
   }
   const codexCmd = env.CODEX_CLI_BIN ?? "codex";
-  const codexNote = isCommandOnPath(codexCmd, env) ? "" : ` [${codexCmd} not found on PATH: fallback only]`;
+  const codexNote = isCommandOnPath(codexCmd, env) ? "" : " [codex not found on PATH: fallback only]";
   const aeo = `AEO concurrency ${envPositiveInt("AEO_CONCURRENCY", DEFAULT_AEO_CONCURRENCY, env)}, codex timeout ${
     envPositiveInt("AEO_CODEX_TIMEOUT_MS", DEFAULT_CODEX_TIMEOUT_MS, env) / 1000
   }s`;
@@ -142,6 +155,13 @@ export function describeProviderSelection(
         `timeout ${envPositiveInt("LLM_CLI_TIMEOUT_MS", DEFAULT_CLI_TIMEOUT_MS, env) / 1000}s) because ${sel.reason}. ` +
         `Answer engines: engine_a=claude-cli:sonnet, engine_b=codex-cli${codexNote} with fallback claude-cli:haiku; ${aeo}.`
       );
+    case "claude":
+    case "codex":
+    case "gemini": {
+      const provider = sel.provider;
+      const model = provider === "claude" ? "haiku / sonnet / opus" : env[`${provider.toUpperCase()}_CLI_MODEL`]?.trim() || "CLI default model";
+      return `LLM provider: ${provider} (local CLI, ${model}) because ${sel.reason}. Answer engine: engine_a=${provider}-cli.`;
+    }
     case "mock":
       return `LLM provider: mock (deterministic, test-only) because ${sel.reason}. Answer engines: mock.`;
   }

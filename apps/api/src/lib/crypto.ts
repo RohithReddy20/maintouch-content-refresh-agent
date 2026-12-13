@@ -1,35 +1,34 @@
 /**
  * Secret-at-rest helpers (GSC OAuth tokens, webhook signing secrets).
  *
- * AES-256-GCM. Key = MAINTOUCH_ENCRYPTION_KEY (base64, 32 bytes) when set; otherwise a random key generated once at
+ * AES-256-GCM. Key = CONTENT_REFRESH_ENCRYPTION_KEY (legacy MAINTOUCH_ENCRYPTION_KEY also supported),
+ * base64, 32 bytes when set; otherwise a random key generated once at
  * `.data/secrets/encryption.key` (mode 0600, git-ignored). Ciphertext format: `v1:<iv b64>:<tag b64>:<data b64>`.
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadOrCreateSecretFile } from "./secret-file.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-export const DATA_DIR = process.env.MAINTOUCH_DATA_DIR ?? path.join(REPO_ROOT, ".data");
+export const DATA_DIR = process.env.CONTENT_REFRESH_DATA_DIR?.trim() || process.env.MAINTOUCH_DATA_DIR?.trim() || path.join(REPO_ROOT, ".data");
 const KEY_FILE = path.join(DATA_DIR, "secrets", "encryption.key");
 
 let cachedKey: Buffer | undefined;
 
 function loadKey(): Buffer {
   if (cachedKey) return cachedKey;
-  const fromEnv = process.env.MAINTOUCH_ENCRYPTION_KEY;
+  const fromEnv = process.env.CONTENT_REFRESH_ENCRYPTION_KEY || process.env.MAINTOUCH_ENCRYPTION_KEY;
   if (fromEnv) {
     const key = Buffer.from(fromEnv, "base64");
-    if (key.length !== 32) throw new Error("MAINTOUCH_ENCRYPTION_KEY must be 32 bytes, base64-encoded");
+    if (key.length !== 32) throw new Error("CONTENT_REFRESH_ENCRYPTION_KEY (or legacy MAINTOUCH_ENCRYPTION_KEY) must be 32 bytes, base64-encoded");
     cachedKey = key;
     return key;
   }
-  if (existsSync(KEY_FILE)) {
-    cachedKey = Buffer.from(readFileSync(KEY_FILE, "utf8").trim(), "base64");
-  } else {
-    mkdirSync(path.dirname(KEY_FILE), { recursive: true, mode: 0o700 });
-    cachedKey = randomBytes(32);
-    writeFileSync(KEY_FILE, cachedKey.toString("base64") + "\n", { mode: 0o600 });
+  cachedKey = Buffer.from(loadOrCreateSecretFile(KEY_FILE, () => randomBytes(32).toString("base64")), "base64");
+  if (cachedKey.length !== 32) {
+    cachedKey = undefined;
+    throw new Error("The saved encryption key is invalid. Restore its original 32-byte key before reading encrypted data.");
   }
   return cachedKey;
 }

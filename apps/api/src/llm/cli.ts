@@ -1,96 +1,24 @@
-import { spawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { CliCancelledError, cliCommand, cliEnvironment, nodeSpawner, withTempDir, runLimited, type Spawner, type SpawnResult } from "./subprocess.js";
+export { nodeSpawner, type Spawner, type SpawnRequest, type SpawnResult } from "./subprocess.js";
 import pLimit, { type LimitFunction } from "p-limit";
 import { z } from "zod";
-import { excerpt, extractJson, parseStructuredText, repairInstruction, structuredOutputInstruction } from "./json.js";
-import { LlmCallError, addUsage, errorMessage, trackCall, zeroUsage, type CallIdentity } from "./ledger.js";
+import { excerpt, extractJson } from "./json.js";
+import { LlmCallError, errorMessage, zeroUsage, type CallIdentity } from "./ledger.js";
+import { LocalCliProvider, cliFailureHint } from "./local-provider.js";
 import { computeCostUsd } from "./pricing.js";
 import type {
-  GenerateStructuredOptions,
   GenerateTextOptions,
   LedgerSink,
-  LlmProvider,
   LlmResult,
   LlmUsage,
   ModelTier,
 } from "./types.js";
 
-// ---------------------------------------------------------------------------------------------
-// Child-process runner (injectable so tests never spawn real CLIs)
-// ---------------------------------------------------------------------------------------------
-
-export interface SpawnRequest {
-  command: string;
-  args: string[];
-  /** Written to the child's stdin, then stdin is closed. */
-  stdin: string;
-  env: NodeJS.ProcessEnv;
-  cwd?: string;
-  timeoutMs: number;
-}
-
-export interface SpawnResult {
-  exitCode: number | null;
-  signal: NodeJS.Signals | null;
-  stdout: string;
-  stderr: string;
-  /** True when the child was killed because it exceeded `timeoutMs`. */
-  timedOut: boolean;
-  durationMs: number;
-}
-
-/** Runs a command to completion. Rejects only when the process cannot be started (e.g. ENOENT). */
-export type Spawner = (req: SpawnRequest) => Promise<SpawnResult>;
-
-const KILL_GRACE_MS = 5_000;
-
-export const nodeSpawner: Spawner = (req) =>
-  new Promise<SpawnResult>((resolve, reject) => {
-    const started = performance.now();
-    const child = spawn(req.command, req.args, { cwd: req.cwd, env: req.env, stdio: ["pipe", "pipe", "pipe"] });
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let timedOut = false;
-    let settled = false;
-    let killTimer: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-      killTimer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);
-      killTimer.unref();
-    }, req.timeoutMs);
-    const cleanup = () => {
-      clearTimeout(timer);
-      if (killTimer) clearTimeout(killTimer);
-    };
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err);
-    });
-    child.on("close", (exitCode, signal) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve({
-        exitCode,
-        signal,
-        stdout: Buffer.concat(stdout).toString("utf8"),
-        stderr: Buffer.concat(stderr).toString("utf8"),
-        timedOut,
-        durationMs: Math.round(performance.now() - started),
-      });
-    });
-    // EPIPE when the child exits before draining stdin; the exit code reports the real failure.
-    child.stdin.on("error", () => {});
-    child.stdin.end(req.stdin);
-  });
-
 /** process.env without CLAUDECODE (equivalent to `env -u CLAUDECODE`), so nested `claude -p` runs. */
 export function claudeChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const env = { ...base };
+  const env = cliEnvironment(base);
   delete env.CLAUDECODE;
   return env;
 }
@@ -99,7 +27,7 @@ export function envPositiveInt(name: string, fallback: number, env: NodeJS.Proce
   const raw = env[name]?.trim();
   if (!raw) return fallback;
   const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
+  return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : fallback;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -117,12 +45,21 @@ export const CLI_TIER_MODELS: Readonly<Record<ModelTier, ClaudeCliModel>> = {
 export const DEFAULT_CLI_CONCURRENCY = 4;
 export const DEFAULT_CLI_TIMEOUT_MS = 600_000;
 
-let sharedCliLimiter: LimitFunction | undefined;
+const cliLimiters = new Map<number, LimitFunction>();
 
-/** Process-wide limiter for `claude -p` children (LLM_CLI_CONCURRENCY, default 4). */
-export function getCliLimiter(): LimitFunction {
-  sharedCliLimiter ??= pLimit(envPositiveInt("LLM_CLI_CONCURRENCY", DEFAULT_CLI_CONCURRENCY));
-  return sharedCliLimiter;
+/** Explicit single-provider jobs run one child at a time unless the operator raises the limit. */
+export function getCliTimeout(singleProvider = false): number {
+  return envPositiveInt("LLM_CLI_TIMEOUT_MS", singleProvider ? 180_000 : DEFAULT_CLI_TIMEOUT_MS);
+}
+
+export function getCliLimiter(singleProvider = false): LimitFunction {
+  const n = envPositiveInt("LLM_CLI_CONCURRENCY", singleProvider ? 1 : DEFAULT_CLI_CONCURRENCY);
+  let limit = cliLimiters.get(n);
+  if (!limit) {
+    limit = pLimit(n);
+    cliLimiters.set(n, limit);
+  }
+  return limit;
 }
 
 export function buildClaudeCliArgs(model: ClaudeCliModel, system?: string): string[] {
@@ -136,6 +73,8 @@ export function buildClaudeCliArgs(model: ClaudeCliModel, system?: string): stri
     "1",
     "--tools",
     "",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
     "--no-session-persistence",
     "--setting-sources",
     "",
@@ -261,6 +200,8 @@ export interface ClaudeCliRequest {
   system?: string;
   /** Full user turn; written to stdin, never argv. */
   prompt: string;
+  maxTokens?: number;
+  signal?: AbortSignal;
 }
 
 export interface ClaudeCliResponse {
@@ -292,13 +233,13 @@ export class ClaudeCliRunner {
 
   constructor(opts: ClaudeCliRunnerOptions = {}) {
     this.spawner = opts.spawner ?? nodeSpawner;
-    this.command = opts.command ?? process.env.CLAUDE_CLI_BIN ?? "claude";
+    this.command = cliCommand("claude", opts.command ?? process.env.CLAUDE_CLI_BIN);
     this.timeoutMs = opts.timeoutMs ?? envPositiveInt("LLM_CLI_TIMEOUT_MS", DEFAULT_CLI_TIMEOUT_MS);
     this.limiter = opts.limiter ?? getCliLimiter();
   }
 
   run(req: ClaudeCliRequest): Promise<ClaudeCliResponse> {
-    return this.limiter(() => this.runNow(req));
+    return runLimited(this.limiter, req.signal, () => this.runNow(req));
   }
 
   private async runNow(req: ClaudeCliRequest): Promise<ClaudeCliResponse> {
@@ -310,16 +251,28 @@ export class ClaudeCliRunner {
     const started = performance.now();
     let res: SpawnResult;
     try {
-      res = await this.spawner({
-        command: this.command,
-        args: buildClaudeCliArgs(req.model, req.system),
-        stdin: req.prompt,
-        env: claudeChildEnv(),
-        timeoutMs: this.timeoutMs,
+      res = await withTempDir("maintouch-claude-", async cwd => {
+        const args = buildClaudeCliArgs(req.model);
+        if (req.system?.trim()) {
+          // Fact stores can exceed the OS per-argument limit and contain private site content.
+          const systemFile = join(cwd, "system.txt");
+          await writeFile(systemFile, req.system, { mode: 0o600 });
+          args.push("--system-prompt-file", systemFile);
+        }
+        const env = claudeChildEnv();
+        if (req.maxTokens && Number.isSafeInteger(req.maxTokens) && req.maxTokens > 0) {
+          const userCap = envPositiveInt("CLAUDE_CODE_MAX_OUTPUT_TOKENS", req.maxTokens, env);
+          env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(Math.min(req.maxTokens, userCap));
+        }
+        return this.spawner({
+          command: this.command, args, stdin: req.prompt, env, cwd,
+          signal: req.signal, timeoutMs: this.timeoutMs,
+        });
       });
     } catch (err) {
-      throw new LlmCallError(`failed to start claude CLI (${this.command}): ${errorMessage(err)}`, {
-        kind: "process",
+      const missing = (err as NodeJS.ErrnoException)?.code === "ENOENT";
+      throw new LlmCallError(missing ? "Claude CLI is missing. Install Claude Code on the worker or set CLAUDE_CLI_BIN." : `claude CLI process failed: ${errorMessage(err)}`, {
+        kind: err instanceof CliCancelledError || req.signal?.aborted ? "cancelled" : "process",
         ...unknownIdentity,
         usage: zeroUsage(Math.round(performance.now() - started)),
         cause: err,
@@ -342,9 +295,10 @@ export class ClaudeCliRunner {
         res.exitCode === 0
           ? "returned unparseable output"
           : `exited with code ${res.exitCode}${res.signal ? ` (signal ${res.signal})` : ""}`;
+      const hint = cliFailureHint("claude", res.stderr + res.stdout);
       const detail = res.stderr.trim() ? `stderr: ${excerpt(res.stderr)}` : `stdout: ${excerpt(res.stdout)}`;
-      throw new LlmCallError(`claude CLI ${status}: ${errorMessage(err)}; ${detail}`, {
-        kind: res.exitCode === 0 ? "parse" : "process",
+      throw new LlmCallError(`claude CLI ${status}: ${hint?.message ?? detail}`, {
+        kind: hint?.kind ?? (res.exitCode === 0 ? "parse" : "process"),
         ...unknownIdentity,
         usage: zeroUsage(res.durationMs),
         cause: err,
@@ -356,11 +310,12 @@ export class ClaudeCliRunner {
     const usage = usageFromCli(parsed, model, res.durationMs);
 
     if (parsed.isError || res.exitCode !== 0) {
+      const hint = cliFailureHint("claude", parsed.text + res.stderr);
       const stderrNote = res.stderr.trim() ? `; stderr: ${excerpt(res.stderr, 300)}` : "";
       throw new LlmCallError(
         `claude CLI reported an error (subtype=${parsed.subtype ?? "unknown"}, exit=${res.exitCode}): ` +
-          `${excerpt(parsed.text) || "(no result text)"}${stderrNote}`,
-        { kind: "cli_error", ...identity, usage, rawText: parsed.text },
+          `${hint?.message ?? ((excerpt(parsed.text) || "(no result text)") + stderrNote)}`,
+        { kind: hint?.kind ?? "cli_error", ...identity, usage, rawText: parsed.text },
       );
     }
     if (!parsed.text.trim()) {
@@ -407,21 +362,20 @@ export interface CliProviderOptions extends ClaudeCliRunnerOptions {
   /** Pre-built runner (overrides spawner/command/timeoutMs/limiter). */
   runner?: ClaudeCliRunner;
   tierModels?: Partial<Record<ModelTier, ClaudeCliModel>>;
+  name?: "cli" | "claude";
 }
 
-/**
- * LlmProvider backed by the local `claude -p` CLI (zero marginal cost on a subscription).
- * `maxTokens` is ignored: the CLI exposes no output cap.
- */
-export class CliProvider implements LlmProvider {
-  readonly name = "cli" as const;
+/** Claude Code uses the three model aliases for fast, standard and strong calls. */
+export class CliProvider extends LocalCliProvider {
   private readonly runner: ClaudeCliRunner;
-  private readonly ledger: LedgerSink | undefined;
   private readonly tierModels: Record<ModelTier, ClaudeCliModel>;
 
   constructor(opts: CliProviderOptions = {}) {
-    this.runner = opts.runner ?? new ClaudeCliRunner(opts);
-    this.ledger = opts.ledger;
+    super(opts.name ?? "cli", opts.ledger);
+    this.runner = opts.runner ?? new ClaudeCliRunner({
+      ...opts, limiter: opts.limiter ?? getCliLimiter(this.name === "claude"),
+      timeoutMs: opts.timeoutMs ?? getCliTimeout(this.name === "claude"),
+    });
     this.tierModels = { ...CLI_TIER_MODELS, ...opts.tierModels };
   }
 
@@ -429,70 +383,15 @@ export class CliProvider implements LlmProvider {
     return this.tierModels[tier];
   }
 
-  private failureIdentity(alias: ClaudeCliModel): CallIdentity {
-    return { provider: "cli", engine: claudeCliEngineName(alias, null), model: alias };
+  protected identity(tier?: ModelTier): CallIdentity {
+    const model = this.modelFor(tier);
+    return { provider: this.name, engine: claudeCliEngineName(model, null), model };
   }
 
-  generateText(opts: GenerateTextOptions): Promise<LlmResult<string>> {
-    const alias = this.modelFor(opts.tier);
-    return trackCall(
-      this.ledger,
-      opts.meta,
-      this.failureIdentity(alias),
-      async (): Promise<LlmResult<string>> => {
-        const r = await this.runner.run({ model: alias, system: composeSystemPrompt(opts), prompt: composeUserPrompt(opts) });
-        return { data: r.text, rawText: r.text, provider: "cli", engine: r.engine, model: r.model, usage: r.usage };
-      },
-      describeLlmResult,
-    );
-  }
-
-  generateStructured<T>(opts: GenerateStructuredOptions<T>): Promise<LlmResult<T>> {
-    const alias = this.modelFor(opts.tier);
-    const maxRepairs = Math.max(0, opts.maxRepairs ?? 1);
-    return trackCall(
-      this.ledger,
-      opts.meta,
-      this.failureIdentity(alias),
-      async (): Promise<LlmResult<T>> => {
-        const basePrompt = `${composeUserPrompt(opts)}\n\n${structuredOutputInstruction(opts.schemaName, opts.schema)}`;
-        let prompt = basePrompt;
-        let usage = zeroUsage();
-        let last: { response: ClaudeCliResponse; error: string } | undefined;
-
-        for (let attempt = 0; attempt <= maxRepairs; attempt++) {
-          let response: ClaudeCliResponse;
-          try {
-            response = await this.runner.run({ model: alias, system: composeSystemPrompt(opts), prompt });
-          } catch (err) {
-            if (err instanceof LlmCallError) err.usage = addUsage(usage, err.usage);
-            throw err;
-          }
-          usage = addUsage(usage, response.usage);
-          const parsed = parseStructuredText(response.text, opts.schema);
-          if (parsed.ok) {
-            return {
-              data: parsed.data,
-              rawText: response.text,
-              provider: "cli",
-              engine: response.engine,
-              model: response.model,
-              usage,
-            };
-          }
-          last = { response, error: parsed.error };
-          // Single-turn transport: re-send the original request plus the bad output and the validation error.
-          prompt = `${basePrompt}\n\n${repairInstruction(opts.schemaName, parsed.error, response.text)}`;
-        }
-
-        const engine = last?.response.engine ?? claudeCliEngineName(alias, null);
-        const model = last?.response.model ?? alias;
-        throw new LlmCallError(
-          `${opts.schemaName}: output failed validation after ${maxRepairs + 1} attempt(s): ${excerpt(last?.error ?? "", 1000)}`,
-          { kind: "validation", provider: "cli", engine, model, usage, rawText: last?.response.text ?? "" },
-        );
-      },
-      describeLlmResult,
-    );
+  protected complete(opts: GenerateTextOptions): Promise<ClaudeCliResponse> {
+    return this.runner.run({
+      model: this.modelFor(opts.tier), system: composeSystemPrompt(opts),
+      prompt: composeUserPrompt(opts), maxTokens: opts.maxTokens, signal: opts.signal,
+    });
   }
 }

@@ -45,6 +45,13 @@ describe("extractJson", () => {
     expect(extractJson('As noted [see below] the answer is {"answer": 42}')).toEqual({ answer: 42 });
   });
 
+  it("handles a truncated nested model response and still accepts a large valid result inside prose", () => {
+    const partial = '{"section":'.repeat(8_000);
+    expect(() => extractJson(partial)).toThrow(JsonExtractError);
+    const value = { text: "あ".repeat(64_000), refs: [{ id: 1 }] };
+    expect(extractJson("Result follows. " + JSON.stringify(value) + " End.")).toEqual(value);
+  });
+
   it("returns the first top-level object when several are present", () => {
     expect(extractJson('{"first": 1} and then {"second": 2}')).toEqual({ first: 1 });
   });

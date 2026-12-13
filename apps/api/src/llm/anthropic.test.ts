@@ -239,3 +239,13 @@ describe("AnthropicEngine", () => {
     expect(ledger.entries).toEqual([expect.objectContaining({ success: true, provider: "anthropic" })]);
   });
 });
+
+it("passes per-request cancellation to the SDK and records a cancelled result", async () => {
+  const signal = new AbortController().signal;
+  const { client, create } = fakeClient({ create: [new Anthropic.APIUserAbortError()] });
+  const ledger = new MemoryLedgerSink();
+  const provider = new AnthropicProvider({ client, ledger });
+  await expect(provider.generateText({ prompt: "fixture", meta: { purpose: "other" }, signal })).rejects.toMatchObject({ kind: "cancelled" });
+  expect(create).toHaveBeenCalledWith(expect.anything(), { signal });
+  expect(ledger.entries).toEqual([expect.objectContaining({ success: false, provider: "anthropic" })]);
+});

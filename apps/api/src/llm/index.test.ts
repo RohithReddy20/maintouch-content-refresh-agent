@@ -30,7 +30,7 @@ describe("selectProvider", () => {
     expect(selectProvider({}, { ...live, ANTHROPIC_API_KEY: "sk", LLM_PROVIDER: "cli" }).provider).toBe("cli");
     expect(selectProvider({}, { ...live, LLM_PROVIDER: "anthropic" }).provider).toBe("anthropic");
     expect(selectProvider({ prefer: "anthropic" }, { ...live, ANTHROPIC_API_KEY: "sk", LLM_PROVIDER: "CLI" }).provider).toBe("cli");
-    expect(() => selectProvider({}, { ...live, LLM_PROVIDER: "gemini" })).toThrow(/Unknown LLM_PROVIDER/);
+    expect(() => selectProvider({}, { ...live, LLM_PROVIDER: "unsupported" })).toThrow(/Unknown LLM_PROVIDER/);
   });
 
   it("honours `prefer`, but anthropic still needs a key", () => {
@@ -109,5 +109,15 @@ describe("describeProviderSelection", () => {
     expect(sdk).toContain("fallback anthropic-sdk:claude-haiku-x");
 
     expect(describeProviderSelection({}, { NODE_ENV: "production", LLM_PROVIDER: "mock" })).toMatch(/^invalid LLM configuration/);
+  });
+});
+
+describe.each(["claude", "codex", "gemini"] as const)("explicit %s selection", name => {
+  it("uses the selected CLI for inference and its own AEO probe", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "unused");
+    vi.stubEnv("LLM_PROVIDER", name);
+    expect(createLlmProvider().name).toBe(name);
+    expect(createAnswerEngines()).toMatchObject([{ slot: "engine_a", persona: `${name} answer engine` }]);
+    expect(describeProviderSelection()).toContain(`engine_a=${name}-cli`);
   });
 });

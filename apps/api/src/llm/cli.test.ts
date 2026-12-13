@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import pLimit from "p-limit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -117,6 +118,8 @@ describe("invocation", () => {
       "1",
       "--tools",
       "",
+      "--strict-mcp-config",
+      "--disable-slash-commands",
       "--no-session-persistence",
       "--setting-sources",
       "",
@@ -132,9 +135,13 @@ describe("invocation", () => {
 });
 
 describe("CliProvider.generateText", () => {
-  it("sends the prompt on stdin, system via flag, and reports real usage", async () => {
+  it("sends the prompt on stdin, system via a private file, and reports real usage", async () => {
     vi.stubEnv("CLAUDECODE", "1");
-    const { spawner, calls } = fakeSpawner(() => ({ stdout: SAMPLE_STDOUT, durationMs: 1234 }));
+    let system = "";
+    const { spawner, calls } = fakeSpawner(req => {
+      system = readFileSync(req.args.at(-1)!, "utf8");
+      return { stdout: SAMPLE_STDOUT, durationMs: 1234 };
+    });
     const { llm, ledger } = provider(spawner);
 
     const r = await llm.generateText({ system: "SYS", cachedContext: "CTX", prompt: "PROMPT", meta });
@@ -143,7 +150,9 @@ describe("CliProvider.generateText", () => {
     const call = calls[0]!;
     expect(call.command).toBe("claude");
     // cachedContext rides in the (stable, cacheable) system prompt; stdin carries only the call-specific prompt.
-    expect(call.args).toEqual([...buildClaudeCliArgs("sonnet"), "--system-prompt", "SYS\n\nCTX"]);
+    expect(call.args).toEqual([...buildClaudeCliArgs("sonnet"), "--system-prompt-file", expect.any(String)]);
+    expect(system).toBe("SYS\n\nCTX");
+    expect(existsSync(call.args.at(-1)!)).toBe(false);
     expect(call.stdin).toBe("PROMPT");
     expect(call.args.join(" ")).not.toContain("PROMPT");
     expect(call.env.CLAUDECODE).toBeUndefined();
@@ -234,7 +243,7 @@ describe("CliProvider.generateText", () => {
     const { llm, ledger } = provider(spawner);
     await expect(llm.generateText({ prompt: "p", meta })).rejects.toMatchObject({
       kind: "process",
-      message: expect.stringContaining("ENOENT"),
+      message: expect.stringContaining("CLAUDE_CLI_BIN"),
     });
     expect(ledger.entries).toHaveLength(1);
   });
@@ -287,7 +296,7 @@ describe("CliProvider.generateStructured", () => {
     expect(calls).toHaveLength(2);
     const repair = calls[1]!.stdin;
     expect(repair.startsWith("Rate it.\n\nRespond with only a JSON object")).toBe(true);
-    expect(calls[1]!.args.slice(-2)).toEqual(["--system-prompt", "CTX"]);
+    expect(calls[1]!.args.slice(-2)).toEqual(["--system-prompt-file", expect.any(String)]);
     expect(repair).toContain(`<previous_response>\n${bad}\n</previous_response>`);
     expect(repair).toMatch(/<validation_error>[\s\S]*title[\s\S]*score[\s\S]*<\/validation_error>/);
     expect(r.usage.costUsd).toBeCloseTo(0.0198, 9);
@@ -370,4 +379,17 @@ describe("ClaudeCliRunner + nodeSpawner (real child processes, no network)", () 
     const runner = new ClaudeCliRunner({ command: "definitely-not-a-binary-7f3a", limiter: pLimit(1) });
     await expect(runner.run({ model: "haiku", prompt: "p" })).rejects.toMatchObject({ kind: "process" });
   });
+});
+
+it("enforces the smaller of the requested output cap and the worker user's Claude cap", async () => {
+  const { spawner, calls } = fakeSpawner(() => ({ stdout: cliStdout("ok") }));
+  const llm = new CliProvider({ spawner });
+  vi.stubEnv("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "1600");
+  try {
+    await llm.generateText({ prompt: "brief", maxTokens: 8000, meta: { purpose: "other" } });
+    await llm.generateText({ prompt: "brief", maxTokens: 1000, meta: { purpose: "other" } });
+    expect(calls.map(req => req.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS)).toEqual(["1600", "1000"]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

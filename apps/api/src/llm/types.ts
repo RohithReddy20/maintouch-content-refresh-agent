@@ -3,6 +3,9 @@ import type { ZodType } from "zod";
 /** Abstract model tiers; each provider maps them to concrete models. */
 export type ModelTier = "fast" | "standard" | "strong";
 
+export type LocalProviderName = "claude" | "codex" | "gemini";
+export type ProviderName = "anthropic" | "cli" | LocalProviderName | "mock";
+
 /** Where a call's cost should be attributed in llm_cost_ledger. */
 export interface LlmCallMeta {
   purpose:
@@ -36,7 +39,7 @@ export interface LlmUsage {
 export interface LlmResult<T> {
   data: T;
   rawText: string;
-  provider: "anthropic" | "cli" | "mock";
+  provider: ProviderName;
   /** Exact engine string, e.g. "anthropic-sdk:claude-sonnet-5-5", "claude-cli:sonnet", "codex-cli:gpt-5.5". */
   engine: string;
   /** Concrete model id actually used (as reported by the provider where possible). */
@@ -53,6 +56,7 @@ export interface GenerateTextOptions {
    */
   cachedContext?: string;
   prompt: string;
+  signal?: AbortSignal;
   tier?: ModelTier;
   maxTokens?: number;
   meta: LlmCallMeta;
@@ -67,7 +71,7 @@ export interface GenerateStructuredOptions<T> extends GenerateTextOptions {
 }
 
 export interface LlmProvider {
-  readonly name: "anthropic" | "cli" | "mock";
+  readonly name: ProviderName;
   generateText(opts: GenerateTextOptions): Promise<LlmResult<string>>;
   generateStructured<T>(opts: GenerateStructuredOptions<T>): Promise<LlmResult<T>>;
 }
@@ -84,6 +88,8 @@ export interface LedgerEntry {
 }
 
 export interface LedgerSink {
+  /** Reserve before every application-level request, including repairs and fallback. */
+  reserve?(meta: LlmCallMeta): Promise<void>;
   record(entry: LedgerEntry): Promise<void>;
 }
 

@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import pLimit from "p-limit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClaudeCliRunner, type SpawnRequest, type SpawnResult, type Spawner } from "./cli.js";
 import {
   ClaudeCliEngine,
@@ -11,6 +11,7 @@ import {
   estimateCodexUsage,
   parseCodexOutput,
 } from "./engines.js";
+import { DailyCallLimitError } from "./call-limit.js";
 import { MemoryLedgerSink } from "./ledger.js";
 import { estimateTokens } from "./pricing.js";
 import type { LlmCallMeta } from "./types.js";
@@ -126,7 +127,10 @@ describe("estimateCodexUsage", () => {
 });
 
 describe("CodexCliEngine", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("runs the exact codex invocation in an empty temp dir with the prompt on stdin", async () => {
+    vi.stubEnv("CODEX_CLI_MODEL", undefined);
     let cwdContents: string[] | undefined;
     let cwdReal = "";
     const codex = fakeCodex("AEO is optimizing content to be cited by AI answer engines.", {}, (req) => {
@@ -150,7 +154,7 @@ describe("CodexCliEngine", () => {
     expect(call.command).toBe("codex");
     const outFile = call.args[call.args.indexOf("-o") + 1]!;
     expect(call.args).toEqual(buildCodexArgs(outFile));
-    expect(call.args).toEqual(["exec", "--skip-git-repo-check", "-c", "model_reasoning_effort=low", "-o", outFile, "-"]);
+    expect(call.args).toEqual(expect.arrayContaining(["--ephemeral", "--ignore-user-config", 'approval_policy="never"', 'permissions.maintouch.filesystem={":root"="deny",":workspace_roots"="read"}']));
     expect(call.stdin).toBe("What is AEO?");
     expect(call.args.join(" ")).not.toContain("What is AEO?");
     expect(cwdReal.startsWith(realpathSync(tmpdir()))).toBe(true);
@@ -173,6 +177,20 @@ describe("CodexCliEngine", () => {
     expect(ledger.entries).toEqual([
       expect.objectContaining({ success: true, provider: "cli", engine: "codex-cli:gpt-6.2-sol", model: "gpt-6.2-sol" }),
     ]);
+  });
+
+  it("does not spend another slot on a blocked fallback or count the refusal as a call", async () => {
+    const codex = fakeCodex(null, { exitCode: 1 });
+    const fb = haikuFallback();
+    const sink = new MemoryLedgerSink();
+    let used = 0;
+    const ledger = { record: sink.record.bind(sink), reserve: async () => { if (used++ > 0) throw new DailyCallLimitError(); } };
+    const engine = new CodexCliEngine({ slot: "engine_b", persona: "answer", ledger, spawner: codex.spawner,
+      isInstalled: () => true, fallback: fb.engine });
+    await expect(engine.ask("test", meta)).rejects.toMatchObject({ retryable: false });
+    expect(codex.calls).toHaveLength(1);
+    expect(fb.calls).toHaveLength(0);
+    expect(sink.entries).toHaveLength(1);
   });
 
   it("falls back to Claude haiku when codex exits non-zero, recording both attempts", async () => {
@@ -201,7 +219,7 @@ describe("CodexCliEngine", () => {
     });
     const claudeCall = fb.calls[0]!;
     expect(claudeCall.args[claudeCall.args.indexOf("--model") + 1]).toBe("haiku");
-    expect(claudeCall.args.slice(-2)).toEqual(["--system-prompt", DEFAULT_ANSWER_ENGINE_SYSTEM]);
+    expect(claudeCall.args.at(-2)).toBe("--system-prompt-file");
     expect(claudeCall.stdin).toBe("What is AEO?");
 
     expect(ledger.entries).toHaveLength(2);
@@ -284,7 +302,7 @@ describe("CodexCliEngine", () => {
         runner: new ClaudeCliRunner({ spawner: brokenClaude.spawner, limiter: pLimit(1) }),
       }),
     });
-    await expect(failingFallback.ask("q", meta)).rejects.toMatchObject({ message: expect.stringContaining("not logged in") });
+    await expect(failingFallback.ask("q", meta)).rejects.toMatchObject({ message: expect.stringContaining("claude auth login") });
     expect(ledger2.entries.map((e) => [e.success, e.engine])).toEqual([
       [false, "codex-cli:gpt-6.2-sol"],
       [false, "claude-cli:haiku"],
@@ -308,8 +326,10 @@ describe("CodexCliEngine", () => {
 
 describe("ClaudeCliEngine", () => {
   it("answers with the neutral system prompt and reports the concrete model", async () => {
-    const claude = fakeSpawner(() => ({
-      stdout: JSON.stringify({
+    let systemText = "";
+    const claude = fakeSpawner(req => {
+      systemText = readFileSync(req.args.at(-1)!, "utf8");
+      return { stdout: JSON.stringify({
         type: "result",
         subtype: "success",
         is_error: false,
@@ -317,8 +337,8 @@ describe("ClaudeCliEngine", () => {
         total_cost_usd: 0.01,
         usage: { input_tokens: 5, output_tokens: 5 },
         modelUsage: { "claude-sonnet-5-5": {} },
-      }),
-    }));
+      }) };
+    });
     const ledger = new MemoryLedgerSink();
     const engine = new ClaudeCliEngine({
       slot: "engine_a",
@@ -337,7 +357,7 @@ describe("ClaudeCliEngine", () => {
       engineFamily: "anthropic",
       model: "claude-sonnet-5-5",
     });
-    expect(claude.calls[0]!.args).toContain(DEFAULT_ANSWER_ENGINE_SYSTEM);
+    expect(systemText).toBe(DEFAULT_ANSWER_ENGINE_SYSTEM);
     expect(ledger.entries).toEqual([expect.objectContaining({ success: true, meta })]);
   });
 

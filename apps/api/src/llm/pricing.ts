@@ -49,6 +49,13 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
     ...rates(0.1, 0.5, 0.01),
     longContext: { thresholdTokens: 100_000, ...rates(0.5, 2.5, 0.05) },
   },
+  // Standard text pricing, https://ai.google.dev/gemini-api/docs/pricing. Other Gemini model IDs
+  // use the matching Pro or Flash rates as a rough API-equivalent estimate.
+  "gemini-3-flash-preview": rates(0.5, 3, 0.05),
+  "gemini-3.1-pro-preview": {
+    ...rates(2, 12, 0.2),
+    longContext: { thresholdTokens: 200_000, ...rates(4, 18, 0.4) },
+  },
   [OPENAI_ESTIMATE_MODEL]: rates(1.25, 10, 0.125),
 };
 
@@ -74,6 +81,10 @@ export function resolvePricing(model: string): ResolvedPricing {
   const undatedRow = MODEL_PRICING[undated];
   if (undatedRow) return { key: undated, pricing: undatedRow, exact: true };
 
+  if (id.startsWith("gemini")) {
+    const key = id.includes("pro") ? "gemini-3.1-pro-preview" : "gemini-3-flash-preview";
+    return { key, pricing: MODEL_PRICING[key]!, exact: false };
+  }
   const family = id.includes("haiku")
     ? "claude-haiku-5-5"
     : id.includes("opus")
