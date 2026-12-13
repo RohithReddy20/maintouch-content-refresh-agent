@@ -1,0 +1,136 @@
+apps/web/src/views/runs/StepTimeline.svelte
+  s_cc3bddea1f9096::t_89a044fa985f29 65
+  s_cc3bddea1f9096::t_f0ae8fa05c1d31 34
+  s_36d0cdaca960ec::t_ea79b9d64e12d3 15-17,52,98-101
+  s_36d0cdaca960ec::t_8befefcbcbee87 91
+  s_36d0cdaca960ec::t_8f317decfb2866 82
+apps/web/src/lib/api/runs.ts
+  s_cc3bddea1f9096::t_91415aa54a3c19 87-88
+  s_cc3bddea1f9096::t_b529bd1d481e21 45-48
+  s_36d0cdaca960ec::t_6196e118d0761f 38
+  s_cc3bddea1f9096::t_107732627465cb 64-65,79-80
+  s_cc3bddea1f9096::t_0b9b634dc01494 96
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 7,51-55
+  s_cc3bddea1f9096::t_794c018988330f 56,89
+apps/web/src/views/inbox/PublishModal.svelte
+  s_cc3bddea1f9096::t_1e11d6053ab0a8 23,133,159-160,164,178
+  s_36d0cdaca960ec::t_4a61d8f8c9a676 58-59,61,63-66,132
+  s_cc3bddea1f9096::t_107732627465cb 80,186
+  s_cc3bddea1f9096::t_0b9b634dc01494 50,82-83,91,95-96,127,194-214,253,351-371
+  s_cc3bddea1f9096::t_d37046f4c872e8 215-216
+  s_cc3bddea1f9096::t_825c1551b072cd 189,218-219,239-243,339-340
+  s_cc3bddea1f9096::t_acf094eb811b2a 217
+apps/web/src/views/inbox/WhyThisPage.svelte
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 37-38
+apps/web/src/views/inbox/ProofDiff.svelte
+  s_cc3bddea1f9096::t_a73200d91fdc26 80
+apps/web/src/views/inbox/RejectRunModal.svelte
+  s_cc3bddea1f9096::t_91415aa54a3c19 3,12,15-19,27,31-39,57,66-69,85,95
+apps/web/src/views/inbox/RunDetails.svelte
+  s_cc3bddea1f9096::t_eefed1f7119fe8 43,45,51-57,169-175
+  s_cc3bddea1f9096::t_89a044fa985f29 36,38-40
+  s_cc3bddea1f9096::t_ab849fc596ca39 176
+apps/web/src/views/inbox/ClaimList.svelte
+  s_cc3bddea1f9096::t_fc5de7d1592481 61
+  s_cc3bddea1f9096::t_abfc21f877e660 2,49
+  s_cc3bddea1f9096::t_d09699d6abbaaa 39,192
+  s_cc3bddea1f9096::t_12f0439b73d83b 86-87,156-157,163,166-168
+  s_cc3bddea1f9096::t_b9a896193cb334 50-57,62-68,177-180
+  s_cc3bddea1f9096::t_29b873a066534a 181
+apps/web/src/views/inbox/PublicationList.svelte
+  s_cc3bddea1f9096::t_5c9f76c1ba0265 67
+  s_cc3bddea1f9096::t_1e11d6053ab0a8 8,48,66,68,76,90,103-106,120,126
+apps/web/src/views/inbox/SourceCheck.svelte
+  s_cc3bddea1f9096::t_08904c6c7fb2ff 1-61
+apps/web/src/views/inbox/review-file.test.ts
+  s_cc3bddea1f9096::t_928566cbcd621e 1-80
+apps/web/src/views/inbox/RunQueue.svelte
+  s_cc3bddea1f9096::t_d991168049bb59 248
+  s_cc3bddea1f9096::t_a2b8977779725f 12,62,70-74,83-90,119,129,133,177-178,219-221,224-226,228-237,239-246
+  s_cc3bddea1f9096::t_12f0439b73d83b 247
+  s_cc3bddea1f9096::t_fe0bd2d935caf8 61,136-138,146
+  s_cc3bddea1f9096::t_05f4aad59b0371 3,147,238
+  s_36d0cdaca960ec::t_cd0013a20d3870 111
+  s_cc3bddea1f9096::t_a73200d91fdc26 54
+  s_36d0cdaca960ec::t_1c5ff1e48bb0bd 95
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_cc3bddea1f9096::t_425f3f68d661df 100
+  s_cc3bddea1f9096::t_9c849a855f7f26 558
+  s_cc3bddea1f9096::t_107732627465cb 95,101-102,125,166,189,197,280-281,285,363,380
+  s_cc3bddea1f9096::t_1e0e455b79e02c 400
+  s_cc3bddea1f9096::t_0b9b634dc01494 97,220-221,247,381-382,447
+  s_cc3bddea1f9096::t_407994cd4e6ef5 24,210-211,451,481-483
+  s_36d0cdaca960ec::t_343895415eba52 443
+  s_cc3bddea1f9096::t_b9af9af271ee33 332-337,393,413,423,431,467,565
+  s_cc3bddea1f9096::t_d09699d6abbaaa 143-148,323,329,394-399,401-408,439,456,460-466,500-502,557,588,590,678-707
+  s_cc3bddea1f9096::t_1e11d6053ab0a8 6,21,260-261,288-289,298
+  s_cc3bddea1f9096::t_825c1551b072cd 252-255
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 4,36,44,55-62
+  s_cc3bddea1f9096::t_12f0439b73d83b 30-31,45,570
+  s_cc3bddea1f9096::t_91415aa54a3c19 107,273,290,294-295,302,488
+  s_cc3bddea1f9096::t_f0ae8fa05c1d31 70-71,411-412,414-422,424-430,432,434-435,551-556,559-563
+  s_cc3bddea1f9096::t_b529bd1d481e21 18,98-99,181,256,338-340,342-346,449
+  s_cc3bddea1f9096::t_89a044fa985f29 474
+  s_cc3bddea1f9096::t_c4d8a328263c9b 433
+  s_cc3bddea1f9096::t_bae0de2161327b 350
+apps/web/src/views/inbox/HunkCard.svelte
+  s_cc3bddea1f9096::t_0b9b634dc01494 41,59,114,293-294
+  s_cc3bddea1f9096::t_b529bd1d481e21 42,60,93,155,295-296,420
+  s_cc3bddea1f9096::t_f212c3fe849b6b 395
+  s_cc3bddea1f9096::t_d09699d6abbaaa 81-82,119-120,171,335-346,372,379-385,391-393,398,403,838-864
+  s_cc3bddea1f9096::t_05f4aad59b0371 148,305,307
+  s_36d0cdaca960ec::t_cd0013a20d3870 370
+  s_cc3bddea1f9096::t_107732627465cb 21,91-92,94,116-117,245,299-302,326,411,415
+  s_36d0cdaca960ec::t_343895415eba52 36,51,507
+  s_cc3bddea1f9096::t_91415aa54a3c19 113,329
+  s_cc3bddea1f9096::t_425f3f68d661df 297-298
+  s_cc3bddea1f9096::t_407994cd4e6ef5 44,65,442-443,695
+  s_cc3bddea1f9096::t_a1d50dd8f52093 303,865
+apps/web/src/views/inbox/review-file.ts
+  s_cc3bddea1f9096::t_35676bb623bedd 1-24,26-97
+  s_cc3bddea1f9096::t_443170ecb5b7c9 25
+apps/web/src/views/inbox/InboxView.svelte
+  s_cc3bddea1f9096::t_a2b8977779725f 253-262,303-306
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 102
+  s_36d0cdaca960ec::t_6483683d3680ed 92
+  s_cc3bddea1f9096::t_d991168049bb59 276,285
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 241
+apps/web/src/views/inbox/ReviewFileModal.svelte
+  s_cc3bddea1f9096::t_0d87451bb04e5f 1-2,4-12,15-31,34-69,71-82,85-86,88-89
+  s_cc3bddea1f9096::t_407994cd4e6ef5 3,13-14,32-33
+  s_cc3bddea1f9096::t_6db5e38be83ffc 70,83-84,87
+apps/web/src/views/inbox/GatePanel.svelte
+  s_cc3bddea1f9096::t_91415aa54a3c19 25,41-43,88
+  s_cc3bddea1f9096::t_2656847d5974d8 47-48
+  s_cc3bddea1f9096::t_107732627465cb 8,17,46,227
+  s_cc3bddea1f9096::t_d09699d6abbaaa 50,89,231-234
+  s_cc3bddea1f9096::t_05f4aad59b0371 81,235-236
+apps/web/src/views/runs/runs-console.svelte.ts
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 7,94
+  s_36d0cdaca960ec::t_ea79b9d64e12d3 90,92-93,95
+  s_cc3bddea1f9096::t_c197075f7152fb 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3732ca394547d4ebba814ec730c91d6c769f233",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
