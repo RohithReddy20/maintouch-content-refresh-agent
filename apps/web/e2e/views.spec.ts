@@ -3,7 +3,7 @@
  * fails on) any non-GET /api/ request, and global teardown re-hashes every seeded row.
  */
 import { apiGet, expect, openView, test } from "./fixtures";
-import { SEEDED_WORKSPACE_ID as WS } from "./env";
+import { cloneState, SEEDED_WORKSPACE_ID as WS } from "./env";
 
 test.use({
   readOnlyApi: true,
@@ -25,6 +25,7 @@ test("inbox: the 5 awaiting runs under the awaiting filter", async ({ page, requ
 
 test("brand: offer-copy finding cites 40 and 97, and 10 cannibalization clusters", async ({ page }) => {
   await openView(page, "brand", WS);
+  await page.getByRole("link", { name: /Site problems/ }).click();
   const offer = page.getByTestId("finding-offer");
   await expect(offer).toBeVisible();
   await expect(offer).toContainText(/\b40\b/);
@@ -40,6 +41,21 @@ test("runs: health alerts render", async ({ page, request }) => {
   await expect(page.getByTestId("health-alert").first()).toBeVisible();
 });
 
+test("inbox and timeline deep links only load details of this website's runs", async ({ page }) => {
+  const otherRun = cloneState().runIds[0]!;
+  const detailRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(`/api/runs/${otherRun}`)) detailRequests.push(request.url());
+  });
+  await openView(page, "runs", WS, `&run=${otherRun}`);
+  await expect(page.getByText("This run is unavailable for this website")).toBeVisible();
+  await page.getByRole("button", { name: "Return to this website’s runs" }).click();
+  await expect(page.getByTestId("step-timeline")).toBeVisible();
+  await page.goto(`/#/inbox/${otherRun}?ws=${WS}`);
+  await expect(page.getByText("This run isn't in this workspace.")).toBeVisible();
+  expect(detailRequests).toEqual([]);
+});
+
 test("aeo: the matrix has 16 cells (8 prompts × 2 engines)", async ({ page }) => {
   await openView(page, "aeo", WS);
   const matrix = page.getByTestId("aeo-matrix");
@@ -49,5 +65,42 @@ test("aeo: the matrix has 16 cells (8 prompts × 2 engines)", async ({ page }) =
 
 test("evals: the rounds table renders", async ({ page }) => {
   await openView(page, "evals", WS);
+  await page.getByRole("link", { name: "Shared benchmark" }).click();
   await expect(page.getByTestId("rounds-table")).toBeVisible();
+});
+
+test("a phone reviewer can compare wording, inspect a source and switch edits", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, "inbox", WS);
+  await page.getByTestId("run-item").filter({ hasText: /How to do SEO yourself/i }).click();
+  const cards = page.locator('[data-testid="hunk-card"]:visible');
+  await expect(cards).toHaveCount(1);
+  const first = await cards.getAttribute("data-hunk-id");
+  await cards.getByRole("button", { name: "Original", exact: true }).click();
+  const original = await cards.locator(".plain-copy").textContent();
+  await cards.getByRole("button", { name: "Revised", exact: true }).click();
+  await expect(cards.locator(".plain-copy")).not.toHaveText(original!);
+  await cards.getByRole("button", { name: "Changes", exact: true }).click();
+  await cards.getByRole("button", { name: /^Claim 1/ }).first().press("Enter");
+  await expect(cards.getByTestId("claim").first()).toBeFocused();
+  await page.getByRole("button", { name: /^Edit 2,/ }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).not.toHaveAttribute("data-hunk-id", first!);
+  await expect(cards).toBeFocused();
+  await page.getByRole("button", { name: "Show all edits" }).click();
+  await expect(cards).toHaveCount(4);
+});
+
+test("page priorities open a confirmation for the selected page without starting a refresh", async ({ page }) => {
+  await openView(page, "aeo", WS);
+  await page.getByRole("link", { name: "Page priorities" }).click();
+  const row = page.getByTestId("priority-row").first();
+  await expect(row).toHaveAttribute("data-status", "selected");
+  const id = await row.getAttribute("data-page-id");
+  await row.getByTestId("priority-refresh").click();
+  await expect(page).toHaveURL(new RegExp("draft=" + id));
+  await expect(page.getByTestId("new-refresh")).toContainText("uses model calls");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("new-refresh")).toHaveCount(0);
+  await expect(row.getByTestId("priority-refresh")).toBeFocused();
 });

@@ -8,6 +8,7 @@
  *   4. publish it through the github_pr adapter (preview shows a diff) → `published` over SSE, commit SHA shown
  *   5. roll it back → revert SHA shown; the clone's git mirror holds the merge and the revert commits
  */
+import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -116,9 +117,12 @@ test("2. accept the proposed rule → brand profile v2", async ({ page, request 
   const { ruleId } = flow.rejected!;
   const WS = cloneState().workspaceId;
   await openView(page, "brand", WS);
+  const sections = page.getByRole("navigation", { name: "Brand sections" });
+  await sections.getByRole("link", { name: /Brand profile/ }).click();
   const versions = page.getByTestId("brand-version");
   await expect(versions.first()).toBeVisible();
   const before = await versions.count();
+  await sections.getByRole("link", { name: /Proposed rules/ }).click();
 
   const rule = page.locator(`[data-testid="rule-item"][data-rule-id="${ruleId}"]`);
   await expect(rule).toHaveAttribute("data-status", "pending");
@@ -128,6 +132,7 @@ test("2. accept the proposed rule → brand profile v2", async ({ page, request 
   await expect(rule).toHaveCount(0);
   await page.getByTestId("rule-filter-accepted").click();
   await expect(rule).toHaveAttribute("data-status", "accepted");
+  await sections.getByRole("link", { name: /Brand profile/ }).click();
   await expect(versions).toHaveCount(before + 1);
   await expect(versions.filter({ hasText: /\bv2\b/ })).toHaveCount(1);
 
@@ -169,6 +174,10 @@ test("4. publish through github_pr → published over SSE, commit SHA shown", as
   await expect(preview).toContainText("@@");
   // innerText keeps the rendered line breaks (textContent of the per-line elements does not): at least one added line.
   expect(await preview.innerText()).toMatch(/(^|\n)\+(?!\+\+)/);
+  if (await modal.getByTestId("leave-out-unfinished").count()) {
+    await expect(modal.getByTestId("publish-confirm")).toBeDisabled();
+    await modal.getByTestId("leave-out-unfinished").check();
+  }
   await modal.getByTestId("publish-confirm").click();
 
   await waitForSse(guard, (e) => e.type === "run.state" && e.runId === runId && e.to === "published", `run.state → published for ${runId}`, 180_000);
@@ -210,4 +219,26 @@ test("5. roll back → revert SHA shown, merge + revert commits in the git mirro
   expect(revertMsg).toContain(`This reverts commit ${flow.mergeSha}`);
   const log = await git("log", "--format=%H", "main");
   expect(log.split("\n").slice(0, 2)).toEqual([flow.revertSha, flow.mergeSha]);
+});
+
+test("6. record a pricing decision on the clone, reopen it and export its evidence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, "brand", cloneState().workspaceId);
+  await page.getByRole("link", { name: /Site problems/ }).click();
+  const offer = page.getByTestId("finding-offer");
+  await offer.getByRole("button", { name: "Review offers" }).click();
+  await offer.getByRole("combobox", { name: "Decision for these offers" }).selectOption("unresolved");
+  const note = 'Confirm eligibility for the "annual" offer, including renewals';
+  await offer.getByLabel("Source or reason").fill(note);
+  await offer.getByRole("button", { name: "Save review" }).click();
+  await expect(offer.getByText(/Review saved for/)).toBeVisible();
+  await page.reload();
+  await offer.getByRole("button", { name: "Review offers" }).click();
+  await expect(offer.getByText(/Confirm eligibility/)).toBeVisible();
+  const exported = page.waitForEvent("download");
+  await offer.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await exported).path(), "utf8");
+  expect(csv).toContain('"Confirm eligibility for the ""annual"" offer, including renewals"');
+  expect(csv.split("\r\n").filter(Boolean)).toHaveLength(41);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
