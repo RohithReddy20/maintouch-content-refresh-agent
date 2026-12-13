@@ -23,6 +23,13 @@ describe("CTR curve", () => {
 });
 
 describe("computeGscSignals", () => {
+  it("distinguishes missing calendar weeks from a measured loss of all clicks", () => {
+    const rows = series("q", (i) => ({ clicks: i < 8 ? 20 : 0, impressions: 400, position: 12 }));
+    const opts = { lastWeek: WEEKS.at(-1)! };
+    expect(computeGscSignals(rows.slice(0, 8), opts)).toMatchObject({ comparable: false, decay: 0, ctrDrop: 0, strikingScore: 0 });
+    expect(computeGscSignals(rows.filter((_, i) => i !== 5), opts)).toMatchObject({ comparable: false, decay: 0 });
+    expect(computeGscSignals(rows, opts)).toMatchObject({ comparable: true, decay: 1, clicksPrior8wAvg: 80, clicksRecent4w: 0 });
+  });
   it("measures click decay recent-4w vs prior-8w (scaled to 4 weeks)", () => {
     const rows = series("track ai visibility tools", (w) => ({
       clicks: w < 8 ? 50 : 25,

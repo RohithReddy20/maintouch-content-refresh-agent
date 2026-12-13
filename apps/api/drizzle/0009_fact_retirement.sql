@@ -1,0 +1,1 @@
+ALTER TABLE "brand_profiles" ADD COLUMN "retired_fact_ids" uuid[] DEFAULT '{}' NOT NULL;

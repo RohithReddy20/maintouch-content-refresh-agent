@@ -2,7 +2,8 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema.js";
 
-export const DEFAULT_DATABASE_URL = "postgresql://rohith@127.0.0.1:5432/maintouch";
+/** Matches compose.yaml; existing installations can keep their database through DATABASE_URL. */
+export const DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5433/content_refresh";
 
 export type Db = NodePgDatabase<typeof schema>;
 

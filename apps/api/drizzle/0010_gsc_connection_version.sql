@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ADD COLUMN "gsc_connection_version" integer DEFAULT 0 NOT NULL;

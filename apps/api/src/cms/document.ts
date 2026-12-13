@@ -16,7 +16,7 @@ export function contentPathFor(pagePath: string, contentDir = DEFAULT_CONTENT_DI
   const trailingSlash = p.endsWith("/");
   const segments = p
     .split("/")
-    .map((s) => s.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^\.+/, "").replace(/^-+|-+$/g, ""))
+    .map((s) => s.trim().normalize("NFC").replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^\.+/, "").replace(/^-+|-+$/g, ""))
     .filter((s) => s.length > 0);
   if (segments.length === 0) segments.push("index");
   else if (trailingSlash) segments.push("index");
@@ -31,11 +31,34 @@ export function renderContentFile(page: { url: string; title: string }, body: st
   return `---\nurl: ${JSON.stringify(page.url)}\ntitle: ${JSON.stringify(page.title)}\n---\n\n${body}\n`;
 }
 
+/** End of a leading YAML/TOML metadata block, including the closing delimiter's newline. */
+function frontMatterEnd(file: string): number {
+  const opening = /^\uFEFF?(---|\+\+\+)\r?\n/.exec(file);
+  if (!opening) return 0;
+  const remaining = file.slice(opening[0].length);
+  for (const closing of remaining.matchAll(/^(---|\+\+\+)[ \t]*(?:\r?\n|$)/gm)) {
+    if (closing[1] === opening[1]) return opening[0].length + closing.index + closing[0].length;
+  }
+  return 0;
+}
+
 /** Inverse of renderContentFile (front matter removed, single trailing newline dropped). */
 export function stripFrontMatter(file: string): string {
-  const m = /^---\n[\s\S]*?\n---\n\n?/.exec(file);
-  const body = m ? file.slice(m[0].length) : file;
-  return body.endsWith("\n") ? body.slice(0, -1) : body;
+  const end = frontMatterEnd(file);
+  const body = end ? file.slice(end).replace(/^\r?\n/, "") : file;
+  return body.replace(/\r?\n$/, "");
+}
+
+/** Replace remote page prose while preserving its CMS metadata, separator and newline convention. */
+export function replaceContentBody(original: string, body: string): string {
+  const newline = original.includes("\r\n") ? "\r\n" : "\n";
+  const end = frontMatterEnd(original);
+  const separator = end ? /^(?:[ \t]*\r?\n)*/.exec(original.slice(end))![0] : "";
+  let prefix = end ? original.slice(0, end) + separator : original.startsWith("\uFEFF") ? "\uFEFF" : "";
+  if (end && !prefix.endsWith("\n")) prefix += newline;
+  const content = body.replace(/\r\n?|\n/g, newline);
+  const suffix = original.endsWith("\n") && !content.endsWith("\n") ? newline : "";
+  return prefix + content + suffix;
 }
 
 /** Last meaningful path segment, lowercased to [a-z0-9-], max 40 chars ("home" for "/"). */

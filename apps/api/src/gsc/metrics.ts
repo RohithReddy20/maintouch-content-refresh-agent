@@ -1,3 +1,4 @@
+import { currentSearchRows, lastSearchWeek, searchWindows } from "./windows.js";
 import { and, eq, inArray } from "drizzle-orm";
 import type { GscSource } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
@@ -84,6 +85,7 @@ export interface StrikingQuery {
 export interface GscPageSignals {
   /** Number of distinct weeks with data. */
   weeks: number;
+  comparable: boolean;
   clicksRecent4w: number;
   /** Average weekly clicks over the (up to) 8 weeks before the recent window, ×4 so it is comparable to clicksRecent4w. */
   clicksPrior8wAvg: number;
@@ -102,6 +104,7 @@ export interface GscPageSignals {
 }
 
 export interface GscSignalOptions {
+  lastWeek?: string;
   recentWeeks?: number;
   priorWeeks?: number;
   /** Min impressions over the recent window for a query to count as striking distance. */
@@ -151,8 +154,9 @@ export function computeGscSignals(rows: GscRowLite[], opts: GscSignalOptions = {
   const maxPos = opts.strikingMaxPosition ?? GSC_SIGNAL_DEFAULTS.strikingMaxPosition;
 
   const weeks = [...new Set(rows.map((r) => dateKey(r.date)))].sort();
-  const recentSet = new Set(weeks.slice(-recentWeeks));
-  const priorSet = new Set(weeks.slice(Math.max(0, weeks.length - recentWeeks - priorWeeks), weeks.length - recentWeeks));
+  const window = searchWindows(weeks, opts.lastWeek, recentWeeks, priorWeeks);
+  const recentSet = new Set(window.recent);
+  const priorSet = new Set(window.prior);
 
   let clicksRecent = 0;
   let clicksPrior = 0;
@@ -186,13 +190,13 @@ export function computeGscSignals(rows: GscRowLite[], opts: GscSignalOptions = {
   const clicksPrior4w = clicksPrior * scale;
   const imprPrior4w = imprPrior * scale;
 
-  const decayRaw = clicksPrior4w > 0 ? (clicksPrior4w - clicksRecent) / clicksPrior4w : 0;
+  const decayRaw = window.comparable && clicksPrior4w > 0 ? (clicksPrior4w - clicksRecent) / clicksPrior4w : 0;
   const decay = clamp01(decayRaw) * Math.min(1, clicksPrior4w / GSC_SIGNAL_DEFAULTS.decayFullVolume);
 
   const ctrRecent = imprRecent > 0 ? clicksRecent / imprRecent : null;
   const ctrPrior = imprPrior > 0 ? clicksPrior / imprPrior : null;
   let ctrDrop = 0;
-  if (expectedClicksRecent > 0 && expectedClicksPrior > 0 && clicksPrior > 0) {
+  if (window.comparable && expectedClicksRecent > 0 && expectedClicksPrior > 0 && clicksPrior > 0) {
     const perfRecent = clicksRecent / expectedClicksRecent;
     const perfPrior = clicksPrior / expectedClicksPrior;
     ctrDrop = clamp01(1 - perfRecent / perfPrior) * Math.min(1, clicksPrior4w / GSC_SIGNAL_DEFAULTS.ctrFullClicks);
@@ -203,7 +207,7 @@ export function computeGscSignals(rows: GscRowLite[], opts: GscSignalOptions = {
   for (const [query, q] of byQuery) {
     if (q.impressions <= 0) continue;
     const position = q.posWeighted / q.impressions;
-    if (position >= minPos && position <= maxPos && q.impressions >= minImpr) {
+    if (window.recentComplete && position >= minPos && position <= maxPos && q.impressions >= minImpr) {
       strikingQueries.push({ query, position: round(position, 1), impressions: q.impressions });
       const proximity = 1 - 0.5 * ((position - minPos) / (maxPos - minPos));
       proximityImpr += q.impressions * proximity;
@@ -214,6 +218,7 @@ export function computeGscSignals(rows: GscRowLite[], opts: GscSignalOptions = {
 
   return {
     weeks: weeks.length,
+    comparable: window.comparable,
     clicksRecent4w: clicksRecent,
     clicksPrior8wAvg: round(clicksPrior4w, 2),
     impressionsRecent4w: imprRecent,
@@ -235,7 +240,7 @@ export async function loadGscSignals(
   opts: { source?: GscSource; pageIds?: string[] } & GscSignalOptions = {},
 ): Promise<Map<string, GscPageSignals>> {
   const source = opts.source ?? "fixture_replay";
-  const conds = [eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, source)];
+  const conds = [currentSearchRows(workspaceId), eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, source)];
   if (opts.pageIds) {
     if (opts.pageIds.length === 0) return new Map();
     conds.push(inArray(gscMetrics.pageId, opts.pageIds));
@@ -259,6 +264,7 @@ export async function loadGscSignals(
     byPage.set(r.pageId, list);
   }
   const out = new Map<string, GscPageSignals>();
-  for (const [pageId, list] of byPage) out.set(pageId, computeGscSignals(list, opts));
+  const lastWeek = opts.lastWeek ?? await lastSearchWeek(db, workspaceId, source);
+  for (const [pageId, list] of byPage) out.set(pageId, computeGscSignals(list, { ...opts, lastWeek }));
   return out;
 }

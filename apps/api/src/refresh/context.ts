@@ -1,12 +1,15 @@
 /**
  * Loads everything a refresh step needs from persisted state only (no in-memory carry-over between steps).
  */
+import { currentSearchRows, searchIsCurrent, lastSearchWeek, searchWindows } from "../gsc/windows.js";
+import { GSC_SIGNAL_DEFAULTS, computeGscSignals } from "../gsc/metrics.js";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import {
   AUTO_LOCKED_PATHS,
   type BrandProfile,
   type CannibalizationPage,
   type InvariantContext,
+  type GscSource,
   type PageSection,
   type PriorityBreakdown,
   type RefreshHunk,
@@ -33,6 +36,7 @@ export interface ActiveBrandProfile {
   profile: BrandProfile;
   /** See factsProfileIdOf. */
   factsProfileId: string | null;
+  retiredFactIds: string[];
 }
 
 /** Aggregated multi-sample AEO evidence for one prompt matched to the page (from the latest probe batch). */
@@ -51,6 +55,7 @@ export interface AeoPromptEvidence {
 export interface GscPageSummary {
   source: "fixture_replay" | "live_oauth";
   weeks: number;
+  comparable?: boolean;
   firstWindow: { from: string; to: string; clicks: number; impressions: number; ctr: number };
   lastWindow: { from: string; to: string; clicks: number; impressions: number; ctr: number };
   clicksChangePct: number | null;
@@ -97,10 +102,13 @@ export async function loadActiveProfile(
     version: brandProfiles.version,
     profile: brandProfiles.profile,
     factsProfileId: brandProfiles.factsProfileId,
+    retiredFactIds: brandProfiles.retiredFactIds,
   };
   if (preferredId) {
-    const [row] = await db.select(select).from(brandProfiles).where(eq(brandProfiles.id, preferredId));
-    if (row) return row;
+    const [row] = await db.select(select).from(brandProfiles)
+      .where(and(eq(brandProfiles.workspaceId, workspaceId), eq(brandProfiles.id, preferredId)));
+    if (!row) throw new NonRetryableError("The pinned brand profile is unavailable in this workspace.");
+    return row;
   }
   const [row] = await db
     .select(select)
@@ -128,10 +136,40 @@ export function lockedAnchorsFor(page: Pick<PageRow, "path" | "lockedSections">,
   return uniq([...page.lockedSections, ...fromProfile]);
 }
 
+export function hasEditableContent(page: Pick<PageRow, "path" | "httpStatus" | "lockedSections" | "sections">, profile: BrandProfile | null): boolean {
+  const locked = new Set(lockedAnchorsFor(page, profile));
+  return page.httpStatus < 400 && page.sections.some((s) => !locked.has(s.anchor) && s.markdown.trim().length > 0);
+}
+
+/** Pinned context remains available for history. A live step honors later retirements too.
+ * A restore must not add evidence that was absent from the original profile. */
+export function applyRetirements(ctx: RefreshContext, current: ActiveBrandProfile | null): RefreshContext {
+  if (!current?.retiredFactIds.length || current.id === ctx.profile.id) return ctx;
+  const retired = new Set([...ctx.profile.retiredFactIds, ...current.retiredFactIds]);
+  return {
+    ...ctx,
+    profile: { ...ctx.profile, retiredFactIds: [...retired] },
+    facts: ctx.facts.filter(f => !retired.has(f.id)),
+  };
+}
+
+export async function loadStepContext(db: DbExecutor, runId: string): Promise<RefreshContext> {
+  const ctx = await loadRefreshContext(db, runId);
+  const step = applyRetirements(ctx, await loadActiveProfile(db, ctx.run.workspaceId));
+  // Priority includes a copy of the original search queries. Never use an old ranking
+  // after its live snapshot expires, is replaced or the website disconnects.
+  const source = step.priority?.gscSource ?? step.workspace.gscMode;
+  if (source === "live_oauth" && (!step.gsc || !step.workspace.gscRefreshTokenEnc ||
+      (step.workspace.gscLastSyncAt && step.workspace.gscLastSyncAt > step.run.createdAt))) {
+    return { ...step, priority: null, gsc: null, corpus: step.corpus.map(page => ({ ...page, keywords: [] })) };
+  }
+  return step;
+}
+
 export async function loadRefreshContext(db: DbExecutor, runId: string): Promise<RefreshContext> {
   const [run] = await db.select().from(refreshRuns).where(eq(refreshRuns.id, runId));
   if (!run) throw new NonRetryableError(`refresh run ${runId} not found`);
-  const [page] = await db.select().from(pages).where(eq(pages.id, run.pageId));
+  const [page] = await db.select().from(pages).where(and(eq(pages.id, run.pageId), eq(pages.workspaceId, run.workspaceId)));
   if (!page) throw new NonRetryableError(`page ${run.pageId} for run ${runId} not found`);
   const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, run.workspaceId));
   if (!workspace) throw new NonRetryableError(`workspace ${run.workspaceId} not found`);
@@ -146,9 +184,10 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
   const factRows = await db
     .select()
     .from(brandFacts)
-    .where(and(eq(brandFacts.brandProfileId, factsProfileIdOf(profile)), eq(brandFacts.verifiedVerbatim, true)))
+    .where(and(eq(brandFacts.workspaceId, run.workspaceId), eq(brandFacts.brandProfileId, factsProfileIdOf(profile)), eq(brandFacts.verifiedVerbatim, true)))
     .orderBy(brandFacts.sourceUrl, brandFacts.category, brandFacts.id);
-  const facts: StoredBrandFact[] = factRows.map((f) => ({
+  const retired = new Set(profile.retiredFactIds);
+  const facts: StoredBrandFact[] = factRows.filter(f => !retired.has(f.id)).map((f) => ({
     id: f.id,
     category: f.category,
     statement: f.statement,
@@ -175,7 +214,10 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
     .orderBy(pages.url);
   const okPages = allPages.filter((p) => p.httpStatus < 400);
 
-  const keywordsByPage = await loadGscKeywords(db, run.workspaceId);
+  const priority = run.priorityBreakdown ?? null;
+  const gscSource = priority?.gscSource ?? workspace.gscMode;
+  const useSearch = gscSource === "fixture_replay" || searchIsCurrent(workspace);
+  const keywordsByPage = useSearch ? await loadGscKeywords(db, run.workspaceId, gscSource) : new Map<string, string[]>();
   const corpus: CannibalizationPage[] = okPages
     .filter((p) => p.id !== page.id)
     .map((p) => ({
@@ -191,8 +233,6 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
   for (const p of okPages) pageTextByUrl[p.url] = p.markdown;
   pageTextByUrl[page.url] = page.markdown;
 
-  const priority = run.priorityBreakdown ?? null;
-
   return {
     run,
     page,
@@ -204,8 +244,8 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
     siteIndex: okPages.map((p) => ({ url: p.url, title: p.title, pageType: p.pageType })),
     pageTextByUrl,
     priority,
-    aeoEvidence: await loadAeoEvidence(db, priority),
-    gsc: await loadGscSummary(db, page.id),
+    aeoEvidence: await loadAeoEvidence(db, run.workspaceId, priority),
+    gsc: useSearch ? await loadGscSummary(db, page.id, { workspaceId: run.workspaceId, source: gscSource }) : null,
     lockedPaths: lockedPathsFor(profile.profile),
     lockedAnchors: lockedAnchorsFor(page, profile.profile),
     bannedClaims: profile.profile.bannedClaims,
@@ -241,11 +281,11 @@ export function invariantContextFor(ctx: RefreshContext, hunks: RefreshHunk[]): 
 /* ------------------------------------------------------------------ */
 
 /** Top GSC queries per page (by impressions) — used as cannibalization keywords for competing pages. */
-async function loadGscKeywords(db: DbExecutor, workspaceId: string): Promise<Map<string, string[]>> {
+async function loadGscKeywords(db: DbExecutor, workspaceId: string, source: GscSource): Promise<Map<string, string[]>> {
   const rows = await db
     .select({ pageId: gscMetrics.pageId, query: gscMetrics.query, impressions: gscMetrics.impressions })
     .from(gscMetrics)
-    .where(eq(gscMetrics.workspaceId, workspaceId));
+    .where(and(currentSearchRows(workspaceId), eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, source)));
   const totals = new Map<string, Map<string, number>>();
   for (const r of rows) {
     const byQuery = totals.get(r.pageId) ?? new Map<string, number>();
@@ -267,8 +307,10 @@ async function loadGscKeywords(db: DbExecutor, workspaceId: string): Promise<Map
 
 const pctChange = (from: number, to: number): number | null => (from > 0 ? ((to - from) / from) * 100 : null);
 
-export async function loadGscSummary(db: DbExecutor, pageId: string, windowWeeks = 4): Promise<GscPageSummary | null> {
-  const rows = await db
+export async function loadGscSummary(
+  db: DbExecutor, pageId: string, { workspaceId, source, windowWeeks = 4 }: { workspaceId: string; source: GscSource; windowWeeks?: number },
+): Promise<GscPageSummary | null> {
+  const data = await db
     .select({
       query: gscMetrics.query,
       date: gscMetrics.date,
@@ -278,23 +320,22 @@ export async function loadGscSummary(db: DbExecutor, pageId: string, windowWeeks
       source: gscMetrics.source,
     })
     .from(gscMetrics)
-    .where(eq(gscMetrics.pageId, pageId));
-  if (rows.length === 0) return null;
-  // Prefer live data when both sources exist for the page.
-  const source = rows.some((r) => r.source === "live_oauth") ? "live_oauth" : "fixture_replay";
-  const data = rows.filter((r) => r.source === source);
+    .where(and(currentSearchRows(workspaceId), eq(gscMetrics.pageId, pageId), eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, source)));
+  if (data.length === 0) return null;
 
   const weeks = uniq(data.map((r) => r.date)).sort();
-  const n = Math.min(windowWeeks, Math.max(1, Math.floor(weeks.length / 2)));
-  const window = (ws: string[]) => {
-    const set = new Set(ws);
-    const sel = data.filter((r) => set.has(r.date));
-    const clicks = sel.reduce((s, r) => s + r.clicks, 0);
-    const impressions = sel.reduce((s, r) => s + r.impressions, 0);
-    return { from: ws[0] ?? "", to: ws[ws.length - 1] ?? "", clicks, impressions, ctr: impressions > 0 ? clicks / impressions : 0 };
+  const lastWeek = await lastSearchWeek(db, workspaceId, source);
+  const { prior, recent } = searchWindows(weeks, lastWeek, windowWeeks, GSC_SIGNAL_DEFAULTS.priorWeeks);
+  const signals = computeGscSignals(data, { lastWeek, recentWeeks: windowWeeks });
+  const { comparable } = signals;
+  const firstWindow = {
+    from: prior[0] ?? "", to: prior.at(-1) ?? "", clicks: signals.clicksPrior8wAvg,
+    impressions: signals.impressionsPrior8wAvg, ctr: signals.ctrPrior ?? 0,
   };
-  const firstWindow = window(weeks.slice(0, n));
-  const lastWindow = window(weeks.slice(-n));
+  const lastWindow = {
+    from: recent[0] ?? "", to: recent.at(-1) ?? "", clicks: signals.clicksRecent4w,
+    impressions: signals.impressionsRecent4w, ctr: signals.ctrRecent ?? 0,
+  };
 
   const byQuery = new Map<string, { clicks: number; impressions: number; latestDate: string; latestPosition: number }>();
   for (const r of data) {
@@ -320,16 +361,18 @@ export async function loadGscSummary(db: DbExecutor, pageId: string, windowWeeks
   return {
     source,
     weeks: weeks.length,
+    comparable,
     firstWindow,
     lastWindow,
-    clicksChangePct: pctChange(firstWindow.clicks, lastWindow.clicks),
-    ctrChangePct: pctChange(firstWindow.ctr, lastWindow.ctr),
+    clicksChangePct: comparable ? pctChange(firstWindow.clicks, lastWindow.clicks) : null,
+    ctrChangePct: comparable ? pctChange(firstWindow.ctr, lastWindow.ctr) : null,
     topQueries,
   };
 }
 
-/** Per-prompt k/n mention stability, competitors and cited domains from the latest probe batch of each prompt. */
-export async function loadAeoEvidence(db: DbExecutor, priority: PriorityBreakdown | null): Promise<AeoPromptEvidence[]> {
+/** Use the ranked batch. Only legacy runs that predate the batch field fall back to the latest samples per prompt. */
+export async function loadAeoEvidence(db: DbExecutor, workspaceId: string, priority: PriorityBreakdown | null): Promise<AeoPromptEvidence[]> {
+  if (priority?.aeoBatchId === null) return [];
   const matched = priority?.matchedAeoPrompts ?? [];
   if (matched.length === 0) return [];
   const promptIds = matched.map((m) => m.promptId).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
@@ -345,15 +388,18 @@ export async function loadAeoEvidence(db: DbExecutor, priority: PriorityBreakdow
           createdAt: aeoProbeRuns.createdAt,
         })
         .from(aeoProbeRuns)
-        .where(and(inArray(aeoProbeRuns.promptId, promptIds), eq(aeoProbeRuns.status, "ok")))
+        .where(and(
+          eq(aeoProbeRuns.workspaceId, workspaceId), inArray(aeoProbeRuns.promptId, promptIds), eq(aeoProbeRuns.status, "ok"),
+          priority?.aeoBatchId ? eq(aeoProbeRuns.batchId, priority.aeoBatchId) : undefined,
+        ))
     : [];
   // Prompt text from the table if available (priority breakdown also carries it).
   const promptRows = promptIds.length
-    ? await db.select({ id: aeoPrompts.id, text: aeoPrompts.text }).from(aeoPrompts).where(inArray(aeoPrompts.id, promptIds))
+    ? await db.select({ id: aeoPrompts.id, text: aeoPrompts.text }).from(aeoPrompts).where(and(eq(aeoPrompts.workspaceId, workspaceId), inArray(aeoPrompts.id, promptIds)))
     : [];
   const textById = new Map(promptRows.map((p) => [p.id, p.text]));
 
-  return matched.map((m) => {
+  return matched.filter((m) => textById.has(m.promptId)).map((m) => {
     const forPrompt = runs.filter((r) => r.promptId === m.promptId);
     const latestBatch = forPrompt.reduce<{ batchId: string; at: number } | null>((best, r) => {
       const at = r.createdAt.getTime();
@@ -366,7 +412,7 @@ export async function loadAeoEvidence(db: DbExecutor, priority: PriorityBreakdow
       text: textById.get(m.promptId) ?? m.text,
       relevance: m.relevance,
       mentionRate: m.mentionRate,
-      batchId: latestBatch?.batchId ?? null,
+      batchId: priority?.aeoBatchId ?? latestBatch?.batchId ?? null,
       perEngine: slots.map((slot) => {
         const rs = batchRuns.filter((r) => r.engineSlot === slot);
         const mentions = rs.filter((r) => r.brandMentioned).length;

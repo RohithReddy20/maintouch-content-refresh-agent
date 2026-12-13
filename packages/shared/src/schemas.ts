@@ -16,18 +16,19 @@ export const RUN_STATES = [
   "published",
   "rejected",
   "failed",
+  "no_changes",
 ] as const;
 export const RunStateSchema = z.enum(RUN_STATES);
 export type RunState = z.infer<typeof RunStateSchema>;
 
-export const TERMINAL_RUN_STATES: readonly RunState[] = ["published", "rejected", "failed"];
+export const TERMINAL_RUN_STATES: readonly RunState[] = ["published", "rejected", "failed", "no_changes"];
 
 /** Legal forward transitions. `failed` is reachable from every non-terminal state. */
 export const RUN_TRANSITIONS: Record<RunState, readonly RunState[]> = {
   queued: ["crawling", "failed"],
   crawling: ["prioritizing", "failed"],
   prioritizing: ["drafting", "failed"],
-  drafting: ["verifying_claims", "failed"],
+  drafting: ["verifying_claims", "no_changes", "failed"],
   verifying_claims: ["evaluating", "failed"],
   evaluating: ["awaiting_approval", "failed"],
   awaiting_approval: ["publishing", "rejected", "failed"],
@@ -35,6 +36,7 @@ export const RUN_TRANSITIONS: Record<RunState, readonly RunState[]> = {
   published: [],
   rejected: [],
   failed: [],
+  no_changes: [],
 };
 
 export function canTransition(from: RunState, to: RunState): boolean {
@@ -290,7 +292,16 @@ export type RefreshHunk = z.infer<typeof RefreshHunkSchema>;
 export const DraftOutputSchema = z.object({
   summary: z.string(),
   targetQueries: z.array(z.string()),
-  hunks: z.array(RefreshHunkSchema).min(1).max(8),
+  hunks: z.array(RefreshHunkSchema).max(8),
+  /** Required when the evidence supports leaving the whole page unchanged. */
+  noChangeReason: z.string().trim().min(20).max(600).nullish(),
+}).superRefine((draft, ctx) => {
+  if (!draft.hunks.length) {
+    if (!draft.noChangeReason) ctx.addIssue({ code: "custom", path: ["noChangeReason"], message: "An empty draft requires a page-specific explanation." });
+    if (draft.targetQueries.length) ctx.addIssue({ code: "custom", path: ["targetQueries"], message: "A no-change assessment cannot target new queries." });
+  } else if (draft.noChangeReason) {
+    ctx.addIssue({ code: "custom", path: ["noChangeReason"], message: "Provide either edits or a no-change assessment." });
+  }
 });
 export type DraftOutput = z.infer<typeof DraftOutputSchema>;
 
@@ -379,7 +390,7 @@ export const ClaimVerificationSchema = LlmClaimJudgementSchema.extend({
   evidenceVerbatim: z.boolean(),
   /** Set when deterministic checks changed the LLM's status (e.g. verified → needs_review). */
   downgradedFrom: ClaimStatusSchema.nullable(),
-  /** "llm" for verifier-extracted claims, "deterministic" for uncovered numeric/date/proper-noun tokens. */
+  /** "llm" for verifier-extracted claims, "deterministic" for uncovered numeric values, dates and wording that needs review. */
   origin: z.enum(["llm", "deterministic"]),
 });
 export type ClaimVerification = z.infer<typeof ClaimVerificationSchema>;
@@ -438,7 +449,11 @@ export type EvalResult = z.infer<typeof EvalResultSchema>;
 /* ------------------------------------------------------------------ */
 
 export const PriorityBreakdownSchema = z.object({
+  /** Persist the sources used to rank this page. Older runs predate these fields. */
+  aeoBatchId: z.uuid().nullable().optional(),
+  gscSource: GscSourceSchema.optional(),
   gscDecay: z.number(),
+  declineMetric: z.enum(["clicks", "adjusted_ctr"]).optional(),
   strikingDistance: z.number(),
   aeoGap: z.number(),
   staleness: z.number(),

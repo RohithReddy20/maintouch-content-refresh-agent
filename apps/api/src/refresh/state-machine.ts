@@ -15,7 +15,7 @@ import {
   type RunState,
 } from "@maintouch/shared";
 import type * as schema from "../db/schema.js";
-import { llmCostLedger, pages, refreshRuns, runSteps } from "../db/schema.js";
+import { brandProfiles, llmCostLedger, pages, refreshRuns, runSteps } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 
 /** Either the root db handle or a transaction — both share the query-builder surface. */
@@ -115,6 +115,11 @@ export async function createRefreshRun(db: DbExecutor, input: CreateRefreshRunIn
     if (!page) throw new NonRetryableError(`page ${input.pageId} not found`);
     if (page.workspaceId !== input.workspaceId) {
       throw new NonRetryableError(`page ${input.pageId} does not belong to workspace ${input.workspaceId}`);
+    }
+    if (input.brandProfileId) {
+      const [profile] = await tx.select({ id: brandProfiles.id }).from(brandProfiles)
+        .where(and(eq(brandProfiles.id, input.brandProfileId), eq(brandProfiles.workspaceId, input.workspaceId)));
+      if (!profile) throw new NonRetryableError("The selected brand profile is unavailable in this workspace.");
     }
     const active = await tx
       .select({ id: refreshRuns.id, state: refreshRuns.state })
@@ -358,6 +363,7 @@ export const NEXT_STEP_BY_STATE = {
   published: null,
   rejected: null,
   failed: null,
+  no_changes: null,
 } as const satisfies Record<RunState, string | null>;
 
 export type RefreshStepName = NonNullable<(typeof NEXT_STEP_BY_STATE)[RunState]>;

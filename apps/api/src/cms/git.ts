@@ -6,13 +6,17 @@
  *   GIT_DIR pointing at the project repo), global/system config is ignored (no gpgsign, hooksPath, templates or
  *   aliases from the developer's machine), and the repository is always addressed explicitly through
  *   GIT_DIR / GIT_WORK_TREE, so git never "discovers" an enclosing repository such as this project's own.
- * - Identity is fixed to "Maintouch Agent <agent@maintouch.local>" for author and committer.
+ * - Local mirror identity can be configured independently of the operator's global git settings.
  */
 import { execFile } from "node:child_process";
 import { devNull } from "node:os";
 
-export const AGENT_NAME = "Maintouch Agent";
-export const AGENT_EMAIL = "agent@maintouch.local";
+export function contentAuthor(): { name: string; email: string } {
+  return {
+    name: process.env.CONTENT_REFRESH_AUTHOR_NAME?.trim() || "Content Editor",
+    email: process.env.CONTENT_REFRESH_AUTHOR_EMAIL?.trim() || "editor@localhost",
+  };
+}
 
 /** Config applied to every invocation via `-c` (wins over any repo-local config git might read). */
 const HERMETIC_CONFIG = [
@@ -54,16 +58,17 @@ export class GitCommandError extends Error {
 }
 
 export function gitEnv(target: Pick<GitTarget, "gitDir" | "workTree">): NodeJS.ProcessEnv {
+  const author = contentAuthor();
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (!k.startsWith("GIT_")) env[k] = v;
   }
   return {
     ...env,
-    GIT_AUTHOR_NAME: AGENT_NAME,
-    GIT_AUTHOR_EMAIL: AGENT_EMAIL,
-    GIT_COMMITTER_NAME: AGENT_NAME,
-    GIT_COMMITTER_EMAIL: AGENT_EMAIL,
+    GIT_AUTHOR_NAME: author.name,
+    GIT_AUTHOR_EMAIL: author.email,
+    GIT_COMMITTER_NAME: author.name,
+    GIT_COMMITTER_EMAIL: author.email,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: devNull,
     GIT_TERMINAL_PROMPT: "0",

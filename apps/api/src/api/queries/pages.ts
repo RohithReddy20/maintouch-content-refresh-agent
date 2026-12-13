@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { PageType } from "@maintouch/shared";
 import type { Db } from "../../db/client.js";
 import { cmsPublications, pages, pageVersions, refreshRuns } from "../../db/schema.js";
 import { loadActiveProfile, loadGscSummary, lockedAnchorsFor, lockedPathsFor } from "../../refresh/context.js";
+import { lastNoChangeAt } from "../../refresh/cooldown.js";
 import { ACTIVE_RUN_STATES } from "../../prioritize/prioritize.js";
 import { notFound } from "../errors.js";
 import { cooldownStatus, iso, likeEscape, windowTotal } from "../serialize.js";
@@ -47,13 +48,14 @@ export async function listPages(db: Db, workspaceId: string, query: PageListQuer
       modifiedAt: pages.modifiedAt,
       lastCrawledAt: pages.lastCrawledAt,
       lastPublishedAt: pages.lastPublishedAt,
+      lastNoChangeAt,
       internalLinkCount: sql<number>`jsonb_array_length(${pages.internalLinks})::int`,
       sectionCount: sql<number>`jsonb_array_length(${pages.sections})::int`,
       total: sql<number>`count(*) over()::int`,
     })
     .from(pages)
     .where(and(...conds))
-    .orderBy(asc(pages.pageType), asc(pages.path))
+    .orderBy(...(query.q ? [desc(sql`lower(${pages.path}) = lower(${query.q})`)] : []), asc(pages.pageType), asc(pages.path))
     .limit(query.limit)
     .offset(query.offset);
 
@@ -71,7 +73,7 @@ export async function listPages(db: Db, workspaceId: string, query: PageListQuer
   const total = await windowTotal(rows, query.offset, () => countPages(db, conds));
   return {
     items: rows.map(({ total: _t, lockedFlag, lockedSections, ...r }) => {
-      const cd = cooldownStatus(r.lastPublishedAt, ws.cooldownDays, now);
+      const cd = cooldownStatus(r.lastPublishedAt, ws.cooldownDays, now, r.lastNoChangeAt);
       return {
         ...r,
         publishedAt: iso(r.publishedAt),
@@ -104,7 +106,7 @@ async function countPages(db: Db, conds: SQL[]): Promise<number> {
 export async function getPageDetail(db: Db, workspaceId: string, pageId: string) {
   const ws = await requireWorkspace(db, workspaceId);
   const [page] = await db
-    .select()
+    .select({ ...getTableColumns(pages), lastNoChangeAt })
     .from(pages)
     .where(and(eq(pages.id, pageId), eq(pages.workspaceId, workspaceId)));
   if (!page) throw notFound("page", pageId);
@@ -160,7 +162,7 @@ export async function getPageDetail(db: Db, workspaceId: string, pageId: string)
       .where(eq(refreshRuns.pageId, pageId))
       .orderBy(desc(refreshRuns.createdAt))
       .limit(20),
-    loadGscSummary(db, pageId),
+    loadGscSummary(db, pageId, { workspaceId, source: ws.gscMode }),
   ]);
 
   const { markdown, sections, internalLinks, externalLinks, ...meta } = page;
@@ -199,7 +201,7 @@ export async function getPageDetail(db: Db, workspaceId: string, pageId: string)
         ...profileSectionLocks.map((s) => ({ anchor: s.anchor, source: "profile" as const, reason: s.reason })),
       ],
     },
-    cooldown: cooldownStatus(page.lastPublishedAt, ws.cooldownDays),
+    cooldown: cooldownStatus(page.lastPublishedAt, ws.cooldownDays, new Date(), page.lastNoChangeAt),
     versions: versions.map((v) => ({ ...v, createdAt: iso(v.createdAt) })),
     publications: publications.map((p) => ({
       ...p,

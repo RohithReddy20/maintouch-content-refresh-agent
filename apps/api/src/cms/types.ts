@@ -35,6 +35,7 @@ export interface PublishRequest {
 }
 
 export interface PreviewResult {
+  resolvedBranch?: string;
   adapterType: CmsAdapterType;
   mode: string;
   target: string;

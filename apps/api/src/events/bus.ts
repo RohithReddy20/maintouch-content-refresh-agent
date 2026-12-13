@@ -32,6 +32,8 @@ export type MaintouchEvent =
   | { type: "publication"; workspaceId: string; runId: string; publicationId: string; status: string; adapterType: string }
   | { type: "rollback"; workspaceId: string; runId: string; publicationId: string; status: string; adapterType: string }
   | { type: "rule.proposed"; workspaceId: string; ruleId: string; reasonCode: string; hunkId?: string | null }
+  | { type: "offer.reviewed"; workspaceId: string; pageId: string }
+  | { type: "brand.changed"; workspaceId: string; brandProfileId: string }
   | { type: "rule.decided"; workspaceId: string; ruleId: string; status: "accepted" | "dismissed"; brandProfileId?: string | null }
   | { type: "crawl"; workspaceId: string; status: "started" | "finished" | "failed"; pages?: number; error?: string }
   | { type: "job"; workspaceId: string; queue: string; jobId: string; status: "queued" | "failed" | "completed"; error?: string }

@@ -1,5 +1,6 @@
 /** Small serialization helpers shared by the query modules (dates → ISO strings, money rounding, labels). */
 import type { GscSource } from "@maintouch/shared";
+import { cooldownStartedAt } from "../refresh/cooldown.js";
 
 export const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 
@@ -16,18 +17,21 @@ const DAY_MS = 86_400_000;
 
 export interface CooldownStatus {
   lastPublishedAt: string | null;
+  lastNoChangeAt: string | null;
   cooldownDays: number;
   cooldownEndsAt: string | null;
   inCooldown: boolean;
   daysRemaining: number;
 }
 
-export function cooldownStatus(lastPublishedAt: Date | null, cooldownDays: number, now = new Date()): CooldownStatus {
-  if (!lastPublishedAt) return { lastPublishedAt: null, cooldownDays, cooldownEndsAt: null, inCooldown: false, daysRemaining: 0 };
-  const ends = new Date(lastPublishedAt.getTime() + cooldownDays * DAY_MS);
+export function cooldownStatus(lastPublishedAt: Date | null, cooldownDays: number, now = new Date(), assessedAt: Date | null = null): CooldownStatus {
+  const since = cooldownStartedAt(lastPublishedAt, assessedAt);
+  if (!since) return { lastPublishedAt: null, lastNoChangeAt: null, cooldownDays, cooldownEndsAt: null, inCooldown: false, daysRemaining: 0 };
+  const ends = new Date(since.getTime() + cooldownDays * DAY_MS);
   const remainingMs = ends.getTime() - now.getTime();
   return {
-    lastPublishedAt: lastPublishedAt.toISOString(),
+    lastPublishedAt: iso(lastPublishedAt),
+    lastNoChangeAt: iso(assessedAt),
     cooldownDays,
     cooldownEndsAt: ends.toISOString(),
     inCooldown: remainingMs > 0,

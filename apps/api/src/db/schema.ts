@@ -1,3 +1,4 @@
+import type { GitHubTarget } from "../cms/github-target.js";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -76,9 +77,14 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   siteUrl: text("site_url").notNull().unique(),
   sitemapUrl: text("sitemap_url").notNull(),
+  dailyCallLimit: integer("daily_call_limit"),
+  callDay: date("call_day"),
+  dailyCalls: integer("daily_calls").notNull().default(0),
   cooldownDays: integer("cooldown_days").notNull().default(28),
   diffBudget: doublePrecision("diff_budget").notNull().default(0.45),
   gscMode: gscSourceEnum("gsc_mode").notNull().default("fixture_replay"),
+  /** Changes on connect and disconnect. Invalidates old consent links, sync results and stale UI actions. */
+  gscConnectionVersion: integer("gsc_connection_version").notNull().default(0),
   /** Encrypted GSC refresh token (M2). */
   gscRefreshTokenEnc: text("gsc_refresh_token_enc"),
   /** Encrypted short-lived GSC access token (AES-256-GCM, see lib/crypto.ts). */
@@ -87,9 +93,14 @@ export const workspaces = pgTable("workspaces", {
   gscTokenExpiresAt: timestamp("gsc_token_expires_at", { withTimezone: true }),
   /** GSC property, e.g. "sc-domain:maintouch.com" or "https://maintouch.com/". */
   gscPropertyUrl: text("gsc_property_url"),
+  gscBatchId: uuid("gsc_batch_id"),
   gscLastSyncAt: timestamp("gsc_last_sync_at", { withTimezone: true }),
   gscLastError: text("gsc_last_error"),
+  startUrl: text("start_url"),
+  crawlCoverage: jsonb("crawl_coverage").$type<import("../crawler/coverage.js").CrawlCoverage>(),
   lastCrawlAt: timestamp("last_crawl_at", { withTimezone: true }),
+  /** Existing installations with no saved target retain the process-level GitHub settings. */
+  githubTarget: jsonb("github_target").$type<GitHubTarget>(),
   /** Default CMS adapter for publishes. */
   cmsAdapter: text("cms_adapter").$type<CmsAdapterType>().notNull().default("github_pr"),
   /** Webhook CMS endpoint; null = built-in loopback receiver (/api/webhook-receiver). */
@@ -187,6 +198,8 @@ export const brandProfiles = pgTable(
      * Rule-accept versions inherit facts instead of copying 600+ rows (see factsProfileIdOf in refresh/context.ts).
      */
     factsProfileId: uuid("facts_profile_id"),
+    /** A versioned exclusion list. Historical quotations and their IDs stay intact. */
+    retiredFactIds: uuid("retired_fact_ids").array().notNull().default([]),
     /** Why this version exists, e.g. "accepted proposed rule <id>: …". */
     changeNote: text("change_note"),
     createdAt: createdAt(),
@@ -220,6 +233,15 @@ export const brandFacts = pgTable(
     index("brand_facts_statement_trgm_idx").using("gin", sql`${t.statement} gin_trgm_ops`),
   ],
 );
+
+export const offerReviews = pgTable("offer_reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
+  evidenceHash: text("evidence_hash").notNull(),
+  decision: text("decision").$type<"valid" | "expired" | "unresolved">().notNull(),
+  note: text("note").notNull(),
+  createdAt: createdAt(),
+}, t => [index("offer_reviews_page_idx").on(t.pageId, t.createdAt)]);
 
 export const proposedRules = pgTable("proposed_rules", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -265,6 +287,7 @@ export const gscMetrics = pgTable(
     impressions: integer("impressions").notNull(),
     ctr: doublePrecision("ctr").notNull(),
     position: doublePrecision("position").notNull(),
+    batchId: uuid("batch_id"),
     source: gscSourceEnum("source").notNull(),
     createdAt: createdAt(),
   },
@@ -357,6 +380,8 @@ export const refreshRuns = pgTable(
     cooldownOverride: boolean("cooldown_override").notNull().default(false),
     /** Adapter chosen when the run entered `publishing` (crash-resume reads it). */
     publishAdapter: text("publish_adapter").$type<CmsAdapterType>(),
+    /** Why the drafter concluded this snapshot needs no edits. */
+    noChangeReason: text("no_change_reason"),
     /** Reviewer note when the whole run is rejected. */
     reviewNote: text("review_note"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),

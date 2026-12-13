@@ -263,6 +263,7 @@ describe("resumableNextStep", () => {
       awaiting_approval: null,
       publishing: "publishStep",
       published: null,
+      no_changes: null,
       rejected: null,
       failed: null,
     });

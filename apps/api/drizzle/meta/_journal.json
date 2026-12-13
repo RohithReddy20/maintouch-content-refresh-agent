@@ -22,6 +22,62 @@
       "when": 1796388317778,
       "tag": "0002_m2_workflow_cms_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796984573691,
+      "tag": "0003_no_change_assessment",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796984827941,
+      "tag": "0004_workspace_github_target",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796984927941,
+      "tag": "0005_crawl_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796985027941,
+      "tag": "0006_search_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796985127941,
+      "tag": "0007_offer_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797161249501,
+      "tag": "0008_daily_call_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797161760779,
+      "tag": "0009_fact_retirement",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797174017237,
+      "tag": "0010_gsc_connection_version",
+      "breakpoints": true
     }
   ]
 }
