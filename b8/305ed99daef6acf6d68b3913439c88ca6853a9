@@ -1,0 +1,71 @@
+README.md
+  s_cc3bddea1f9096::t_6e59e8a6e9bca2 7-11,44-57,120,122
+  s_36d0cdaca960ec::t_5accb1730292c6 25,83-84
+  s_36d0cdaca960ec::t_4648214e977cfb 1-5,13,19-22,24,26-36,58,60-65,68-82,86-93,99,103,106-108,114,123,125-135,138
+  s_36d0cdaca960ec::t_4fd95ca16c484b 101-102,109-110,115-116,124
+  s_cc3bddea1f9096::t_40cd56a64b0776 42-43,97,117-118
+  s_cc3bddea1f9096::t_cf621c58c86d1d 137
+  s_cc3bddea1f9096::t_66c1f7d3783c44 95,136
+  s_cc3bddea1f9096::t_a431e76cd593e9 15,37-41,59,111,119,121
+  s_cc3bddea1f9096::t_10e7ccfcae4fee 6,14,85,94,96,100
+docs/one-page-trial.md
+  s_cc3bddea1f9096::t_18476cfd489b15 1-39,41-42
+  s_cc3bddea1f9096::t_40cd56a64b0776 40
+docs/generalization.md
+  s_cc3bddea1f9096::t_4f451981295c6e 14-17
+  s_36d0cdaca960ec::t_52526931978c35 26
+  s_cc3bddea1f9096::t_b99791624ebfbf 10-11
+  s_cc3bddea1f9096::t_cf621c58c86d1d 67-68
+  s_cc3bddea1f9096::t_a431e76cd593e9 8,29,41-46,49,52,54,60,62-66,69-70,73,75
+  s_36d0cdaca960ec::t_4fd95ca16c484b 19-22,24,47,86-87,98-101
+  s_36d0cdaca960ec::t_dffa7cf47b9b25 74
+  s_36d0cdaca960ec::t_d994e20830be04 1-7,9,12-13,18,23,25,27-28,30-40,48,50-51,53,55-59,61,71-72,77-85,88-97,102-103
+  s_36d0cdaca960ec::t_d6dff286d3ca8f 76,104-105
+docs/evidence-checks.md
+  s_cc3bddea1f9096::t_a6669688c7a9a1 1-45
+DESIGN_PLAN.md
+  s_cc3bddea1f9096::t_77291d68f6e00c 3-4
+docs/m2-api.md
+  s_cc3bddea1f9096::t_6e59e8a6e9bca2 45,66
+  s_cc3bddea1f9096::t_6f8c66cd61e117 37
+  s_cc3bddea1f9096::t_66c1f7d3783c44 39,42,54
+  s_cc3bddea1f9096::t_40cd56a64b0776 36,38,53,55,58,61-62
+docs/local-recovery.md
+  s_cc3bddea1f9096::t_4e020816047815 1-46
+docs/design/desk-revision.md
+  s_cc3bddea1f9096::t_41c00cdd7bb145 1-20
+  s_cc3bddea1f9096::t_11537498ba85cf 21-28
+docs/verification-2026-12-13.md
+  s_cc3bddea1f9096::t_6e59e8a6e9bca2 11-13,34-37,39,42,48
+  s_cc3bddea1f9096::t_6f8c66cd61e117 40
+  s_cc3bddea1f9096::t_40cd56a64b0776 22-25,41
+  s_cc3bddea1f9096::t_66c1f7d3783c44 5,16-17,56
+  s_cc3bddea1f9096::t_e82eea3f26648b 1-4,6-10,14-15,18-21,26-33,38,43-47,49-55,57
+docs/maintouch-case-study.md
+  s_36d0cdaca960ec::t_4648214e977cfb 1-278,280-312
+  s_cc3bddea1f9096::t_183192639a897c 279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b8305ed99daef6acf6d68b3913439c88ca6853a9",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
