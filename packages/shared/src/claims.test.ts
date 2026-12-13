@@ -5,6 +5,7 @@ import {
   claimTokenKey,
   extractNewClaimTokens,
   finalizeClaims,
+  recheckClaimEvidence,
   summarizeClaims,
   type ClaimToken,
   type EvidenceCorpus,
@@ -201,6 +202,17 @@ const HUNKS: RefreshHunk[] = [
 ];
 
 describe("finalizeClaims — LLM verdicts", () => {
+  it("accepts substantive verbatim Chinese evidence without requiring spaces, while rejecting invented evidence", () => {
+    const sourceUrl = "https://coffee.example/about";
+    const sentence = "咖啡豆均在本店进行烘焙。";
+    const hunks = [hunk("我们的咖啡。", `我们的咖啡。${sentence}`)];
+    const corpus = { facts: [], pageTextByUrl: { [sourceUrl]: sentence } };
+    const make = (evidenceSnippet: string) => judgement({ claim: sentence, claimType: "capability", sourceUrl, evidenceSnippet });
+    expect(finalizeClaims([make(sentence)], hunks, corpus, [])[0]).toMatchObject({ status: "verified", evidenceVerbatim: true });
+    expect(finalizeClaims([make("咖啡豆全部通过了有机认证。")], hunks, corpus, [])[0])
+      .toMatchObject({ status: "needs_review", evidenceVerbatim: false });
+  });
+
   it("keeps 'verified' when a real factId resolves, taking source + snippet from the fact", () => {
     const [c] = finalizeClaims(
       [judgement({ claim: "Maintouch integrates with HubSpot", factId: "f-hubspot", sourceUrl: "https://hallucinated.example", evidenceSnippet: "made up" })],
@@ -278,14 +290,29 @@ describe("finalizeClaims — LLM verdicts", () => {
     expect(c!.reasoning).toContain('evidence does not contain "52%"');
   });
 
-  it("accepts numbers that the fact statement supports even when the snippet is shorter", () => {
+  it("requires the quoted source itself to support numbers in a generated fact statement", () => {
     const [c] = finalizeClaims(
       [judgement({ claim: "Acme refreshed 40 posts and saw a 38 percent lift", claimType: "numeric", factId: "f-acme" })],
       HUNKS,
       CORPUS,
       [],
     );
-    expect(c).toMatchObject({ status: "verified", downgradedFrom: null });
+    expect(c).toMatchObject({ status: "needs_review", downgradedFrom: "verified" });
+    expect(c!.reasoning).toContain('evidence does not contain "40"');
+  });
+
+  it("checks a stored quote against a newer crawl when drafting and at approval", () => {
+    const j = judgement({ claim: "Maintouch integrates with HubSpot", factId: "f-hubspot" });
+    const changed = "Connect other services instead.";
+    const older = finalizeClaims([j], HUNKS, CORPUS, []);
+    expect(older[0]?.status).toBe("verified");
+    const latest = { ...CORPUS, pageTextByUrl: { [INTEGRATIONS_URL]: changed } };
+    const atDraft = finalizeClaims([j], HUNKS, latest, []);
+    const atReview = recheckClaimEvidence(HUNKS[0]!, 0, older, BLOG_URL, new Map([[INTEGRATIONS_URL, changed]]));
+    for (const result of [atDraft, atReview]) {
+      expect(result[0]).toMatchObject({ status: "needs_review", evidenceVerbatim: false, downgradedFrom: "verified" });
+    }
+    expect(older[0]?.status).toBe("verified");
   });
 
   it("downgrades facts that are not verbatim-verified against their source", () => {
@@ -378,7 +405,7 @@ describe("finalizeClaims — deterministic claims for tokens the verifier missed
     expect(out[0]).toMatchObject({ status: "needs_review", origin: "deterministic", claimType: "numeric" });
     expect(out[0]!.reasoning).toContain('"38%" (percent) appears in Brand Fact f-acme');
     expect(out[0]!.reasoning).toContain('"2025" (year) needs human confirmation');
-    expect(blocksAutoApproval(out)).toBe(false);
+    expect(blocksAutoApproval(out)).toBe(true);
 
     const dateOnly = [hunk("Updated recently.", "Updated in March 2026.")];
     const d = finalizeClaims([], dateOnly, CORPUS, extractNewClaimTokens(dateOnly));
@@ -428,8 +455,105 @@ describe("finalizeClaims — deterministic claims for tokens the verifier missed
 });
 
 describe("summarizeClaims / blocksAutoApproval", () => {
-  it("counts statuses and blocks only on ungrounded", () => {
+  it("keeps an empty set clear", () => {
     expect(summarizeClaims([])).toEqual({ verified: 0, needs_review: 0, ungrounded: 0 });
     expect(blocksAutoApproval([])).toBe(false);
   });
+});
+
+describe("wording and source scope", () => {
+  const sourceUrl = "https://example.com/plans";
+  function verify(claim: string, evidenceSnippet: string, proposed = claim) {
+    const hunks = [{ ...hunk("See what is included.", proposed), citedUrls: [sourceUrl] }];
+    return finalizeClaims(
+      [judgement({ claim, evidenceSnippet, sourceUrl, claimType: "capability" })],
+      hunks, { facts: [], pageTextByUrl: { [sourceUrl]: evidenceSnippet } }, extractNewClaimTokens(hunks),
+    );
+  }
+
+  it.each([
+    "Experience is the gap most AI drafts leave open.",
+    "We are the only provider with local exports.",
+    "Backups always complete successfully.",
+    "Our engine is faster than every alternative.",
+    "We never store your data.",
+  ])("retains the sentence when the verifier misses %s", (sentence) => {
+    const hunks = [hunk("Read the guide.", "Read the guide. " + sentence)];
+    const out = finalizeClaims([], hunks, CORPUS, []);
+    expect(out).toEqual([expect.objectContaining({
+      claim: sentence, claimType: "other", origin: "deterministic", status: "needs_review",
+    })]);
+    expect(blocksAutoApproval(out)).toBe(true);
+  });
+
+  it("ignores unchanged statements, examples in code, URLs, questions and ordinary instructions", () => {
+    const text = "Most teams review changes.";
+    const hunks = [hunk(text, text + "\n\nAlways check the [source](https://example.com/only). Use at most one link. Which tool is faster than ours?\n\n`we never fail`")];
+    expect(finalizeClaims([], hunks, CORPUS, [])).toEqual([]);
+  });
+
+  it("checks each assertion even when the same keyword has already been verified", () => {
+    const first = "Most users renew.";
+    const out = verify(first, first, first + " Most visitors subscribe.");
+    expect(out.map((c) => [c.claim, c.status])).toEqual([[first, "verified"], ["Most visitors subscribe.", "needs_review"]]);
+  });
+
+  it.each([
+    ["Most users renew.", "Some users renew."],
+    ["Most buyers renew.", "Most sellers renew."],
+    ["The Basic plan includes SSO.", "The Enterprise plan includes SSO."],
+    ["Users can export data.", "Only Enterprise customers can export data."],
+    ["Backups cost $15/month.", "Backups cost $15/year."],
+    ["Teams save 40%.", "Teams save up to 40%."],
+    ["Teams save 40%.", "Teams save 40% when billed annually."],
+    ["We support 40 seats.", "We support 40% of users."],
+    ["We support 40 seats.", "We support 40k seats."],
+    ["We support 40 seats.", "We support 40+ seats."],
+    ["The trial requires no sales call.", "The trial lasts five days."],
+    ["The app supports exports.", "The app does not support exports."],
+    ["Acme integrates with Stripe.", "Acme integrates with HubSpot."],
+  ])("routes an authentic but insufficient quote to review for %s ← %s", (claim, quote) => {
+    const out = verify(claim, quote);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ status: "needs_review", downgradedFrom: "verified", evidenceVerbatim: true });
+  });
+
+  it("keeps the date attached to a statistic while allowing a date to disappear with the figure", () => {
+    const original = "Our 2024 survey found 38% of subscribers renew.";
+    const hunks = [hunk(original, "Our survey found 38 percent of subscribers renew."),
+      hunk(original, "Read our annual report."), hunk(original, "In 2024, 38% of subscribers renewed.")];
+    const out = finalizeClaims([], hunks, CORPUS, []);
+    expect(out).toEqual([expect.objectContaining({ hunkIndex: 0, claimType: "date", reasoning: expect.stringContaining("2024") })]);
+  });
+
+  it("distinguishes content review from technical fixes, including adjacent sentences", () => {
+    const claim = "A human review runs before anything goes live.";
+    const quote = "We generate each page and run a human review before anything goes live.";
+    const [checked] = verify(claim, quote, "We queue one-click technical fixes. " + claim);
+    expect(checked).toMatchObject({ status: "needs_review", evidenceVerbatim: true });
+    expect(checked?.reasoning).toContain("technical fixes");
+    expect(verify(claim, "We queue technical fixes. " + claim, "We queue technical fixes. " + claim)[0]?.status).toBe("verified");
+    expect(verify("A human reviews generated pages.", quote)[0]?.status).toBe("verified");
+  });
+
+  it("requires a cited source for the specific edit when the target page is known", () => {
+    const quote = "Team accounts include automatic backups.";
+    const hunks = [hunk("See our plans.", quote), { ...hunk("See our plans.", quote), citedUrls: [sourceUrl] }];
+    const out = finalizeClaims([0, 1].map((hunkIndex) => judgement({ hunkIndex, claim: quote, evidenceSnippet: quote, sourceUrl })),
+      hunks, { selfUrl: BLOG_URL, facts: [], pageTextByUrl: { [sourceUrl]: quote } }, []);
+    expect(out.map((c) => c.status)).toEqual(["needs_review", "verified"]);
+  });
+
+  it("catches removal of a limit even when the amount is unchanged and the verifier is silent", () => {
+    const hunks = [hunk("Teams can save up to 40% on renewals.", "Teams can save 40% on renewals.")];
+    const out = finalizeClaims([], hunks, CORPUS, extractNewClaimTokens(hunks));
+    expect(out[0]).toMatchObject({ status: "needs_review", claim: hunks[0]!.proposedText });
+    expect(out[0]?.reasoning).toContain("up to");
+  });
+
+  it.each(["The Basic plan includes SSO.", "Teams save up to 40% when billed annually.", "Most users renew."])(
+    "preserves strong matching evidence for %s", (text) => {
+      expect(verify(text, text).map((c) => c.status)).toEqual(["verified"]);
+    },
+  );
 });

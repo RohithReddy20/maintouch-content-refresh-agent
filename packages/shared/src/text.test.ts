@@ -32,6 +32,13 @@ describe("normalizeWhitespace / normalizeForMatch", () => {
 });
 
 describe("containsVerbatim", () => {
+  it("rejects truncated numbers and checks later occurrences too", () => {
+    expect(containsVerbatim("15 months free", "5 months free")).toBe(false);
+    expect(containsVerbatim("Storage costs $15,000.", "Storage costs $15")).toBe(false);
+    expect(containsVerbatim("Usage increased by 15%.", "Usage increased by 15")).toBe(false);
+    expect(containsVerbatim("15 months free or 5 months free", "5 months free")).toBe(true);
+  });
+
   const page = [
     "## What is an SEO funnel?",
     "",
@@ -219,6 +226,19 @@ describe("extractHeadings", () => {
 });
 
 describe("tokenize", () => {
+  it("preserves Indic vowel marks and meaningful single-character words", () => {
+    expect(tokenize("कॉफी कैसे बनाएं")).toEqual(["कॉफी", "कैसे", "बनाएं"]);
+    expect(tokenize("茶")).toEqual(["茶"]);
+  });
+
+  it("finds shared words in Chinese sentences rather than treating each sentence as a single token", () => {
+    const question = tokenize("如何冲泡咖啡？");
+    const title = tokenize("咖啡冲泡指南");
+    expect(question).toContain("咖啡");
+    expect(title).toContain("咖啡");
+    expect(question.length).toBeGreaterThan(1);
+  });
+
   it("lowercases, drops stopwords and single letters, singularizes", () => {
     expect(tokenize("What are the best AI SEO tools for B2B companies?")).toEqual([
       "best",

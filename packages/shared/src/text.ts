@@ -162,12 +162,20 @@ function canonicalForVerbatim(s: string): string {
  * Whitespace/typography/markdown-tolerant substring test. Both sides are canonicalized the same way
  * (normalizeForMatch after stripping `*`, `_`, `[`, `]`, `(url)` link targets, heading/list markers and
  * table pipes), so "**Maintouch** [integrates](https://x) with HubSpot" matches "Maintouch integrates with HubSpot".
- * An empty (after canonicalization) needle never matches.
+ * Empty quotes and quotes that cut through a numeric value never match.
  */
 export function containsVerbatim(haystack: string, needle: string): boolean {
   const n = canonicalForVerbatim(needle);
   if (!n) return false;
-  return canonicalForVerbatim(haystack).includes(n);
+  const page = canonicalForVerbatim(haystack);
+  for (let start = page.indexOf(n); start !== -1; start = page.indexOf(n, start + 1)) {
+    // "5 months" inside "15 months", or "costs $15" at the start of "$15,000".
+    if (/^\d/.test(n) && /(?:\d[.,]?|[$€£¥₹])$/.test(page.slice(Math.max(0, start - 2), start))) continue;
+    const end = start + n.length;
+    if (/\d$/.test(n) && /^(?:\d|[.,]\d|[%+]|[kmbx]\b)/.test(page.slice(end, end + 3))) continue;
+    return true;
+  }
+  return false;
 }
 
 export interface MdLink {
@@ -406,7 +414,7 @@ const STOPWORDS = new Set(
 
 /** Very small English singularizer: "strategies"→"strategy", "processes"→"process", "searches"→"search", "pages"→"page". */
 function singularize(w: string): string {
-  if (w.length <= 3 || /\d/.test(w)) return w;
+  if (w.length <= 3 || !/^[a-z]+$/.test(w)) return w;
   if (w.endsWith("ies") && w.length > 4) return `${w.slice(0, -3)}y`;
   if (w.endsWith("sses")) return w.slice(0, -2);
   if (/(?:ches|shes|xes|zes)$/.test(w)) return w.slice(0, -2);
@@ -417,14 +425,20 @@ function singularize(w: string): string {
 
 /**
  * Lowercased word tokens (runs of letters/digits after punctuation folding), possessive "'s" removed,
- * English stopwords and single letters dropped, simple plural stripping. Order and duplicates preserved.
+ * English stopwords and ASCII single letters dropped, simple English plural stripping.
+ * Dictionary segmentation handles scripts that do not routinely separate words with spaces.
+ * Combining marks stay attached to their letters. Order and duplicates are preserved.
  */
 export function tokenize(s: string): string[] {
   const text = normalizeForMatch(s).replace(/'s\b/g, "").replace(/'/g, "");
   const out: string[] = [];
-  for (const word of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
+  const words = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(text)
+    ? Array.from(new Intl.Segmenter("und", { granularity: "word" }).segment(text))
+      .filter((part) => part.isWordLike).flatMap((part) => part.segment.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+    : text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  for (const word of words) {
     if (STOPWORDS.has(word)) continue;
-    if (word.length === 1 && !/\d/.test(word)) continue;
+    if (/^[a-z]$/.test(word)) continue;
     const singular = singularize(word);
     if (STOPWORDS.has(singular)) continue;
     out.push(singular);

@@ -7,7 +7,10 @@
  *    "verified" is never trusted on its own: a real Brand Fact id must resolve, or the evidence snippet must be
  *    verbatim in the crawled text of the cited page. New numeric/date tokens the verifier skipped become extra
  *    deterministic claims, and specific numbers that exist nowhere in the evidence corpus are "ungrounded".
+ * 3. recheckClaimEvidence — require the quote to carry the figure and scope, and flag missed assertions.
+ *    Runs again at approval for drafts created under older rules.
  */
+import { missedScopeClaims, scopeMismatch } from "./claim-scope.js";
 import type { ClaimType, ClaimVerification, LlmClaimJudgement, RefreshHunk, StoredBrandFact } from "./schemas.js";
 import { containsVerbatim, maskMarkdownCode, normalizeForMatch, stripMarkdown, urlKey } from "./text.js";
 
@@ -271,7 +274,7 @@ function coresOf(tokens: FoundToken[]): Set<string> {
  * Q3 2026, ISO), and best-effort proper nouns / product names (multi-word Capitalized runs, CamelCase names,
  * capitalized words mid-sentence; heading lines, sentence-initial common words and knownEntities are skipped).
  * Numbers inside URLs, code, list numbering and footnote refs are ignored. A token is "not new" when the original
- * has the same canonical key (1,200≡1200, 40 percent≡40%) or — for numbers/years — the same numeric value
+ * has the same canonical key (1,200≡1200, 40 percent≡40%) or — for years — the same year in a date
  * anywhere (e.g. "2026" when the original says "January 2026"). One entry per (hunk, kind, key), in text order.
  */
 export function extractNewClaimTokens(hunks: RefreshHunk[], knownEntities: string[] = []): ClaimToken[] {
@@ -279,7 +282,7 @@ export function extractNewClaimTokens(hunks: RefreshHunk[], knownEntities: strin
   hunks.forEach((h, hunkIndex) => {
     const before = extractTokens(h.originalText, knownEntities);
     const beforeKeys = new Set(before.map((t) => `${t.kind}:${t.key}`));
-    const beforeCores = coresOf(before);
+    const beforeYears = coresOf(before.filter((t) => t.kind === "date"));
     const beforePlain = normalizeForMatch(stripMarkdown(h.originalText));
     const seen = new Set<string>();
     for (const t of extractTokens(h.proposedText, knownEntities)) {
@@ -287,7 +290,7 @@ export function extractNewClaimTokens(hunks: RefreshHunk[], knownEntities: strin
       if (seen.has(k)) continue;
       seen.add(k);
       if (beforeKeys.has(k)) continue;
-      if ((t.kind === "number" || t.kind === "year") && beforeCores.has(numCore(t.key))) continue;
+      if (t.kind === "year" && beforeYears.has(t.key)) continue;
       if (t.kind === "proper_noun" && beforePlain.includes(t.key)) continue;
       out.push({ hunkIndex, token: t.token, kind: t.kind });
     }
@@ -299,48 +302,20 @@ export function extractNewClaimTokens(hunks: RefreshHunk[], knownEntities: strin
 /* Token presence                                                      */
 /* ------------------------------------------------------------------ */
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Boundary-aware substring: "40%" is in "grew 40% YoY" but "40" is not in "1400" or "40.5". */
-function boundaryIncludes(hayNorm: string, tokenNorm: string): boolean {
-  if (!tokenNorm) return false;
-  const re = new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])${escapeRe(tokenNorm)}(?![\\p{N}]|[.,]\\d)`, "u");
-  return re.test(hayNorm);
-}
-
 interface TokenIndex {
-  norm: string;
   keys: Set<string> | null;
-  cores: Set<string> | null;
   source: string;
   text: string;
 }
 
 function makeIndex(text: string, source: string): TokenIndex {
-  return { norm: normalizeForMatch(text), keys: null, cores: null, source, text };
+  return { keys: null, source, text };
 }
 
-function ensureKeys(ix: TokenIndex): { keys: Set<string>; cores: Set<string> } {
-  if (!ix.keys || !ix.cores) {
-    const toks = extractTokens(ix.text, [], false);
-    ix.keys = new Set(toks.map((t) => `${t.kind}:${t.key}`));
-    ix.cores = coresOf(toks);
-  }
-  return { keys: ix.keys, cores: ix.cores };
-}
-
-/** Does `ix` mention `token`? strict = key/boundary match only (used for grounding); lenient also accepts same numeric value. */
-function indexHas(ix: TokenIndex, kind: TokenKind, token: string, lenient: boolean): boolean {
-  if (boundaryIncludes(ix.norm, normalizeForMatch(token))) return true;
-  const { keys, cores } = ensureKeys(ix);
-  const key = keyFor(kind, token);
-  if (keys.has(`${kind}:${key}`)) return true;
-  // percents and currency are frequently written as bare numbers next to the unit word in sources
-  if (kind === "percent" && keys.has(`number:${numCore(key)}`) && /percent|%/.test(ix.norm)) return lenient;
-  if (lenient && (kind === "number" || kind === "year")) return cores.has(numCore(key));
-  return false;
+/** Compare full values and units. A bare 40 cannot ground 40%, 40k, $40 or vice versa. */
+function indexHas(ix: TokenIndex, kind: TokenKind, token: string): boolean {
+  ix.keys ??= new Set(extractTokens(ix.text, [], false).map((t) => t.kind + ":" + t.key));
+  return ix.keys.has(kind + ":" + keyFor(kind, token));
 }
 
 /* ------------------------------------------------------------------ */
@@ -349,6 +324,8 @@ function indexHas(ix: TokenIndex, kind: TokenKind, token: string, lenient: boole
 
 /** pageTextByUrl: crawled page markdown keyed by normalized URL (any URL form is accepted; matched via urlKey). */
 export interface EvidenceCorpus {
+  /** Keep retired citations identifiable even if another URL would otherwise verify the quote. */
+  retiredFactIds?: readonly string[];
   facts: StoredBrandFact[];
   pageTextByUrl: Record<string, string>;
   /** URL of the page under refresh — its own text counts as evidence for deterministic tokens. */
@@ -361,13 +338,19 @@ const DETERMINISTIC_KINDS: ReadonlySet<TokenKind> = new Set(["number", "percent"
 /** An evidence snippet must carry real content to count (≥ 2 words and ≥ 8 chars after normalization). */
 function substantive(snippet: string): boolean {
   const n = normalizeForMatch(stripMarkdown(snippet));
-  return n.length >= 8 && n.split(" ").length >= 2;
+  if (n.length < 8) return false;
+  if (n.split(" ").length >= 2) return true;
+  // CJK/Thai and similar scripts do not require spaces between words.
+  const words = new Intl.Segmenter("und", { granularity: "word" }).segment(n);
+  let count = 0;
+  for (const word of words) if (word.isWordLike && ++count >= 2) return true;
+  return false;
 }
 
 function sentenceContaining(md: string, kind: TokenKind, token: string): string {
   const plain = stripMarkdown(md);
   const sentences = plain.split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])|\n+/u).map((s) => s.trim()).filter(Boolean);
-  const hit = sentences.find((s) => indexHas(makeIndex(s, ""), kind, token, false));
+  const hit = sentences.find((s) => indexHas(makeIndex(s, ""), kind, token));
   const s = hit ?? token;
   return s.length > 300 ? `${s.slice(0, 299)}…` : s;
 }
@@ -383,7 +366,7 @@ function sentenceContaining(md: string, kind: TokenKind, token: string): string 
  *   "needs_review" as well (verbatim snippet, wrong number — the classic hallucinated statistic).
  * - Every number/percent/currency/year/date ClaimToken not covered by a claim of the same hunk becomes an extra
  *   claim (origin "deterministic"), one per sentence: "ungrounded" if any number/percent/currency in it appears in no
- *   Brand Fact (statement/snippet), not on the page under refresh (corpus.selfUrl) and not on any page the hunk cites,
+ *   Brand Fact quotation, not on the page under refresh (corpus.selfUrl) and not on any page the hunk cites,
  *   else "needs_review". (Round-1 negative controls showed that "appears anywhere among 200 crawled pages" let an
  *   injected "87% of B2B buyers…" statistic through as needs_review: common numbers occur somewhere on any site.)
  */
@@ -393,7 +376,9 @@ export function finalizeClaims(
   corpus: EvidenceCorpus,
   tokens: ClaimToken[],
 ): ClaimVerification[] {
-  const facts = new Map(corpus.facts.map((f) => [f.id, f]));
+  const retired = new Set(corpus.retiredFactIds);
+  const available = corpus.facts.filter(f => !retired.has(f.id));
+  const facts = new Map(available.map((f) => [f.id, f]));
   const pages = new Map<string, string>();
   for (const [url, text] of Object.entries(corpus.pageTextByUrl)) pages.set(urlKey(url, url), text);
   const pageFor = (url: string | null): string | undefined => (url ? pages.get(urlKey(url, url)) : undefined);
@@ -407,15 +392,17 @@ export function finalizeClaims(
     let evidenceSnippet = j.evidenceSnippet;
     let verbatim = false;
     let why: string | null = null;
-    let support = "";
     const fact = j.factId ? facts.get(j.factId) : undefined;
-    if (fact) {
+    if (j.factId && retired.has(j.factId.toLowerCase())) {
+      factId = j.factId.toLowerCase();
+      why = "The cited fact was retired";
+      evidenceSnippet = null;
+    } else if (fact) {
       factId = fact.id;
       sourceUrl = fact.sourceUrl;
       evidenceSnippet = fact.evidenceSnippet;
       const page = pageFor(fact.sourceUrl);
-      verbatim = fact.verifiedVerbatim || (page !== undefined && containsVerbatim(page, fact.evidenceSnippet));
-      support = `${fact.statement}\n${fact.evidenceSnippet}`;
+      verbatim = page === undefined ? fact.verifiedVerbatim : containsVerbatim(page, fact.evidenceSnippet);
       if (!verbatim) why = `Brand Fact ${fact.id} is not verbatim-verified against ${fact.sourceUrl}`;
     } else {
       const unknownFact = j.factId ? `factId "${j.factId}" does not exist in the Brand Fact Store; ` : "";
@@ -424,21 +411,11 @@ export function finalizeClaims(
       else if (page === undefined) why = `${unknownFact}source ${sourceUrl} is not a crawled page`;
       else if (!substantive(evidenceSnippet)) why = `${unknownFact}evidence snippet "${evidenceSnippet}" is too short to ground a claim`;
       else if (!containsVerbatim(page, evidenceSnippet)) why = `${unknownFact}evidence snippet not found verbatim in ${sourceUrl}`;
-      else {
-        verbatim = true;
-        support = evidenceSnippet;
-      }
+      else verbatim = true;
     }
     let status = j.status;
     let downgradedFrom: ClaimVerification["downgradedFrom"] = null;
     if (j.status === "verified") {
-      if (verbatim) {
-        const supportIx = makeIndex(support, "");
-        const missing = extractTokens(j.claim, [], false).filter(
-          (t) => DETERMINISTIC_KINDS.has(t.kind) && !indexHas(supportIx, t.kind, t.token, false),
-        );
-        if (missing.length) why = `evidence does not contain ${missing.map((t) => `"${t.token}"`).join(", ")} stated in the claim`;
-      }
       if (why) {
         status = "needs_review";
         downgradedFrom = "verified";
@@ -471,10 +448,10 @@ export function finalizeClaims(
     return pageIndexes.get(key) ?? null;
   };
   const groundingSource = (kind: TokenKind, token: string, hunkIndex: number): string | null => {
-    factSources ??= corpus.facts.map((f) => makeIndex(`${f.statement}\n${f.evidenceSnippet}`, `Brand Fact ${f.id} (${f.sourceUrl})`));
+    factSources ??= available.map((f) => makeIndex(f.evidenceSnippet, `Brand Fact ${f.id} (${f.sourceUrl})`));
     const urls = [...(corpus.selfUrl ? [corpus.selfUrl] : []), ...(hunks[hunkIndex]?.citedUrls ?? [])];
     const candidates = [...factSources, ...urls.map(pageIndex).filter((x): x is TokenIndex => x !== null)];
-    return candidates.find((s) => indexHas(s, kind, token, false))?.source ?? null;
+    return candidates.find((s) => indexHas(s, kind, token))?.source ?? null;
   };
 
   const claimIndexByHunk = new Map<number, TokenIndex[]>();
@@ -483,7 +460,7 @@ export function finalizeClaims(
   const groups = new Map<string, { hunkIndex: number; sentence: string; tokens: ClaimToken[] }>();
   for (const t of tokens) {
     if (!DETERMINISTIC_KINDS.has(t.kind) || !validHunk(t.hunkIndex)) continue;
-    const covered = (claimIndexByHunk.get(t.hunkIndex) ?? []).some((ix) => indexHas(ix, t.kind, t.token, true));
+    const covered = (claimIndexByHunk.get(t.hunkIndex) ?? []).some((ix) => indexHas(ix, t.kind, t.token));
     if (covered) continue;
     const sentence = sentenceContaining(hunks[t.hunkIndex]!.proposedText, t.kind, t.token);
     const key = `${t.hunkIndex}\u0000${sentence}`;
@@ -521,7 +498,44 @@ export function finalizeClaims(
       origin: "deterministic",
     });
   }
-  return out;
+  return hunks.flatMap((hunk, i) => recheckClaimEvidence(hunk, i, out.filter((c) => c.hunkIndex === i), corpus.selfUrl));
+}
+
+/** Reapply checks to saved drafts. Keep stored ordering, append missing warnings, never upgrade. */
+export function recheckClaimEvidence(
+  hunk: RefreshHunk,
+  hunkIndex: number,
+  claims: ClaimVerification[],
+  selfUrl?: string,
+  currentPages?: ReadonlyMap<string, string>,
+): ClaimVerification[] {
+  const checked = claims.map((c): ClaimVerification => {
+    if (c.status !== "verified") return c;
+    const snippet = c.evidenceSnippet;
+    const current = c.sourceUrl ? currentPages?.get(urlKey(c.sourceUrl, selfUrl ?? c.sourceUrl)) : undefined;
+    if (snippet && current !== undefined && !containsVerbatim(current, snippet)) {
+      return {
+        ...c, evidenceVerbatim: false, status: "needs_review", downgradedFrom: "verified",
+        reasoning: "The saved quote is missing from the latest crawl. Check the source again. Verifier said: " + c.reasoning,
+      };
+    }
+    let reason: string | null = null;
+    if (!c.evidenceVerbatim || !snippet || !substantive(snippet)) {
+      reason = "This claim has no verified supporting quotation.";
+    } else if (!c.factId && selfUrl && (!c.sourceUrl ||
+      ![selfUrl, ...hunk.citedUrls].some((url) => urlKey(url, selfUrl) === urlKey(c.sourceUrl!, selfUrl)))) {
+      reason = "The source is neither this page nor a citation for this edit.";
+    } else {
+      const quote = makeIndex(snippet, "");
+      const missing = extractTokens(c.claim, [], false).filter((t) => !indexHas(quote, t.kind, t.token));
+      reason = missing.length
+        ? 'The evidence does not contain ' + missing.map((t) => '"' + t.token + '"').join(", ") + '. Check the figure and units.'
+        : scopeMismatch(c.claim, snippet, hunk.proposedText);
+    }
+    if (!reason) return c;
+    return { ...c, status: "needs_review", downgradedFrom: "verified", reasoning: reason + " Verifier said: " + c.reasoning };
+  });
+  return [...checked, ...missedScopeClaims(hunk, hunkIndex, checked)];
 }
 
 export function summarizeClaims(claims: ClaimVerification[]): { verified: number; needs_review: number; ungrounded: number } {
@@ -530,9 +544,9 @@ export function summarizeClaims(claims: ClaimVerification[]): { verified: number
   return s;
 }
 
-/** True when any claim is ungrounded (red flag: blocks auto-approval). */
+/** Unresolved claims require individual review, even when the page score passes. */
 export function blocksAutoApproval(claims: ClaimVerification[]): boolean {
-  return claims.some((c) => c.status === "ungrounded");
+  return claims.some((c) => c.status !== "verified");
 }
 
 /** Exposed for tests/debugging: canonical key of a token ("1,200" → "1200", "40 percent" → "40%"). */
