@@ -230,6 +230,7 @@
   }
   /* Contains the visually-hidden text in the rows, so it scrolls with the table instead of widening the page. */
   .table-scroll {
+    container: ranks / inline-size;
     position: relative;
   }
   .prio {
@@ -391,8 +392,8 @@
     padding-top: var(--s-3);
   }
 
-  /* Below 600px each ranked page is a label/value stack; nothing scrolls sideways. */
-  @media (max-width: 599px) {
+  /* Collapse when the available panel is narrower than the full table, including on tablets. */
+  @container ranks (max-width: 58rem) {
     .prio {
       min-width: 0;
     }

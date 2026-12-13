@@ -116,7 +116,6 @@
             <li>
               <a
                 class="item"
-                aria-label={`${r.page.title || r.page.path}, ${decisionLoad(r)}, ${claimsLine(r)}`}
                 class:selected={r.id === selectedId}
                 href={router.href("inbox", r.id, { filter: filterParam })}
                 aria-current={r.id === selectedId ? "true" : undefined}
@@ -136,12 +135,14 @@
                   {#if r.state === "publishing" || r.state === "published"}
                     <span class="claims">{r.hunks.approved} included · {r.hunks.edited + r.hunks.pending} left out</span>
                   {:else}
+                  <span class="claim-pixels" aria-hidden="true">
                   <PixelStrip
                     size="xs"
                     max={14}
                     counts={{ ok: r.claims.verified, review: r.claims.needs_review, bad: r.claims.ungrounded }}
                     label="Claims: {r.claims.verified} verified, {r.claims.needs_review} need review, {r.claims.ungrounded} ungrounded"
                   />
+                  </span>
                   <span class="claims">{claimsLine(r)}</span>
                   {/if}
 
@@ -159,6 +160,7 @@
 </aside>
 
 <style>
+  .claim-pixels { display: inline-flex; align-items: center; flex: none; }
   .queue {
     display: flex;
     flex-direction: column;

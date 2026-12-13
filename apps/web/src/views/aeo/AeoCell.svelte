@@ -27,13 +27,6 @@
       : stabilityDots(cell.mentions, cell.okRuns).map((named) => ({ tone: named ? "ok" : "idle" })),
   );
   const errored = $derived(cell.runs - cell.okRuns);
-  // Static label: aria-expanded carries the open or closed state.
-  const aria = $derived(
-    `Prompt ${promptIndex}, ${engineLabel}: named in ${cell.mentions} of ${cell.okRuns} answers, ` +
-      `domain appears in ${cell.cited}` +
-      (errored > 0 ? `, ${errored} failed` : "") +
-      `. Answers`,
-  );
 </script>
 
 <button
@@ -41,7 +34,6 @@
   class="cell"
   aria-expanded={expanded}
   aria-controls={controls}
-  aria-label={aria}
   data-testid="aeo-cell"
   data-slot={cell.slot}
   data-mentions={cell.mentions}
@@ -50,7 +42,7 @@
   onclick={ontoggle}
 >
   <span class="main">
-    <PixelStrip cells={pixels} size="sm" label={`${cell.mentions} of ${cell.okRuns} named`} />
+    <span class="dots" aria-hidden="true"><PixelStrip cells={pixels} size="sm" label={`${cell.mentions} of ${cell.okRuns} named`} /></span>
     {#if tone === "none"}
       <span class="word">No answer</span>
     {:else}
@@ -63,12 +55,14 @@
     {#if errored > 0}<span class="bad-text"><span class="num">{errored}</span> failed</span>{/if}
     {#if cell.fallbackRuns > 0}<span><span class="num">{cell.fallbackRuns}</span> by fallback</span>{/if}
   </span>
+  <span class="visually-hidden">Answers for prompt {promptIndex}, {engineLabel}</span>
   <svg class="chev" class:up={expanded} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
     <path d="M1.5 3.5L5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
   </svg>
 </button>
 
 <style>
+  .dots { display: inline-flex; align-items: center; }
   .cell {
     position: relative;
     display: grid;

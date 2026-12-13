@@ -104,3 +104,41 @@ test("page priorities open a confirmation for the selected page without starting
   await expect(page.getByTestId("new-refresh")).toHaveCount(0);
   await expect(row.getByTestId("priority-refresh")).toBeFocused();
 });
+
+for (const [label, view, section, width, height, testId] of [
+  ["saved case links", "evals", "cases", 320, 568, "eval-case-run-link"],
+  ["draft actions", "aeo", "priorities&source=open", 768, 1024, "priority-refresh"],
+] as const) {
+  test(`${label} stay visible when tabbing at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openView(page, view, WS, `&section=${section}`);
+    const controls = page.getByTestId(testId);
+    await expect(controls.first()).toBeVisible();
+    const region = controls.first().locator("xpath=ancestor::*[@role='region'][1]");
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const expected = await controls.count();
+    await controls.first().focus();
+    // The path may include page links and expanders between action buttons.
+    let seen = 0;
+    for (let i = 0; i < expected * 5 && seen < expected; i++) {
+      const control = controls.nth(seen);
+      if (await control.evaluate(el => el === document.activeElement)) {
+        await expect(control).toBeInViewport({ ratio: 0.95 });
+        await expect.poll(() => control.evaluate(el => {
+          const box = el.getClientRects()[0]!;
+          return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        })).toBe(true);
+        seen++;
+      }
+      if (seen < expected) await page.keyboard.press("Tab");
+    }
+    expect(seen).toBe(expected);
+  });
+}
+
+test("a rescan link prepares one path and waits for explicit submission", async ({ page }) => {
+  await openView(page, "runs", WS, "&section=manual&scan=%2Farticles%2Fguide");
+  await expect(page.getByRole("textbox", { name: /URLs or paths/ })).toHaveValue("/articles/guide");
+  await expect(page.getByTestId("crawl-start")).toHaveText("Crawl 1 URL");
+  // readOnlyApi also fails if preparing the form starts a crawl.
+});

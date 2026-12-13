@@ -69,7 +69,7 @@
 <Section
   id="eval-cases"
   title="Regression cases"
-  lede="Every edit you reject in the inbox becomes a test: the rejected text replays against the current guardrails on each suite run, so the same mistake cannot ship twice."
+  lede="Replay rejected wording against current rules to see which issues the checks would catch now."
 >
   {#snippet meta()}
     {#if list}{plural(regressionItems.length, "regression case")}, {plural(goldenItems.length, "golden case")}{/if}
@@ -100,8 +100,8 @@
     {#if goldenItems.length}
       <h3 class="sub" id="golden-title">Golden cases</h3>
       <p class="sub-lede">
-        {int(pinnedPasses)} of {plural(goldenItems.length, "pinned verdict")} from the rounds pass. Re-gating them with today's guardrails shows whether the
-        gate has quietly loosened{#if goldenRun}.{:else}: none has been re-gated yet, so run the golden set suite below.{/if}
+        {int(pinnedPasses)} of {plural(goldenItems.length, "saved decision")} passed the original checks.
+        {#if goldenRun}Compare those results with the latest replay below.{:else}Run a replay to see how the current rules handle these drafts.{/if}
         {#if bar}
           Each page must clear the same bar: a judge score of at least {score5(bar.minOverallScore)}, no dimension below {bar.minDimensionScore}{bar.maxUngroundedClaims ===
           0
@@ -109,15 +109,14 @@
             : ""}.
         {/if}
       </p>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="golden-title">
+      <div class="table-scroll saved-cases" role="region" aria-labelledby="golden-title">
         <table class="data golden">
           <thead>
             <tr>
               <th scope="col">Page</th>
-              <th scope="col">Pinned from</th>
-              <th scope="col">Pinned verdict</th>
-              <th scope="col">Latest re-gate</th>
+              <th scope="col">Saved run</th>
+              <th scope="col">Original check</th>
+              <th scope="col">Latest replay</th>
             </tr>
           </thead>
           <tbody>
@@ -151,8 +150,16 @@
   .sub {
     margin-top: var(--s-7);
   }
-  .golden {
-    min-width: 760px;
+  .saved-cases { container: saved-cases / inline-size; position: relative; }
+  @container saved-cases (max-width: 820px) {
+    .golden, .golden > tbody { display: block; }
+    .golden > thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
   }
   .sub-lede {
     margin: var(--s-1) 0 var(--s-3);

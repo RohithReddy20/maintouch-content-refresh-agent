@@ -26,12 +26,12 @@
 
 <tr data-testid="eval-case" data-case-id={c.id} data-kind={c.kind} class:hl={highlighted} aria-current={highlighted ? "true" : undefined}>
   <th scope="row" class="page">{pathOf(c.pageUrl ?? c.input.pageUrl)}</th>
-  <td class="from">
+  <td class="from" data-label="Saved run">
     {round !== null ? `Round ${round}` : "Saved case"}{#if runId},
       <a href={router.href("inbox", runId)} data-testid="eval-case-run-link">run <span class="mono">{shortSha(runId)}</span></a>{/if}
     {#if round === null}<span class="sub mono" title="Prompt version">{c.input.promptVersion}</span>{/if}
   </td>
-  <td class="verdict">
+  <td class="verdict" data-label="Original check">
     {#if stored}
       <span class="line"><Badge tone={stored.passed ? "ok" : "bad"}>{stored.passed ? "Pass" : "Fail"}</Badge><span class="num">{score5(stored.overallScore)}</span></span>
       {#if stored.gateReasons.length}<span class="sub">{stored.gateReasons.map(gateReason).join("; ")}.</span>{/if}
@@ -39,7 +39,7 @@
       <span class="muted">No eval recorded</span>
     {/if}
   </td>
-  <td class="regate">
+  <td class="regate" data-label="Latest replay">
     {#if golden && golden.result.status === "ok"}
       <span class="line">
         <Badge tone={golden.result.gatePassed ? "ok" : "bad"}>{golden.result.gatePassed ? "Pass" : "Fail"}</Badge>
@@ -53,7 +53,7 @@
       <span class="line"><Badge tone="bad">Error</Badge></span>
       <span class="sub">{golden.result.detail}</span>
     {:else}
-      <span class="muted">Not re-gated yet</span>
+      <span class="muted">No replay yet</span>
     {/if}
   </td>
 </tr>
@@ -101,5 +101,38 @@
     font-size: var(--t-meta);
     line-height: var(--lh-meta);
     color: var(--text-2);
+  }
+  @container saved-cases (max-width: 820px) {
+    tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--s-2) var(--s-4);
+      padding: var(--s-4) 0;
+      border-bottom: 1px solid var(--line-strong);
+    }
+    tr > th.page, tr > td[data-label] {
+      display: block;
+      min-width: 0;
+      max-width: none;
+      border: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    tr > th.page { font-size: var(--t-read); line-height: var(--lh-read); font-weight: 600; }
+    .page, .from { grid-column: 1/-1; }
+    .from a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+    .from { align-self: center; }
+    td[data-label]::before {
+      content: attr(data-label);
+      color: var(--text-2);
+      font-size: var(--t-meta);
+      display: block;
+      margin-bottom: 3px;
+    }
+    .from::before { display: inline; margin-right: var(--s-2); }
+  }
+  @container saved-cases (max-width: 340px) {
+    tr { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
