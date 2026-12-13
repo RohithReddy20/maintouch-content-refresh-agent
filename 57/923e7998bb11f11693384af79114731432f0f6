@@ -1,0 +1,127 @@
+apps/api/src/gsc/client.ts
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 200-203
+apps/api/src/gsc/fixture.ts
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 1-2
+apps/api/src/health/monitor.ts
+  s_cc3bddea1f9096::t_87e12a7e4782ed 139
+  s_cc3bddea1f9096::t_4742e00e487a08 365,376
+  s_cc3bddea1f9096::t_5c4cb1e0c4592c 204,264-266,268,273-275,278
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 343
+  s_cc3bddea1f9096::t_852a107cdd56d0 123,128-131
+apps/api/src/aeo/identity.test.ts
+  s_36d0cdaca960ec::t_817674fccb6666 1-27
+apps/api/src/aeo/stability.ts
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 11,19-20,74,88-97,99,152,231,234-240,248,257,299-301,318-323,326,344,347,351,398
+  s_cc3bddea1f9096::t_9c16a6f1917d22 1,4,365,375-397,399,405,413-416,425,427
+apps/api/src/health/monitor.test.ts
+  s_cc3bddea1f9096::t_4742e00e487a08 203
+  s_cc3bddea1f9096::t_ead81ab12f91ca 45-54,80
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 196
+  s_cc3bddea1f9096::t_6d1b722b2ea59a 7,61-62,70-79,81
+apps/api/src/routes/gsc.ts
+  s_36d0cdaca960ec::t_8848e55874b72d 39
+  s_cc3bddea1f9096::t_8a5e0b53808678 14,73-91,95-97,127
+apps/api/src/gsc/sync.ts
+  s_cc3bddea1f9096::t_8a5e0b53808678 32,129
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 23,28
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 16,174,176,178,181-182,189,204,213
+  s_cc3bddea1f9096::t_b0d85e900b0d60 24,124-125,130,133,153,159,164,177,179-180
+apps/api/src/refresh/context.test.ts
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 43-45
+  s_36d0cdaca960ec::t_fb334639a7fee2 7-28
+  s_cc3bddea1f9096::t_1f48ed705478b0 1-6,29-42,46-71
+apps/api/src/aeo/probe.ts
+  s_36d0cdaca960ec::t_2be9a6588f85bf 2,7,14,17,26-27,144-149
+  s_36d0cdaca960ec::t_4648214e977cfb 283,293
+  s_36d0cdaca960ec::t_fb334639a7fee2 137,284-292
+  s_36d0cdaca960ec::t_15fa63f6c2055a 1,71-80,183
+apps/api/src/prioritize/prioritize.test.ts
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 7,27-41,101-110
+  s_cc3bddea1f9096::t_55ec7842a173f0 3,111
+apps/api/src/scripts/m1-run.ts
+  s_36d0cdaca960ec::t_28b584953c0503 238
+apps/api/src/health/site-findings.test.ts
+  s_cc3bddea1f9096::t_cbb682c6d49059 5,7,412-430
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 271-273
+  s_cc3bddea1f9096::t_a1fbfa1061bd06 6,10,275-300
+  s_cc3bddea1f9096::t_4742e00e487a08 358,363,395-398
+  s_cc3bddea1f9096::t_6f96ecf74a8eed 274,431-432
+apps/api/src/health/site-findings.ts
+  s_cc3bddea1f9096::t_f0ae8fa05c1d31 664,673
+  s_cc3bddea1f9096::t_c835ba08ea5337 17,643,687
+  s_cc3bddea1f9096::t_7a0b26a515c984 670,674-675,679-681,692
+  s_cc3bddea1f9096::t_4742e00e487a08 10,16,755-757,954,964-976,979-983,985-989,1010-1014
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 34,419-427,429-430,496,564-566,611-612,614,671,676,693-694,701-717,719
+apps/api/src/gsc/oauth.test.ts
+  s_cc3bddea1f9096::t_b0d85e900b0d60 255
+  s_cc3bddea1f9096::t_87e12a7e4782ed 25,161-165,169-196
+  s_cc3bddea1f9096::t_e30d2564a23195 197-198,266
+apps/api/src/refresh/retired.ts
+  s_cc3bddea1f9096::t_c7537375a7efa9 1-21
+apps/api/src/worker/priority.ts
+  s_36d0cdaca960ec::t_28b584953c0503 29,36-37
+  s_36d0cdaca960ec::t_f29b9182665f75 5,11,17-19
+apps/api/src/gsc/sync.test.ts
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 180-192
+  s_cc3bddea1f9096::t_87e12a7e4782ed 15,259-290
+  s_cc3bddea1f9096::t_0a3a14b5c8f2e9 291
+apps/api/src/gsc/oauth.ts
+  s_36d0cdaca960ec::t_9c2311918e309c 17,158-161
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 394
+  s_cc3bddea1f9096::t_b0d85e900b0d60 19,44,167-168,182,196,201,210,215,326-335,338-339,353,357,386,389,398-399,420,424,449,455,464-465,471-472
+apps/api/src/prioritize/score.test.ts
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 110,130
+apps/api/src/prioritize/prioritize.ts
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 223
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 19,160-161,208-217
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 91-96,276-277
+  s_36d0cdaca960ec::t_28b584953c0503 9,39,134-144,146,153,188-189,199-200,219,229-230,233,237,244-245
+  s_cc3bddea1f9096::t_5c4cb1e0c4592c 191,239
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 220-222,224-225,228
+  s_cc3bddea1f9096::t_57c72a3048d946 15-17,193,240-241,243,247-249,261-262
+apps/api/src/gsc/status.ts
+  s_cc3bddea1f9096::t_62890ab17e1f23 5,34,54,90
+  s_cc3bddea1f9096::t_8a5e0b53808678 6,11,28-29,50,61,65-67,85-86,116-128
+  s_cc3bddea1f9096::t_def0c0bb940ef5 129-130
+apps/api/src/aeo/stability.test.ts
+  s_36d0cdaca960ec::t_386e72c0fb0715 122
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 3,148-157
+  s_cc3bddea1f9096::t_b1d36638c573f6 119-121,123-126,158
+apps/api/src/prioritize/score.ts
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 33,193
+apps/api/src/aeo/prompts.ts
+  s_cc3bddea1f9096::t_f43b8690a56487 4,20,46-47,49-50,59,71
+  s_36d0cdaca960ec::t_2be9a6588f85bf 138,141,190
+  s_36d0cdaca960ec::t_d79cc62257552e 81
+  s_36d0cdaca960ec::t_241177edfb5610 1,117,148,156
+  s_36d0cdaca960ec::t_75137c2a97f4ee 18,36-37
+  s_36d0cdaca960ec::t_1121be691a3b8f 85,88-89,93
+apps/api/src/aeo/observe.test.ts
+  s_36d0cdaca960ec::t_f75c040603be80 104-112
+apps/api/src/aeo/observe.ts
+  s_36d0cdaca960ec::t_5a7c1e2287b7e8 1,53,114,117-122,159,210,212,232,239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "57923e7998bb11f11693384af79114731432f0f6",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
