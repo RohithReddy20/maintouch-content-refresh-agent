@@ -1,0 +1,29 @@
+apps/web/src/views/evals/CasesSection.svelte
+  s_cc3bddea1f9096::t_fab60a04c25bb5 72,103-104,112,117-119,153-162
+apps/web/e2e/views.spec.ts
+  s_cc3bddea1f9096::t_4d56c2cef3f7b0 107-144
+apps/web/src/views/evals/GoldenCaseRow.svelte
+  s_cc3bddea1f9096::t_fab60a04c25bb5 29,34,42,56,105-137
+apps/web/src/views/aeo/AeoCell.svelte
+  s_cc3bddea1f9096::t_fab60a04c25bb5 45,58,65
+apps/web/src/views/aeo/PriorityTable.svelte
+  s_cc3bddea1f9096::t_fab60a04c25bb5 233,395-396
+apps/web/src/views/inbox/RunQueue.svelte
+  s_cc3bddea1f9096::t_b49963cdb0de85 138,145,163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32182eeeea0516992e6a1f444f43be03fca16228",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
