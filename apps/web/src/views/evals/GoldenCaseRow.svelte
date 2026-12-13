@@ -27,7 +27,7 @@
 <tr data-testid="eval-case" data-case-id={c.id} data-kind={c.kind} class:hl={highlighted} aria-current={highlighted ? "true" : undefined}>
   <th scope="row" class="page">{pathOf(c.pageUrl ?? c.input.pageUrl)}</th>
   <td class="from">
-    {round !== null ? `Round ${round}` : "A round"}{#if runId},
+    {round !== null ? `Round ${round}` : "Saved case"}{#if runId},
       <a href={router.href("inbox", runId)} data-testid="eval-case-run-link">run <span class="mono">{shortSha(runId)}</span></a>{/if}
     {#if round === null}<span class="sub mono" title="Prompt version">{c.input.promptVersion}</span>{/if}
   </td>

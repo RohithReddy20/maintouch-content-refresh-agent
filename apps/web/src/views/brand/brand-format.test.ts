@@ -1,3 +1,4 @@
+import { csvCell } from "./offer-review";
 import { describe, expect, it } from "vitest";
 import {
   clusterEvidence,
@@ -116,8 +117,8 @@ describe("offer finding helpers", () => {
 
   it("states the one site-level fix with the count and the pricing page", () => {
     const s = offerNextStep(40, "blog posts", "/pricing");
-    expect(s).toContain("offer lines on the 40 blog posts");
-    expect(s).toContain("match /pricing");
+    expect(s).toContain("each offer on the 40 blog posts");
+    expect(s).toContain("eligibility with /pricing");
   });
 
   it("states the decision and owner", () => {
@@ -233,4 +234,11 @@ describe("links and excerpts", () => {
     expect(stripHeadingMarks("### Title")).toBe("Title");
     expect(stripHeadingMarks("Use #1 sparingly")).toBe("Use #1 sparingly");
   });
+});
+
+it("quotes review exports and treats spreadsheet expressions in notes and excerpts as text", () => {
+  expect(csvCell('quoted "name", here')).toBe('"quoted ""name"", here"');
+  for (const cell of ["=1", " +2", "@row", "-3", "\t  =1"]) {
+    expect(csvCell(cell)).toBe(`"'${cell}"`);
+  }
 });

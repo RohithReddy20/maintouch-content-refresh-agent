@@ -99,6 +99,9 @@ export function reasonText(reason: string): string {
   if (inv.length) {
     return andList(inv.map((id, i) => (i === 0 ? INVARIANT_FAILS[id as InvariantId] ?? id : lower(INVARIANT_FAILS[id as InvariantId] ?? id))));
   }
+  const review = /^(\d+) claim\(s\) need review/.exec(reason);
+  if (review) return Number(review[1]) === 1 ? "1 claim needs review" : `${review[1]} claims need review`;
+  if (reason.startsWith('judge verdict "revise"')) return "Revision requested";
   const ug = /^(\d+) ungrounded claim\(s\)/.exec(reason);
   if (ug) return Number(ug[1]) === 1 ? "1 ungrounded claim" : `${ug[1]} ungrounded claims`;
   const judge = /^judge verdict "reject"(?: \((\w+)\))?/.exec(reason);
@@ -119,6 +122,9 @@ export function evalReasonText(reason: string): string {
   if (dim) return `${dim[1]!.replace(/_/g, " ")} ${dim[2]} of 5, needs ${dim[3]}`;
   const inv = /^deterministic invariants failed: (.+)$/.exec(reason);
   if (inv) return lower(andList(inv[1]!.split(",").map((s) => INVARIANT_FAILS[s.trim() as InvariantId] ?? s.trim())));
+  const review = /^(\d+) claim\(s\) need review/.exec(reason);
+  if (review) return Number(review[1]) === 1 ? "1 claim needs review" : `${review[1]} claims need review`;
+  if (reason.startsWith('judge verdict "revise"')) return "Revision requested";
   const ug = /^(\d+) ungrounded claim\(s\)$/.exec(reason);
   if (ug) return Number(ug[1]) === 1 ? "1 ungrounded claim" : `${ug[1]} ungrounded claims`;
   return lower(reason);
@@ -185,7 +191,7 @@ export type QueueFilter = (typeof QUEUE_FILTERS)[number];
 
 export const QUEUE_FILTER_LABELS: Record<QueueFilter, string> = {
   awaiting_approval: "Awaiting",
-  published: "Published",
+  published: "Delivery",
   rejected: "Rejected",
   all: "All",
 };
@@ -229,7 +235,7 @@ export type QueueGroup = (typeof QUEUE_GROUPS)[number];
 export const QUEUE_GROUP_LABELS: Record<QueueGroup, string> = {
   ready: "Ready to approve",
   look: "Needs a look",
-  blocked: "Blocked",
+  blocked: "Review individually",
 };
 
 type QueueItem = Pick<RunListItem, "id" | "state" | "hunks" | "claims" | "eval" | "priorityScore" | "createdAt">;
@@ -288,24 +294,25 @@ export function reconcileQueue(prev: QueueOrder, items: readonly QueueItem[], mo
 }
 
 /** The decision load of a queue row, in words. */
-export function decisionLoad(item: Pick<RunListItem, "state" | "hunks" | "reviewNote" | "error">): string {
+export function decisionLoad(item: Pick<RunListItem, "delivery" | "state" | "hunks" | "reviewNote" | "error">): string {
   const h = item.hunks;
   const edits = h.total === 1 ? "1 edit" : `${h.total} edits`;
+  if (item.state === "no_changes") return "No edit proposed";
+  if (item.state === "failed") return item.error ? `Failed: ${item.error}` : "Failed";
   if (h.total === 0) return "No edits proposed";
   if (item.state === "awaiting_approval") {
-    const decided = h.approved + h.edited + h.rejected;
+    const decided = h.approved + h.rejected;
     const blocked = blockedEdits(item);
     const head = decided > 0 ? `${decided} of ${edits} decided` : edits;
     if (decided === h.total) return `All ${edits} decided`;
-    if (blocked > 0) return `${head}, ${blocked} blocked`;
+    if (blocked > 0) return `${head}, ${blocked} ${blocked === 1 ? "needs" : "need"} review`;
     return decided > 0 ? head : `${edits}, all can ship`;
   }
   if (item.state === "published" || item.state === "publishing") {
-    const shipped = h.approved + h.edited;
-    return `${shipped} of ${edits} ${item.state === "publishing" ? "publishing" : "shipped"}`;
+    if (item.delivery) return publicationLabel(item.delivery);
+    return item.state === "publishing" ? `${h.approved} of ${edits} publishing` : "Delivery recorded";
   }
   if (item.state === "rejected") return item.reviewNote ? `Rejected: ${item.reviewNote}` : `Rejected, ${edits}`;
-  if (item.state === "failed") return item.error ? `Failed: ${item.error}` : "Failed";
   return `${sentence(item.state.replace(/_/g, " "))}, ${edits}`;
 }
 
@@ -344,7 +351,7 @@ export function whyLine(b: PriorityBreakdown | null, brand = "the brand"): strin
           : `${brand} is rarely named in AI answers for ${n === 1 ? "1 prompt" : `${n} prompts`}`,
     });
   }
-  if (b.gscDecay >= 0.3) signals.push({ value: b.gscDecay, text: `search clicks are decaying (decay ${b.gscDecay.toFixed(2)} of 1)` });
+  if (b.gscDecay >= 0.3) signals.push({ value: b.gscDecay, text: b.declineMetric === "adjusted_ctr" ? "position-adjusted click-through rate is declining" : b.declineMetric === "clicks" ? "search clicks are declining" : "search performance is declining" });
   if (b.staleness >= 0.3) signals.push({ value: b.staleness, text: `the content is stale (staleness ${b.staleness.toFixed(2)} of 1)` });
   const top = signals.sort((a, c) => c.value - a.value).slice(0, 2);
   if (!top.length) return null;
@@ -394,8 +401,10 @@ export function runGate(input: {
   const editsWhere = (pred: (h: GateHunk) => boolean) => open.filter(({ h }) => pred(h)).map(({ n }) => n);
 
   if (input.approvalError) rows.push({ key: "approval-error", tone: "bad", parts: [{ text: `The gate re-check could not run (${input.approvalError}), so every edit reads as blocked`, edits: [] }] });
-  if (input.page.snapshotChangedSinceRun)
-    rows.push({ key: "stale", tone: "bad", parts: [{ text: "The live page changed after this draft. Publishing will refuse it; start a new refresh", edits: [] }] });
+  if (input.page.snapshotChangedSinceRun) {
+    rows.push({ key: "stale", tone: "bad", parts: [{ text: "The saved page no longer matches this draft. Close the outdated draft to review the latest version", edits: [] }] });
+    return { rows, passed: [], open: open.length, canShip: 0, claims: { verified: 0, needs_review: 0, ungrounded: 0 } };
+  }
   if (input.page.locked) rows.push({ key: "locked", tone: "bad", parts: [{ text: "This page is locked. Changes need an owner's sign-off", edits: [] }] });
 
   for (const id of INVARIANT_IDS) {
@@ -414,7 +423,7 @@ export function runGate(input: {
     });
   }
   const noVerdict = editsWhere((h) => h.approvalEligibility.reasons.includes("no judge verdict for this hunk"));
-  if (noVerdict.length) rows.push({ key: "no-verdict", tone: "bad", parts: [{ text: "No judge verdict for", edits: noVerdict }] });
+  if (noVerdict.length) rows.push({ key: "no-verdict", tone: "bad", parts: [{ text: "No current judge verdict for", edits: noVerdict }] });
   if (!rejects.length && !noVerdict.length) passed.push("No judge rejections");
 
   const stale = editsWhere((h) => h.section.applyError !== null);
@@ -456,7 +465,7 @@ export function nextUndecided(statuses: readonly string[], from: number): number
   const n = statuses.length;
   for (let step = 1; step <= n; step++) {
     const i = (from + step) % n;
-    if (statuses[i] === "pending") return i;
+    if (statuses[i] === "pending" || statuses[i] === "edited") return i;
   }
   return null;
 }
@@ -540,6 +549,24 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
  * Adapter references from a publication's `payload` (publish service: `{ mode, details, rollback }`; github local:
  * branch/commitSha/mergeSha, github remote: prNumber/prUrl, webhook: deliveryId).
  */
+/** The worker's terminal state records a completed adapter action, not a deployment check. */
+export function publicationLabel(pub: Pick<Publication, "payload" | "adapterType" | "status">): string {
+  if (pub.status === "failed") return "Delivery failed";
+  if (pub.status === "pending") return "Sending…";
+  const payload = rec(pub.payload);
+  if (pub.status === "rolled_back") {
+    const action = rec(payload.rollback).action;
+    if (action === "revert_pr") return "Revert PR requested";
+    if (action === "closed_unmerged_pr") return "Unmerged PR closed";
+    if (pub.adapterType === "webhook") return "Rollback delivery accepted";
+    return payload.mode === "local" ? "Rolled back locally" : "Rollback recorded";
+  }
+  if (pub.adapterType === "webhook") return "Delivery accepted";
+  if (payload.mode === "remote") return "Pull request recorded";
+  if (payload.mode === "local") return "Saved locally";
+  return "Delivery recorded";
+}
+
 export function publicationRefs(pub: Pick<Publication, "payload">): PublicationRefs {
   const payload = rec(pub.payload);
   const details = rec(payload.details);

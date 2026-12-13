@@ -33,7 +33,11 @@
       <li class="run" data-testid="eval-suite-run" data-suite-run-id={r.id} data-passed={r.passed} class:open={open === r.id}>
         <time class="when" datetime={r.createdAt} title={dateTime(r.createdAt)}>{relTime(r.createdAt)}</time>
         <span class="state">
-          <Badge tone={r.passed ? "ok" : "bad"}>{r.passed ? "Passed" : "Failed"}</Badge>
+          {#if lines.every((line) => line.state === "skipped")}
+            <Badge>Untested</Badge>
+          {:else}
+            <Badge tone={r.passed ? "ok" : "bad"}>{r.passed ? "Passed" : "Failed"}</Badge>
+          {/if}
           <PixelStrip size="xs" cells={lines.map((l) => ({ tone: TONE[l.state] }))} label={lines.map((l) => `${l.label} ${l.state}`).join(", ")} />
         </span>
         <span class="what">
@@ -41,7 +45,7 @@
           <span class="suites">{r.suites.map(suiteLabel).join(", ")}</span>
         </span>
         <span class="cost">
-          Took <span class="num">{duration(r.durationMs)}</span>, spent <span class="num">{usd(r.costUsd)}</span>
+          Took <span class="num">{duration(r.durationMs)}</span>, <span class="num">{usd(r.costUsd)}</span> in usage value, which may include estimates
           <span class="trigger">{TRIGGER[r.trigger] ?? r.trigger}</span>
         </span>
         <span class="toggle">

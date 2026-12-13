@@ -31,6 +31,10 @@ export function parseExclusion(reason: string): Exclusion {
     }
     case "cooldown_until":
       return { kind: "cooldown", label: "Cooldown", detail: rest ? `until ${rest}` : null, runId: null };
+    case "older_import":
+      return { kind: "other", label: "Missing from latest scan", detail: "Check the live page and scan again", runId: null };
+    case "no_editable_content":
+      return { kind: "other", label: "No editable text sections", detail: null, runId: null };
     case "locked_page":
       return { kind: "locked", label: "Locked page", detail: rest ? `(${rest})` : null, runId: null };
     case "locked_path":
@@ -64,7 +68,7 @@ export function runIdOf(reasons: readonly string[]): string | null {
 export const SCORE_COMPONENTS = [
   { key: "gscDecay", label: "Decay", hint: "Clicks lost or CTR drop, recent 4 weeks against the prior 8" },
   { key: "strikingDistance", label: "Striking distance", hint: "Queries averaging position 8 to 20 with real impressions" },
-  { key: "aeoGap", label: "AEO gap", hint: "Relevance to buyer prompts where answer engines don't name the brand" },
+  { key: "aeoGap", label: "AEO gap", hint: "Relevance to audience questions where answer engines don't name the brand" },
   { key: "staleness", label: "Staleness", hint: "Age since last modification, plus a bump for an outdated year" },
 ] as const;
 
@@ -117,6 +121,7 @@ export function countByStatus(items: readonly { pageId: string; breakdown: { exc
 }
 
 interface ReasonInput {
+  declineMetric?: "clicks" | "adjusted_ctr";
   gscDecay: number;
   strikingDistance: number;
   aeoGap: number;
@@ -125,12 +130,30 @@ interface ReasonInput {
   matchedAeoPrompts: readonly { mentionRate: number }[];
 }
 
+/** A ranking signal is a reason to inspect a page. Some changes fall outside a body refresh. */
+export function suggestedCheck(b: ReasonInput): string {
+  const part = strongestPart(b);
+  if (!part || part.value < REASON_FLOOR) return "Check the page for a specific problem before requesting a draft.";
+  switch (part.key) {
+    case "gscDecay":
+      return b.declineMetric === "adjusted_ctr"
+        ? "Check the search snippet first. Compare the title and description with the queries. A body refresh leaves both unchanged."
+        : "Compare impressions and positions for the queries that lost clicks. A drop in demand alone may need no edit.";
+    case "strikingDistance":
+      return "Compare the top queries with the opening paragraph. Check whether it answers the reader’s question directly.";
+    case "aeoGap":
+      return "Read the sampled answers and check whether a missing detail belongs here. Verify it against a source before adding it.";
+    case "staleness":
+      return "Check dated statements against their sources. Leave the page alone if the information is still accurate.";
+  }
+}
+
 /** Signals below this barely move the score, so they don't earn a word in the reason. */
 const REASON_FLOOR = 0.1;
 
 /**
  * Why a page ranks, in words with units, strongest signal first:
- * "4 queries in striking distance, missing from AI answers to 3 related buyer prompts".
+ * "4 queries in striking distance, missing from AI answers to 3 related audience questions".
  */
 export function reasonText(b: ReasonInput, brand: string): string {
   const parts: { value: number; text: string }[] = [];
@@ -138,16 +161,16 @@ export function reasonText(b: ReasonInput, brand: string): string {
   if (striking > 0) {
     parts.push({ value: b.strikingDistance, text: `${plural(striking, "query", "queries")} in striking distance` });
   }
-  if (b.gscDecay >= REASON_FLOOR) parts.push({ value: b.gscDecay, text: "search clicks declining" });
+  if (b.gscDecay >= REASON_FLOOR) parts.push({ value: b.gscDecay, text: b.declineMetric === "adjusted_ctr" ? "position-adjusted click-through rate declining" : b.declineMetric === "clicks" ? "search clicks declining" : "search performance declining" });
   const unnamed = b.matchedAeoPrompts.filter((m) => m.mentionRate <= 0).length;
   const matched = b.matchedAeoPrompts.length;
   if (unnamed > 0) {
-    parts.push({ value: b.aeoGap, text: `missing from AI answers to ${plural(unnamed, "related buyer prompt")}` });
+    parts.push({ value: b.aeoGap, text: `missing from AI answers to ${plural(unnamed, "related audience question")}` });
   } else if (matched > 0 && b.aeoGap >= REASON_FLOOR) {
-    parts.push({ value: b.aeoGap, text: `${brand} rarely named for ${plural(matched, "related buyer prompt")}` });
+    parts.push({ value: b.aeoGap, text: `${brand} rarely named for ${plural(matched, "related audience question")}` });
   }
-  if (b.staleness >= REASON_FLOOR) parts.push({ value: b.staleness, text: "not updated recently" });
-  if (parts.length === 0) return "No strong signal; ranked on small differences";
+  if (b.staleness >= REASON_FLOOR) parts.push({ value: b.staleness, text: "older content or a past year in the heading" });
+  if (parts.length === 0) return "No strong signal for an edit";
   const text = parts
     .sort((x, y) => y.value - x.value)
     .map((p) => p.text)
@@ -167,6 +190,7 @@ export function statusWords(status: RowStatus, reasons: readonly string[], limit
   if (status === "eligible") return [{ tone: "eligible", text: `Eligible, below the top ${limit}` }];
   if (reasons.length === 0) return [{ tone: "held", text: "Held back" }];
   return reasons.map((reason) => {
+    if (reason === "insufficient_evidence") return { tone: "held", text: "Too little evidence for automatic selection" };
     const p = parseExclusion(reason);
     switch (p.kind) {
       case "run_lock": {

@@ -2,7 +2,7 @@
   import { relTime } from "../format";
   import { live } from "../sse.svelte";
 
-  const LABEL = { idle: "Not connected", connecting: "Connecting…", live: "Live", reconnecting: "Reconnecting…", offline: "Offline" } as const;
+  const LABEL = { idle: "Not connected", connecting: "Connecting…", live: "Connected", reconnecting: "Reconnecting…", offline: "Offline" } as const;
   const title = $derived(
     live.state === "live"
       ? `Live updates on. ${live.eventCount} events, last ${relTime(live.lastEventAt)}.`
@@ -49,5 +49,9 @@
   }
   .offline {
     color: var(--bad);
+  }
+  @media (max-width: 360px) {
+    .live .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .live { gap: 0; }
   }
 </style>

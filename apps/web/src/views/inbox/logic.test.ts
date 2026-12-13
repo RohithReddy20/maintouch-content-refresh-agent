@@ -5,6 +5,7 @@ import {
   andList,
   coalesce,
   decisionLoad,
+  publicationLabel,
   displayTitle,
   EMPTY_ORDER,
   evalReasonText,
@@ -232,12 +233,13 @@ describe("queue grouping and ranking", () => {
   });
 
   it("phrases decision load, priority and age with their units", () => {
-    expect(decisionLoad({ state: "awaiting_approval", hunks: counts({ approvalEligible: 1 }), reviewNote: null, error: null })).toBe("4 edits, 3 blocked");
+    expect(decisionLoad({ state: "awaiting_approval", hunks: counts({ approvalEligible: 1 }), reviewNote: null, error: null })).toBe("4 edits, 3 need review");
     expect(decisionLoad({ state: "awaiting_approval", hunks: counts(), reviewNote: null, error: null })).toBe("4 edits, all can ship");
     expect(decisionLoad({ state: "awaiting_approval", hunks: counts({ approved: 2, pending: 2, approvalEligible: 3 }), reviewNote: null, error: null })).toBe(
-      "2 of 4 edits decided, 1 blocked",
+      "2 of 4 edits decided, 1 needs review",
     );
-    expect(decisionLoad({ state: "published", hunks: counts({ approved: 3, approvalEligible: null }), reviewNote: null, error: null })).toBe("3 of 4 edits shipped");
+    expect(decisionLoad({ state: "no_changes", hunks: counts({ total: 0 }), reviewNote: null, error: null })).toBe("No edit proposed");
+    expect(decisionLoad({ state: "published", hunks: counts({ approved: 3, approvalEligible: null }), reviewNote: null, error: null })).toBe("Delivery recorded");
     expect(priorityLabel(0.3135)).toBe("Priority 0.31 of 1");
     expect(priorityLabel(null)).toBe("No priority score");
     const now = new Date("2026-12-04T12:00:00.000Z");
@@ -253,6 +255,8 @@ describe("words for reasons", () => {
     expect(reasonText("invariants failed: locked_content_untouched, diff_budget")).toBe("Changes locked content and goes over the diff budget");
     expect(reasonText('3 ungrounded claim(s): "a"; "b"; "c"')).toBe("3 ungrounded claims");
     expect(reasonText('judge verdict "reject" (locked_cta_touched): Modifies locked pricing')).toBe("The judge rejected it: touches a locked CTA or pricing line");
+    expect(reasonText("1 claim(s) need review")).toBe("1 claim needs review");
+    expect(reasonText('judge verdict "revise": Shorten this answer')).toBe("Revision requested");
     expect(reasonText("no judge verdict for this hunk")).toBe("No judge verdict");
     expect(evalReasonText("overall judge score 3.17 < 3.5")).toBe("judge score 3.17 of 5, needs 3.5");
     expect(evalReasonText("surgical_scope scored 2 < 3")).toBe("surgical scope 2 of 5, needs 3");
@@ -283,7 +287,7 @@ describe("words for reasons", () => {
       ],
     };
     expect(whyLine(b, "Maintouch")).toBe("2 queries sit in striking distance (positions 10.7 to 14.8) and Maintouch is missing from AI answers for 2 prompts");
-    expect(whyLine({ ...b, strikingQueries: [], matchedAeoPrompts: [], gscDecay: 0.5 })).toBe("Search clicks are decaying (decay 0.50 of 1)");
+    expect(whyLine({ ...b, strikingQueries: [], matchedAeoPrompts: [], gscDecay: 0.5 })).toBe("Search performance is declining");
     expect(whyLine(null)).toBeNull();
   });
 });
@@ -343,4 +347,13 @@ describe("runGate", () => {
     expect(nextUndecided(["pending", "approved", "pending"], 2)).toBe(0);
     expect(nextUndecided(["approved", "rejected"], 0)).toBeNull();
   });
+});
+
+it("distinguishes local writes, pull requests and webhook receipts from deployment", () => {
+  const pub = { status: "published" as const, adapterType: "github_pr" as const, payload: { mode: "local" } };
+  expect(publicationLabel(pub)).toBe("Saved locally");
+  expect(publicationLabel({ ...pub, status: "rolled_back" })).toBe("Rolled back locally");
+  expect(publicationLabel({ ...pub, payload: { mode: "remote" } })).toBe("Pull request recorded");
+  expect(publicationLabel({ ...pub, status: "rolled_back", payload: { rollback: { action: "revert_pr" } } })).toBe("Revert PR requested");
+  expect(publicationLabel({ ...pub, adapterType: "webhook" })).toBe("Delivery accepted");
 });

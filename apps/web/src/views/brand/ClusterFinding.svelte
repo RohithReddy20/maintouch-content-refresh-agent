@@ -25,10 +25,10 @@
     >
     <span class="topic">“{cluster.topic}”</span>
     <span class="pages num">{int(cluster.urls.length)} pages</span>
-    <span class="keep"><span class="muted">Keep</span> {pathOf(cluster.primaryUrl)}</span>
+    <span class="keep"><span class="muted">Compare</span> {pathOf(cluster.primaryUrl)}</span>
     <span class="how">
       {#if strength === "run"}
-        <StatusMark tone="bad">Confirmed by a refresh run</StatusMark>
+        <StatusMark tone="review">Draft query overlap</StatusMark>
       {:else}
         <StatusMark tone="review">Titles overlap only</StatusMark>
       {/if}
@@ -40,15 +40,15 @@
       <p class="rec">{cluster.recommendation}</p>
       <dl>
         <div>
-          <dt>Keep</dt>
+          <dt>Compare</dt>
           <dd>
             <ExternalLink href={cluster.primaryUrl}>{pathOf(cluster.primaryUrl)}</ExternalLink>
-            <span class="muted">Why this one: {cluster.primaryBasis}.</span>
+            <span class="muted">{cluster.primaryBasis}.</span>
           </dd>
         </div>
         {#if others.length}
           <div>
-            <dt>Merge or re-target</dt>
+            <dt>Other pages</dt>
             <dd>
               <ul class="links">
                 {#each others as url (url)}<li><ExternalLink href={url}>{pathOf(url)}</ExternalLink></li>{/each}
@@ -64,6 +64,18 @@
             </ul>
           </dd>
         </div>
+        {#if cluster.observedQueries?.length}
+          <div>
+            <dt>Shared searches</dt>
+            <dd>
+              <ul class="links">
+                {#each cluster.observedQueries as row (row.query)}
+                  <li>“{row.query}” · {row.urls.map(pathOf).join(", ")}</li>
+                {/each}
+              </ul>
+            </dd>
+          </div>
+        {/if}
         {#if cluster.runIds.length}
           <div>
             <dt>Refresh runs</dt>

@@ -24,7 +24,7 @@
 
   const clicks = $derived(gsc ? change(gsc.firstWindow.clicks, gsc.lastWindow.clicks) : null);
   const impressions = $derived(gsc ? change(gsc.firstWindow.impressions, gsc.lastWindow.impressions) : null);
-  const span = $derived(gsc ? `${windowLabel(gsc.lastWindow)} against ${windowLabel(gsc.firstWindow)}` : "");
+  const span = $derived(gsc ? `${windowLabel(gsc.lastWindow)} against the four-week average for ${windowLabel(gsc.firstWindow)}` : "");
 </script>
 
 {#if page.error && !page.data}
@@ -33,6 +33,8 @@
   <span class="quiet" role="status">Loading…</span>
 {:else if gsc === null}
   <span class="quiet">No search data</span>
+{:else if gsc.comparable === false}
+  <span class="quiet">Incomplete weekly data</span>
 {:else}
   <div class="trend" title={span}>
     <span class="line">

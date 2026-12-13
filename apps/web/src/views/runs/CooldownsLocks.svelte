@@ -12,12 +12,12 @@
   const uid = $props.id();
 
   const cd = $derived(c.cooldowns.data);
-  // In-cooldown pages first (soonest eligible first), then recently published pages that are eligible again.
+  // Show active cooldowns first, then eligible pages ordered by their most recent assessment or publication.
   const rows = $derived(
     [...(cd?.items ?? [])].sort(
       (a, b) =>
         Number(b.inCooldown) - Number(a.inCooldown) ||
-        (a.inCooldown ? (a.cooldownEndsAt ?? "").localeCompare(b.cooldownEndsAt ?? "") : (b.lastPublishedAt ?? "").localeCompare(a.lastPublishedAt ?? "")),
+        (a.inCooldown ? (a.cooldownEndsAt ?? "").localeCompare(b.cooldownEndsAt ?? "") : (b.cooldownEndsAt ?? "").localeCompare(a.cooldownEndsAt ?? "")),
     ),
   );
   const stateWord = (s: string) => (s === "awaiting_approval" ? "Awaiting approval" : humanize(s));
@@ -26,7 +26,7 @@
 <section class="r-section" aria-labelledby="{uid}-h">
   <header class="r-head">
     <h2 id="{uid}-h">Why a page can't be refreshed</h2>
-    <p class="r-sub">The guard skips a page during its publish cooldown and while another run holds it.</p>
+    <p class="r-sub">The guard skips pages in cooldown or held by an active run.</p>
   </header>
 
   <div class="r-surface">
@@ -37,7 +37,7 @@
       {:else if !c.runs.data}
         <Loading label="Loading run locks" lines={2} />
       {:else if c.locks.length === 0}
-        <p class="empty">No page is held by a run, so every page without a cooldown or content lock can be refreshed.</p>
+        <p class="empty">No active run holds a page in this website.</p>
       {:else}
         <table class="data stack">
           <thead>
@@ -66,20 +66,20 @@
     </section>
 
     <section class="part" aria-labelledby="{uid}-cool">
-      <h3 id="{uid}-cool">Publish cooldown {#if cd}<span class="r-note">{plural(cd.cooldownDays, "day")} after each publish</span>{/if}</h3>
+      <h3 id="{uid}-cool">Refresh cooldown {#if cd}<span class="r-note">{plural(cd.cooldownDays, "day")} after publication or a no-change assessment</span>{/if}</h3>
       {#if c.cooldowns.error && !cd}
         <ErrorNotice error={c.cooldowns.error} retry={c.cooldowns.load} />
       {:else if !cd}
         <Loading label="Loading cooldowns" lines={2} />
       {:else if rows.length === 0}
         <p class="empty">
-          No page is in cooldown because nothing has been published yet. A page rests for {plural(cd.cooldownDays, "day")} after a refresh publishes;
-          refreshing one specific page can override that.
+          No pages have a recorded cooldown. A publication or a no-change assessment starts a {cd.cooldownDays}-day cooldown.
+          You can override it when refreshing a specific page.
         </p>
       {:else}
         <table class="data stack">
           <thead>
-            <tr><th>Page</th><th>Status</th><th>Last published</th><th>Eligible again</th></tr>
+            <tr><th>Page</th><th>Status</th><th>Cooldown started</th><th>Eligible again</th></tr>
           </thead>
           <tbody>
             {#each rows as p (p.pageId)}
@@ -92,13 +92,19 @@
                     <span class="r-state"><StatusMark tone="ok" />Eligible</span>
                   {/if}
                 </td>
-                <td class="num nowrap" data-label="Last published">{dateTime(p.lastPublishedAt)}</td>
+                <td data-label="Cooldown started">
+                  {#if p.lastNoChangeAt && (!p.lastPublishedAt || p.lastNoChangeAt > p.lastPublishedAt)}
+                    No edit proposed <span class="num">{dateTime(p.lastNoChangeAt)}</span>
+                  {:else}
+                    Published <span class="num">{dateTime(p.lastPublishedAt)}</span>
+                  {/if}
+                </td>
                 <td class="num nowrap" data-label="Eligible again">{p.inCooldown ? dateTime(p.cooldownEndsAt) : "Now"}</td>
               </tr>
             {/each}
           </tbody>
         </table>
-        <p class="r-note foot">{cd.active} of {plural(rows.length, "published page")} in cooldown.</p>
+        <p class="r-note foot">{cd.active} of {plural(rows.length, "page")} in cooldown.</p>
       {/if}
       {#if cd && cd.overrides.length}
         <div class="fold">

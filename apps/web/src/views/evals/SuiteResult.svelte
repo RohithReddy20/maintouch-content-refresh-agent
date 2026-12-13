@@ -19,12 +19,16 @@
 <div class="result" data-testid={testid} data-passed={run.passed} data-suite-run-id={run.id}>
   <header>
     <p class="sum">
-      <Badge tone={run.passed ? "ok" : "bad"}>{run.passed ? "Passed" : "Failed"}</Badge>
+      {#if lines.every((line) => line.state === "skipped")}
+            <Badge>Untested</Badge>
+          {:else}
+            <Badge tone={run.passed ? "ok" : "bad"}>{run.passed ? "Passed" : "Failed"}</Badge>
+          {/if}
       <span>{passSummary(lines)}</span>
       <PixelStrip cells={lines.map((l) => ({ tone: STATE[l.state].px }))} label={lines.map((l) => `${l.label} ${l.state}`).join(", ")} />
     </p>
     <p class="meta">
-      Took <span class="num">{duration(run.durationMs)}</span> and spent <span class="num">{usd(run.costUsd)}</span> on LLM calls,
+      Took <span class="num">{duration(run.durationMs)}</span> with <span class="num">{usd(run.costUsd)}</span> in recorded model usage,
       <time datetime={run.createdAt} title={dateTime(run.createdAt)}>{relTime(run.createdAt)}</time>.
     </p>
   </header>

@@ -30,7 +30,7 @@
   // Static label: aria-expanded carries the open or closed state.
   const aria = $derived(
     `Prompt ${promptIndex}, ${engineLabel}: named in ${cell.mentions} of ${cell.okRuns} answers, ` +
-      `domain cited in ${cell.cited}` +
+      `domain appears in ${cell.cited}` +
       (errored > 0 ? `, ${errored} failed` : "") +
       `. Answers`,
   );
@@ -59,7 +59,7 @@
     {/if}
   </span>
   <span class="meta">
-    <span>Domain cited in <span class="num">{cell.cited}</span></span>
+    <span>Domain appears in <span class="num">{cell.cited}</span></span>
     {#if errored > 0}<span class="bad-text"><span class="num">{errored}</span> failed</span>{/if}
     {#if cell.fallbackRuns > 0}<span><span class="num">{cell.fallbackRuns}</span> by fallback</span>{/if}
   </span>

@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import { ApiError, errorMessage, getPriorities, listPages, startCrawl, startRefresh } from "$lib/api";
   import { dateTime, humanize, pathOf, plural, relTime } from "$lib/format";
   import { resource } from "$lib/resource.svelte";
+  import { workspace } from "$lib/workspace.svelte";
   import { router } from "$lib/router.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
@@ -23,6 +25,7 @@
 
   const awaiting = $derived(c.runList.filter((r) => r.state === "awaiting_approval").length);
   const executing = $derived(c.locks.filter((r) => r.state !== "awaiting_approval").length);
+  const coverage = $derived(workspace.current?.crawlCoverage);
   const crawlStale = $derived(c.health.data ? c.health.data.crawl.stale : false);
   /** The one orange button on this panel, if any (DESIGN_PLAN §2: orange means your move). */
   const move = $derived(c.health.data && c.runs.data ? triggerMove({ crawlStale, awaiting, executing }) : null);
@@ -56,7 +59,7 @@
 
   /* ---------------- refresh ---------------- */
 
-  let refreshMode = $state<"top" | "page">("top");
+  let refreshMode = $state<"top" | "page">(untrack(() => router.query.target === "page" ? "page" : "top"));
   let topN = $state<"1" | "2" | "3" | "4" | "5">("1");
   const topCount = $derived(Number(topN));
   let pageInput = $state("");
@@ -75,24 +78,28 @@
   });
 
   // A typed URL or path resolves to a crawled page, with the guard-relevant flags shown before anything starts.
-  const target = $derived(parsePageTarget(pageInput));
+  const target = $derived(parsePageTarget(pageInput, workspace.current?.siteUrl));
   const resolved = resource(async (signal) => {
     const t = target;
-    if (!t || t.kind !== "path") return null;
-    const res = await listPages(c.ws, { q: t.path, limit: 25 }, signal);
-    return { path: t.path, page: res.items.find((p) => p.path === t.path) ?? null };
+    const path = t?.kind === "path" ? t.path : "";
+    const res = await listPages(c.ws, { q: path || undefined, limit: 25 }, signal);
+    return { path, page: res.items.find((p) => p.path === path) ?? null, options: res.items };
   });
   $effect(() => {
     const t = target;
-    if (refreshMode !== "page" || !t || t.kind !== "path") return;
+    if (refreshMode !== "page" || t?.kind === "id") return;
     const timer = setTimeout(() => void resolved.load(), 300);
     return () => clearTimeout(timer);
   });
   const match = $derived(target?.kind === "path" && resolved.data?.path === target.path ? resolved.data : null);
+  const blockedPage = $derived(match && (!match.page || match.page.locked || match.page.activeRun || (match.page.inCooldown && !overrideCooldown)));
+  const unavailableTarget = $derived(refreshMode === "top" ? preview.data?.selected.length === 0 : !target || !!blockedPage);
+  let disposed = false;
+  onDestroy(() => { disposed = true; resolved.abort(); preview.abort(); });
 
   async function submitRefresh(e: SubmitEvent) {
     e.preventDefault();
-    if (refreshBusy) return;
+    if (refreshBusy || unavailableTarget) return;
     refreshError = null;
     refreshResult = null;
     let body: Parameters<typeof startRefresh>[1];
@@ -111,7 +118,9 @@
         refreshBusy = true;
         const found = match ?? (await resolved.load().then(() => (resolved.data?.path === t.path ? resolved.data : null)));
         refreshBusy = false;
+        if (disposed) return;
         if (!found?.page) {
+          if (resolved.error) { refreshError = feedbackOf(resolved.error); return; }
           refreshError = {
             title: `No crawled page at ${t.path}`,
             lines: [],
@@ -119,6 +128,7 @@
           };
           return;
         }
+        if (found.page.locked || found.page.activeRun || (found.page.inCooldown && !overrideCooldown)) return;
         pageId = found.page.id;
       }
       body = overrideCooldown ? { pageId, overrideCooldown: true } : { pageId };
@@ -126,6 +136,7 @@
     refreshBusy = true;
     try {
       const res = await startRefresh(c.ws, body);
+      if (disposed) return;
       refreshResult = res;
       const first = res.started[0];
       if (first) c.selectRun(first.runId);
@@ -200,7 +211,7 @@
       {#if crawlMode === "urls"}
         <label class="field">
           <span>URLs or paths on this site, one per line</span>
-          <textarea rows="3" bind:value={crawlText} placeholder="/pricing&#10;https://example.com/blogs/a-post" spellcheck="false"></textarea>
+          <textarea rows="3" bind:value={crawlText} placeholder="/pricing&#10;https://example.com/guides/getting-started" spellcheck="false"></textarea>
           <span class="r-note" class:over={crawlUrls.length > MAX_CRAWL_URLS}>
             {plural(crawlUrls.length, "URL")}{crawlUrls.length > MAX_CRAWL_URLS ? `; the limit is ${MAX_CRAWL_URLS}` : ""}
           </span>
@@ -210,11 +221,14 @@
         <li>
           {crawlMode === "urls"
             ? "Fetches only these pages, politely and within robots.txt."
-            : "Fetches every page in the sitemap, politely and within robots.txt. Takes a few minutes."}
+            : "Reads public pages from the sitemap within the crawl limits and robots.txt rules."}
         </li>
         <li>Spends no LLM budget and changes nothing on the site.</li>
         <li>
           {#if lastCrawlAt}Last crawl {relTime(lastCrawlAt)}{crawlStale ? ", which is stale: refreshes may draft against old text." : "."}{:else}This site has never been crawled.{/if}
+          {#if coverage}
+            <br />Latest scan · {coverage.stored} of {coverage.discovered} imported · {coverage.failed} failed · {coverage.blocked} blocked · {coverage.omitted} over limit
+          {/if}
         </li>
       </ul>
       <div class="go">
@@ -241,7 +255,7 @@
 
     <form class="trigger" onsubmit={submitRefresh} aria-labelledby="{uid}-refresh">
       <div class="row">
-        <h3 id="{uid}-refresh">Refresh</h3>
+        <h3 id="runs-refresh-trigger" tabindex="-1"><span id="{uid}-refresh">Refresh</span></h3>
         <Segmented
           label="Refresh target"
           options={[
@@ -269,12 +283,18 @@
                 {/each}
               </ol>
               {#if preview.data.selected.length < topCount}
-                <p class="r-note">Only {plural(preview.data.selected.length, "page")} {preview.data.selected.length === 1 ? "is" : "are"} eligible; the rest are locked, in cooldown or already running.</p>
+                <p class="r-note">Only {plural(preview.data.selected.length, "page")} {preview.data.selected.length === 1 ? "is" : "are"} eligible. See the page ranking for exclusions.</p>
               {/if}
             {:else}
-              <p class="r-note">No page is eligible right now: every candidate is locked, in cooldown or already running.</p>
+              <p class="r-note">
+                {#if preview.data.ranked.some((r) => r.breakdown.exclusionReasons.includes("insufficient_evidence"))}
+                  No batch is ready. Some pages lack a clear search or AI visibility signal. Choose Specific page to assess one manually.
+                {:else if preview.data.ranked.length}The ranked pages are currently excluded. <a href={router.href("aeo", null, { section: "priorities" })}>See why in AEO &amp; priorities</a>.
+                {:else}No editorial pages are ranked yet. Choose Specific page to inspect a crawled page.{/if}
+              </p>
+              <Button size="sm" busy={preview.loading} onclick={preview.load}>Recheck ranking</Button>
             {/if}
-            <p class="r-note">Search Console source: {preview.data.gscModeLabel}.</p>
+            <p class="r-note">Selected search mode · {preview.data.gscModeLabel}</p>
           {:else}
             <p class="r-note">Asking the prioritizer…</p>
           {/if}
@@ -282,9 +302,16 @@
       {:else}
         <label class="field">
           <span>Page id, URL or path</span>
-          <input type="text" bind:value={pageInput} placeholder="/blogs/a-post" spellcheck="false" autocomplete="off" />
+          <input type="text" bind:value={pageInput} list="{uid}-pages" placeholder="Choose a crawled page or enter its path" spellcheck="false" autocomplete="off" />
+          <datalist id="{uid}-pages">
+            {#each resolved.data?.options ?? [] as option (option.id)}
+              <option value={option.path}>{option.title || option.path}</option>
+            {/each}
+          </datalist>
         </label>
-        {#if target?.kind === "path"}
+        {#if pageInput.trim() && !target}
+          <p class="r-err">Use a page from {workspace.current?.siteUrl} or enter its path.</p>
+        {:else if target?.kind === "path"}
           <div class="preflight" aria-live="polite">
             {#if match}
               {#if match.page}
@@ -308,24 +335,22 @@
         {/if}
         <label class="check">
           <input type="checkbox" bind:checked={overrideCooldown} />
-          Override the publish cooldown for this page
+          Override the refresh cooldown for this page
         </label>
       {/if}
 
       <ul class="consequences">
         <li>
-          Crawls, prioritizes, drafts edits, verifies every claim and has a judge score the draft, for {plural(runsToStart, "page")}.
+          Assesses up to {plural(runsToStart, "page")}. The agent explains when no change is needed and verifies any edits it proposes.
         </li>
         <li>
-          Spends real LLM budget:
+          Uses your configured model account. API credentials can incur usage charges.
           {#if avg}
-            about <span class="num">{usd2(avg.avgUsd)}</span> per page, the average of {plural(avg.runs, "refresh run")} in the cost ledger{#if runsToStart > 1}, so
-              about <span class="num">{usd2(avg.avgUsd * runsToStart)}</span> for {runsToStart}{/if}.
-          {:else}
-            a few dollars per page.
+            Prior runs averaged <span class="num">{usd2(avg.avgUsd)}</span> in usage value per page, including estimates, across {plural(avg.runs, "refresh run")}{#if runsToStart > 1},
+              about <span class="num">{usd2(avg.avgUsd * runsToStart)}</span> for {runsToStart} pages{/if}.
           {/if}
         </li>
-        <li>Stops at your approval. Nothing publishes on its own.</li>
+        <li>You review proposed edits before publishing.</li>
       </ul>
 
       <div class="go">
@@ -333,7 +358,7 @@
           type="submit"
           variant={move === "refresh" ? "primary" : "secondary"}
           busy={refreshBusy}
-          disabled={refreshMode === "page" && !target}
+          disabled={unavailableTarget}
           data-testid="refresh-start"
         >
           {runsToStart > 1 ? `Refresh ${runsToStart} pages` : "Refresh 1 page"}

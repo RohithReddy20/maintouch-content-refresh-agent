@@ -129,7 +129,7 @@
 <Section
   id="rounds"
   {title}
-  lede="Frozen eval snapshots. Each round drafted the same pages afresh with its own prompt, then the judge and the gate scored them."
+  lede="These benchmark rounds are shared across websites. Each round drafted the same reference pages with its own prompt, then the judge and the gate scored them."
 >
   {#snippet meta()}
     {#if latest?.generatedAt}Latest snapshot {dateTime(latest.generatedAt)}{/if}
@@ -235,10 +235,10 @@
         {/if}
       </div>
 
-      <aside class="caveats" aria-labelledby="rounds-caveats">
+      <section class="caveats" aria-labelledby="rounds-caveats">
         <h3 id="rounds-caveats">Read with care</h3>
         {@render caveats()}
-      </aside>
+      </section>
     </div>
 
     <div class="caveats-fold">

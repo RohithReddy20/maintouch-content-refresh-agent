@@ -9,6 +9,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
+  import SectionNav from "$lib/ui/SectionNav.svelte";
   import PageHeader from "$lib/ui/PageHeader.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import AeoHero from "./AeoHero.svelte";
@@ -16,6 +17,7 @@
   import { engineColumns, samplesBySlot, shortId, slotOrder } from "./aeo";
   import CompetitorPanel from "./CompetitorPanel.svelte";
   import GscSourceControl from "./GscSourceControl.svelte";
+  import ProbeControl from "./ProbeControl.svelte";
   import PriorityTable from "./PriorityTable.svelte";
 
   const GSC_SYNC_QUEUE = "gsc-sync";
@@ -35,6 +37,7 @@
       return null;
     }
   });
+  const section = $derived(router.query.section === "priorities" ? "priorities" : "answers");
   const batchParam = $derived(router.query.batch || undefined);
   // Same cap the weekly schedule passes to the prioritizer, so "selected" is what the next batch would refresh.
   const limit = $derived(Math.min(50, Math.max(1, workspace.current?.schedule.maxRuns ?? 5)));
@@ -59,7 +62,7 @@
       timer = setTimeout(() => priorities.load(), 600);
     };
     // Guards change when a run starts or ends, a page publishes or rolls back, a crawl lands or the brand profile changes.
-    const offRuns = live.subscribe(["run.created", "run.state", "publication", "rollback", "crawl", "rule.decided"], (e) => {
+    const offRuns = live.subscribe(["run.created", "run.state", "publication", "rollback", "crawl", "brand.changed", "rule.decided"], (e) => {
       if (e?.type === "run.state" && !TERMINAL_RUN_STATES.includes(e.to)) return;
       if (e?.type === "crawl" && e.status === "started") return;
       prioritiesSoon();
@@ -70,7 +73,15 @@
         aeo.load();
         return;
       }
-      if (e.type === "health") gsc.load();
+      if (e.type === "health") {
+        const previous = gsc.data?.connectionVersion;
+        void gsc.load().then(() => {
+          if (previous !== gsc.data?.connectionVersion) {
+            prioritiesSoon();
+            void workspace.reload();
+          }
+        });
+      }
       if (e.type === "job" && e.queue === GSC_SYNC_QUEUE) {
         gsc.load();
         if (e.status === "completed") prioritiesSoon();
@@ -89,12 +100,20 @@
     void workspace.reload();
   }
 
+  function refreshProbeResults(batchId: string) {
+    // A background probe can finish while someone is reading an older batch.
+    if (batchParam && batchParam !== batchId) return;
+    if (batchParam === batchId) void aeo.load();
+    else router.setQuery({ batch: batchId });
+    void priorities.load();
+  }
+
   const summary = $derived(aeo.data?.summary ?? null);
   const latestBatchId = $derived(aeo.data?.batches[0]?.batchId ?? null);
   const columns = $derived(
     aeo.data && summary ? engineColumns(slotOrder(aeo.data.matrix), summary.engineSlots, samplesBySlot(aeo.data.matrix)) : [],
   );
-  const sourceWords = (mode: string) => (mode === "live_oauth" ? "live Search Console" : "fixture replay");
+  const sourceWords = (mode: string) => (mode === "live_oauth" ? "live Search Console" : "sample");
 
   const maxStaleness = $derived(priorities.data ? Math.max(0, ...priorities.data.ranked.map((r) => r.breakdown.staleness)) : null);
 </script>
@@ -121,62 +140,72 @@
   <section class="view" data-testid="view-aeo">
     <PageHeader
       title="AEO & priorities"
-      lede="How often answer engines name {brand} when buyers ask, who they name instead, and which pages to refresh next."
-      actions={aeo.data && aeo.data.batches.length > 1 ? batchPicker : undefined}
+      lede="See when AI answers mention {brand}, which other sites come up, and which pages to refresh next."
+      actions={section === "answers" && aeo.data && aeo.data.batches.length > 1 ? batchPicker : undefined}
     />
 
-    {#if aeo.error && !aeo.data}
-      <div class="stack">
-        <ErrorNotice error={aeo.error} retry={aeo.load} />
-        {#if batchParam}
-          <p><Button size="sm" onclick={() => router.setQuery({ batch: null })}>Show the latest batch</Button></p>
-        {/if}
-      </div>
-    {:else if aeo.data && (!aeo.data.batchId || !summary)}
-      <EmptyState title="No answer-engine probes yet">Run <code>pnpm m1:run</code> to probe answer engines, then come back.</EmptyState>
-    {:else if aeo.data && summary}
-      <div class="aeo">
-        <div class="hero-area">
-          <AeoHero data={aeo.data} {summary} {columns} {brand} {brandDomain} />
-          {#if aeo.error}<ErrorNotice error={aeo.error} retry={aeo.load} />{/if}
+    <SectionNav label="Page signals" active={section} links={[
+      { id: "answers", label: "AI visibility" },
+      { id: "priorities", label: "Page priorities" },
+    ]} />
+    <div hidden={section !== "answers"} class="answers">
+      <ProbeControl {ws} displayedBatch={aeo.data?.batchId ?? null} onresults={refreshProbeResults} />
+
+      {#if aeo.error && !aeo.data}
+        <div class="stack">
+          <ErrorNotice error={aeo.error} retry={aeo.load} />
+          {#if batchParam}
+            <p><Button size="sm" onclick={() => router.setQuery({ batch: null })}>Show the latest batch</Button></p>
+          {/if}
         </div>
+      {:else if aeo.data && summary}
+        <div class="aeo">
+          <div class="hero-area">
+            <AeoHero data={aeo.data} {summary} {columns} {brand} {brandDomain} />
+            {#if aeo.error}<ErrorNotice error={aeo.error} retry={aeo.load} />{/if}
+          </div>
 
-        <aside class="side">
-          <CompetitorPanel {summary} {brand} {brandDomain} />
-        </aside>
+          <div class="side">
+            <CompetitorPanel {summary} {brand} {brandDomain} />
+          </div>
 
-        <section class="matrix-area" aria-labelledby="matrix-h">
-          <header class="sec-head">
-            <h2 id="matrix-h">Buyer prompts by engine</h2>
-            <p class="sec-lede">
-              Each square is one sampled answer: filled when it names {brand}, hollow when it doesn't. Open a cell to read the
-              answers behind it.
-            </p>
-          </header>
-          <AeoMatrix rows={aeo.data.matrix} {columns} totals={summary} {brand} {brandDomain} />
-        </section>
-      </div>
-    {/if}
+          <section class="matrix-area" aria-labelledby="matrix-h">
+            <header class="sec-head">
+              <h2 id="matrix-h">Audience questions by engine</h2>
+              <p class="sec-lede">
+                Each square is one sampled answer: filled when it names {brand}, hollow when it doesn't. Open a cell to read the
+                answers behind it.
+              </p>
+            </header>
+            <AeoMatrix rows={aeo.data.matrix} {columns} totals={summary} {brand} {brandDomain} />
+          </section>
+        </div>
+      {/if}
 
-    <section class="priorities" aria-labelledby="prio-h">
+    </div>
+
+    <section hidden={section !== "priorities"} class="priorities" aria-labelledby="prio-h">
       <header class="sec-head">
         <h2 id="prio-h">Refresh priorities</h2>
         {#if priorities.data}
           {@const p = priorities.data}
+          {@const trafficRows = gsc.data?.rowsBySource[p.gscMode]}
           <p class="sec-lede">
-            A dry run: nothing is queued. Pages are ranked by what a refresh could win back, and the top
-            <span class="num">{p.limit}</span> eligible pages are what the weekly schedule would refresh next.
+            {workspace.current?.schedule.enabled ? "Weekly scheduling is on." : "Weekly scheduling is off."}
+            This ranking estimates which pages merit review. It can select up to <span class="num">{p.limit}</span> pages.
           </p>
           <p class="sec-meta">
-            Ranked {relTime(p.generatedAt)}{p.cached ? " from cache" : ""} with {sourceWords(p.gscMode)} search data and AEO batch
-            <span class="mono">{shortId(p.aeoBatchId)}</span> across <span class="num">{p.aeoPromptsUsed}</span> buyer prompts.
+            Ranked {relTime(p.generatedAt)}{p.cached ? " from cache" : ""}.
+            {#if p.warnings.some(w => w.startsWith("Search data needs"))}Traffic shown here is historical.{:else if trafficRows === 0}Traffic signals are unavailable for this website.{:else if trafficRows}Traffic signals use {sourceWords(p.gscMode)} data.{/if}
+            {#if p.aeoBatchId}AI visibility uses batch <span class="mono">{shortId(p.aeoBatchId)}</span> across <span class="num">{p.aeoPromptsUsed}</span> questions.{/if}
             A refreshed page cools down for <span class="num">{p.cooldownDays}</span> days.
             {#if priorities.loading}<span role="status">Updating…</span>{/if}
           </p>
         {/if}
       </header>
 
-      <div class="gsc">
+      <details class="gsc" open={router.query.source === "open" || !!gsc.error}>
+        <summary>Search Console and data source</summary>
         {#if gsc.data}
           <GscSourceControl {ws} status={gsc.data} onmodechanged={onModeChanged} />
           {#if gsc.error}<ErrorNotice error={gsc.error} retry={gsc.load} />{/if}
@@ -185,15 +214,17 @@
         {:else}
           <Loading label="Loading Search Console status" lines={2} />
         {/if}
-      </div>
+      </details>
 
       {#if priorities.error && !priorities.data}
         <ErrorNotice error={priorities.error} retry={priorities.load} />
       {:else if !priorities.data}
         <Loading label="Ranking pages" />
       {:else if priorities.data.ranked.length === 0}
-        <EmptyState title="No blog pages to rank">
-          Start a crawl from Runs and reliability, or run <code>pnpm m1:run</code>, then come back.
+        <EmptyState title="No editorial pages to rank yet">
+          Articles, guides, documentation and research pages are eligible for automatic selection.
+          <a href={router.href("runs", null, { action: "crawl" })}>Crawl more pages</a> or
+          <a href={router.href("aeo", null, { section: "priorities", draft: "pick" })}>select a page manually</a>.
         </EmptyState>
       {:else}
         {@const p = priorities.data}
@@ -218,11 +249,12 @@
 {/if}
 
 <style>
+  .answers { display: grid; gap: var(--s-6); grid-template-columns: minmax(0, 1fr); }
   .view {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-7);
+    gap: var(--s-5);
     max-width: 90rem;
     padding: var(--s-7) var(--s-7) var(--s-8);
   }
@@ -274,8 +306,16 @@
     display: grid;
     gap: var(--s-4);
     min-width: 0;
-    padding-top: var(--s-6);
-    border-top: 1px solid var(--line);
+  }
+  .gsc summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-weight: 550;
+    color: var(--text-2);
+    border-block: 1px solid var(--line);
+  }
+  .gsc[open] summary {
+    margin-bottom: var(--s-4);
   }
   @media (max-width: 1279px) {
     .aeo {
@@ -310,8 +350,16 @@
     display: grid;
     gap: var(--s-5);
     min-width: 0;
-    padding-top: var(--s-6);
-    border-top: 1px solid var(--line);
+  }
+  .gsc summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-weight: 550;
+    color: var(--text-2);
+    border-block: 1px solid var(--line);
+  }
+  .gsc[open] summary {
+    margin-bottom: var(--s-4);
   }
   .notes {
     display: grid;

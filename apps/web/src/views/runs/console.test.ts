@@ -196,6 +196,7 @@ describe("locks", () => {
       { id: "3", state: "drafting" as const },
       { id: "4", state: "rejected" as const },
       { id: "5", state: "failed" as const },
+      { id: "6", state: "no_changes" as const },
     ];
     expect(activeLocks(runs).map((r) => r.id)).toEqual(["1", "3"]);
   });
@@ -218,6 +219,10 @@ describe("triggers", () => {
     expect(parsePageTarget("blogs/x")).toEqual({ kind: "path", path: "/blogs/x" });
     expect(parsePageTarget("https://maintouch.com")).toEqual({ kind: "path", path: "/" });
     expect(parsePageTarget("  ")).toBeNull();
+    expect(parsePageTarget("https://site.example/blog/x", "https://site.example")).toEqual({ kind: "path", path: "/blog/x" });
+    expect(parsePageTarget("https://other.example/blog/x", "https://site.example")).toBeNull();
+    expect(parsePageTarget("//other.example/blog/x", "https://site.example")).toBeNull();
+    expect(parsePageTarget("file:///etc/example", "https://site.example")).toBeNull();
   });
 
   it("explains guard refusals with their specific reasons", () => {
@@ -248,7 +253,7 @@ describe("triggers", () => {
       "This page already has an active run",
     );
     expect(guardFeedback({ status: 409, code: "no_candidates", message: "m", details: { warnings: ["w1"] } }).lines).toEqual(["w1"]);
-    expect(guardFeedback({ status: 503, code: "worker_unavailable", message: "engine off" }).title).toBe("The worker isn't running");
+    expect(guardFeedback({ status: 503, code: "worker_unavailable", message: "engine off" }).title).toBe("The job queue is unavailable");
     expect(guardFeedback({ status: 400, code: "invalid_urls", message: "off-site URL" }).lines).toEqual(["off-site URL"]);
     expect(
       guardFeedback({ status: 400, code: "validation_error", message: "invalid request", details: [{ path: "urls", message: "Too big" }] })
@@ -375,7 +380,7 @@ describe("health sentence", () => {
       ],
       now,
     });
-    expect(s).toBe("The worker isn't picking up jobs, 3 runs failed in the last 7 days, 1 job ran out of retries and the last crawl was 2 weeks ago.");
+    expect(s).toBe("3 runs failed in the last 7 days, 1 job ran out of retries and the last crawl was 2 weeks ago.");
   });
 
   it("says when the worker is off or the site was never crawled", () => {
@@ -385,10 +390,11 @@ describe("health sentence", () => {
   });
 
   it("explains each alert's impact and where it gets fixed", () => {
-    expect(alertImpact({ kind: "offer_copy_contradiction", severity: "warning", evidence: { affectedPages: 40 } })).toMatch(/^40 pages advertise/);
+    expect(alertImpact({ kind: "offer_copy_contradiction", severity: "warning", evidence: { affectedPages: 40 } })).toMatch(/^40 pages with offers to check/);
     expect(alertImpact({ kind: "cannibalization_cluster", severity: "warning" }, 10)).toMatch(/^10 groups of pages/);
     expect(alertImpact({ kind: "runs_failed", severity: "warning", evidence: { total: 1 } })).toBe("1 page wasn't refreshed because its run failed.");
     expect(alertImpact({ kind: "unknown", severity: "info" })).toBeNull();
+    expect(alertImpact({ kind: "gsc_fixture_mode", severity: "info", evidence: { rowsBySource: { fixture_replay: 0 } } })).toContain("until search traffic is imported");
     expect(alertFixView("cannibalization_cluster")?.view).toBe("brand");
     expect(alertFixView("gsc_fixture_mode")?.view).toBe("aeo");
     expect(alertFixView("crawl_stale")).toBeNull();

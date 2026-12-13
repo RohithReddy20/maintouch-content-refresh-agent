@@ -25,9 +25,11 @@
   /** Which round each golden case was pinned from: its run is one of that round's runs, or (in a cloned workspace, whose
    *  runs have new ids) the round drafted with the same prompt version. */
   const roundRuns = $derived(new Map((data.rounds.data?.rounds ?? []).flatMap((r) => r.runIds.map((id) => [id, r.index] as const))));
-  const roundPrompts = $derived(new Map((data.rounds.data?.rounds ?? []).flatMap((r) => (r.promptVersion ? [[r.promptVersion, r.index] as const] : []))));
+  const roundPrompts = $derived(new Map((data.rounds.data?.rounds ?? []).flatMap((r) =>
+    r.perPage.map((p) => [JSON.stringify([r.promptVersion, p.url]), r.index] as const),
+  )));
   const roundOf = (c: Extract<EvalCase, { kind: "golden" }>): number | null =>
-    (c.refreshRunId ? roundRuns.get(c.refreshRunId) : undefined) ?? roundPrompts.get(c.input.promptVersion) ?? null;
+    (c.refreshRunId ? roundRuns.get(c.refreshRunId) : undefined) ?? roundPrompts.get(JSON.stringify([c.input.promptVersion, c.pageUrl ?? c.input.pageUrl])) ?? null;
 
   function byCase<T extends { caseId: string }>(rows: T[] | undefined, at: string | undefined): Map<string, { result: T; at: string }> {
     return new Map(at ? (rows ?? []).map((r) => [r.caseId, { result: r, at }]) : []);

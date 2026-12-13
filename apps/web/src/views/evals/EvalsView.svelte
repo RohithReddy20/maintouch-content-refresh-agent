@@ -1,6 +1,7 @@
 <script lang="ts">
   import { live } from "$lib/sse.svelte";
-  import Button from "$lib/ui/Button.svelte";
+  import { router } from "$lib/router.svelte";
+  import SectionNav from "$lib/ui/SectionNav.svelte";
   import PageHeader from "$lib/ui/PageHeader.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import CasesSection from "./CasesSection.svelte";
@@ -49,31 +50,29 @@
 
   const ready = $derived(!data.rounds.pending && !data.cases.pending);
 
-  /** Jump to the run form and move focus there, so the next Tab lands on the first suite. No smooth scroll (R1). */
-  function jumpToRun() {
-    document.getElementById("run-evals")?.scrollIntoView({ block: "start" });
-    document.getElementById("run-evals-title")?.focus({ preventScroll: true });
-  }
+  const section = $derived(router.query.case || router.query.section === "cases" ? "cases" :
+    router.query.section === "benchmark" ? "benchmark" : "replay");
 </script>
 
 <div class="evals" data-testid={ready ? "view-evals" : undefined} aria-busy={!ready}>
-  <PageHeader
-    title="Evals"
-    lede="Where quality stands: how drafting rounds compare, whether the gate still catches bad edits, and which of your rejections now run as tests."
-  >
-    {#snippet actions()}
-      <Button variant="secondary" onclick={jumpToRun}>Run evals</Button>
-    {/snippet}
-  </PageHeader>
-
-  <ProofStrip {data} />
-  <RoundsSection {data} />
-  <NegativeControlsSection {data} />
-  <CasesSection {data} />
-  <RunEvalsSection {data} />
+  <PageHeader title="Evals" lede="Replay saved drafts against current rules or explore the separate reference benchmark." />
+  <SectionNav label="Evaluation sections" active={section} links={[
+    { id: "replay", label: "Replay drafts" },
+    { id: "cases", label: "Regression cases" },
+    { id: "benchmark", label: "Shared benchmark" },
+  ]} />
+  <ProofStrip {data} benchmark={section === "benchmark"} />
+  <div hidden={section !== "replay"}><RunEvalsSection {data} /></div>
+  {#if section === "benchmark"}
+    <RoundsSection {data} />
+    <NegativeControlsSection {data} />
+  {:else if section === "cases"}
+    <CasesSection {data} />
+  {/if}
 </div>
 
 <style>
+  .evals > :global(nav) { margin-top: var(--s-5); }
   .evals {
     /* Contains absolutely positioned descendants (visually-hidden text) inside main's scroller. */
     position: relative;

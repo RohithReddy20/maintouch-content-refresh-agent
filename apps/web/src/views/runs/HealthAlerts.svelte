@@ -59,11 +59,11 @@
 
   function brandFix(kind: string): string {
     return kind === "offer_copy_contradiction"
-      ? "Send one site-level fix to the pricing owner. Refreshes leave the offer copy alone until then."
-      : "Keep one page per topic, merge the others into it and redirect them.";
+      ? "Confirm the offer with the pricing owner and record the decision in Site problems."
+      : "Compare reader intent and check for shared searches in Search Console.";
   }
 
-  /** Jump to a section of this view without animation (R1): the crawl trigger or the dead-letter table. */
+  /** Jump to a section of this view without animation (R1): the dead-letter table. */
   function jumpTo(id: string) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -85,7 +85,7 @@
   <li data-testid="health-alert" data-alert-id={a.id} data-kind={a.kind} data-severity={a.severity}>
     <span>{a.title}</span>
     {#if a.kind === "cannibalization_cluster"}
-      <span class="r-note">Suggested page to keep: {pathOf(a.evidence.primaryUrl)}, {a.evidence.primaryBasis.replace(/\s*\(.*\)$/, "")}.</span>
+      <span class="r-note">Start the comparison with {pathOf(a.evidence.primaryUrl)}.</span>
     {/if}
   </li>
 {/snippet}
@@ -191,7 +191,7 @@
                 <dd>
                   {a.recommendation}
                   {#if a.kind === "crawl_stale"}
-                    <span class="fix-link"><button type="button" class="linkish" onclick={() => jumpTo("runs-crawl-trigger")}>Go to the crawl trigger</button></span>
+                    <span class="fix-link"><a href={router.href("runs", null, { action: "crawl" })}>Go to the crawl trigger</a></span>
                   {:else if a.kind === "jobs_dead_lettered" && c.reliability.data?.deadLetters?.length}
                     <span class="fix-link"><button type="button" class="linkish" onclick={() => jumpTo("runs-dead-letters")}>See the dead-lettered jobs</button></span>
                   {:else}

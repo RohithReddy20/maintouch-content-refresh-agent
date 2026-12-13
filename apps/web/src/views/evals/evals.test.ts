@@ -269,6 +269,9 @@ describe("suite runs", () => {
     expect(passSummary(suiteLines({ golden: summary.golden! }))).toBe("The suite passed");
     expect(passSummary(suiteLines({ golden: summary.golden!, invariants: summary.invariants! }))).toBe("All 2 suites passed");
     expect(passSummary([])).toBe("No suites ran");
+    expect(passSummary(suiteLines({ golden: { passed: true, cases: 0 }, invariants: { passed: true, hunks: 0 } })))
+      .toBe("No cases evaluated, 2 skipped");
+    expect(suiteLines({ invariants: { passed: false, hunks: 0, errors: 1 } })[0]!.state).toBe("failed");
   });
 
   it("expands the cases that made a suite fail", () => {

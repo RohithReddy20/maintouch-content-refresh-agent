@@ -25,7 +25,7 @@
 <Section
   id="findings"
   title="Site problems a refresh can't fix"
-  lede="Each one spans many pages, so it goes to an owner as one decision instead of page-by-page edits."
+  lede="Review offer terms and compare pages that may answer the same question. Decisions stay in this workspace."
 >
   {#if health.pending}
     <Loading label="Loading site problems" lines={4} />
@@ -37,26 +37,26 @@
     {/each}
 
     {#if offer}
-      <OfferFinding finding={offer} detectedAt={offerAlert?.detectedAt ?? health.data?.checkedAt} />
+      <OfferFinding finding={offer} reload={health.load} detectedAt={offerAlert?.detectedAt ?? health.data?.checkedAt} />
     {:else if !findingErrors.length}
       <div class="calm">
-        <p class="title">Offer copy matches /pricing</p>
-        <p class="muted">No page advertises an offer that the pricing page and the pricing facts don't support.</p>
+        <p class="title">No offer-copy issue flagged</p>
+        <p class="muted">This check compares claims in crawled pages with available pricing pages and stored pricing facts.</p>
       </div>
     {/if}
 
     <div class="clusters">
       <div class="head">
-        <h3>Pages competing for the same query <span class="muted num">{plural(clusters.length, "group")}</span></h3>
+        <h3>Possible topic overlap <span class="muted num">{plural(clusters.length, "group")}</span></h3>
         <p class="muted">
-          Owner: the content owner. For each group, keep one page and merge the others into it, or re-target each page to a distinct intent.
+          Compare what readers need from each page. A matching title or draft query alone cannot establish competition.
         </p>
       </div>
 
       {#if clusters.length === 0}
         <div class="calm">
-          <p class="title">No competing pages</p>
-          <p class="muted">No two pages share a target query or title closely enough to compete. Run a crawl after publishing new pages to check again.</p>
+          <p class="title">No overlapping pages flagged</p>
+          <p class="muted">The current crawl and available search queries did not identify an overlap. Crawl newly published pages to include them here.</p>
         </div>
       {:else}
         <div class="list">
@@ -70,8 +70,7 @@
               <Fold title="{int(titleClusters.length)} more where only titles overlap" open={!runClusters.length}>
                 {#snippet summary()}Check they share an intent before you merge anything{/snippet}
                 <p class="caveat muted">
-                  A shared title template can make two unrelated pages look like one topic. On this site one known false positive is two reviews
-                  of different products written from the same template.
+                  Pages that use the same title template can cover different topics. Check each pair before deciding whether to merge it.
                 </p>
                 <ul>
                   {#each titleClusters as c (c.id)}<ClusterFinding cluster={c} />{/each}

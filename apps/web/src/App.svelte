@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ApiError } from "$lib/api";
   import { router, VIEW_LABELS, type ViewName } from "$lib/router.svelte";
   import NavRail from "$lib/shell/NavRail.svelte";
   import TabBar from "$lib/shell/TabBar.svelte";
@@ -6,11 +7,15 @@
   import { live } from "$lib/sse.svelte";
   import { toast } from "$lib/toast.svelte";
   import { untrack, type Component } from "svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
+  import WorkspacePicker from "$lib/shell/WorkspacePicker.svelte";
+  import WebsiteSettings from "$lib/shell/WebsiteSettings.svelte";
+  import WebsiteForm from "./views/onboarding/WebsiteForm.svelte";
+  import SetupStatus from "./views/onboarding/SetupStatus.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
   import Toasts from "$lib/ui/Toasts.svelte";
   import { workspace } from "$lib/workspace.svelte";
+  import NewRefresh from "./views/inbox/NewRefresh.svelte";
   import InboxView from "./views/inbox/InboxView.svelte";
 
   // The inbox is the landing view and ships in the main bundle; the other four load on first visit, and are fetched
@@ -45,17 +50,29 @@
   }
 
   // Workspace detail follows the selected id; the live stream follows the workspace.
+  const requestedSite = $derived(router.query.ws);
   $effect(() => {
-    void workspace.id;
-    workspace.load();
+    void requestedSite;
+    untrack(workspace.load);
   });
   $effect(() => {
-    live.connect(workspace.id);
+    const id = workspace.current?.id ?? null;
+    untrack(() => live.connect(id));
   });
+  let pickerOpen = $state(false);
+  const hasSites = $derived(workspace.list.length > 0);
+  const legacySettings = $derived(router.view === "brand" && router.query.section === "settings");
+  const adding = $derived(router.query.setup === "new");
+  const needsSetup = $derived(!!workspace.current && workspace.current.runs.total === 0 && (!workspace.current.brandProfile || !workspace.current.pages.total));
+  const showStatus = $derived(router.query.setup === "progress" || needsSetup);
+  const canNavigate = $derived(!!workspace.current && !adding && !showStatus);
+
   // A new view, selected item or workspace starts at the top.
   let mainEl = $state<HTMLElement | null>(null);
   $effect(() => {
     void router.view;
+    void router.query.setup;
+    void router.query.section;
     void workspace.id;
     if (mainEl) mainEl.scrollTop = 0;
   });
@@ -72,7 +89,7 @@
       } else {
         toast.push({ tone: "bad", title: "Search Console was not connected", body: "Try Connect GSC again. The callback page showed the reason." });
       }
-      router.setQuery({ gsc: null });
+      router.setQuery({ gsc: null, section: "priorities", source: "open" });
     });
   });
 
@@ -85,7 +102,7 @@
     return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
   }
   function onKey(e: KeyboardEvent) {
-    if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
+    if (!canNavigate || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
     const now = Date.now();
     if (goPending && now - goPending < 1200) {
       const view = GO_KEYS[e.key.toLowerCase()];
@@ -106,34 +123,42 @@
 
   // Counts in the top bar and rail stay current.
   $effect(() =>
-    live.subscribe(["run.created", "run.state", "rule.decided", "crawl", "publication", "rollback"], () => {
+    live.subscribe(["run.created", "run.state", "brand.changed", "rule.decided", "crawl", "publication", "rollback"], () => {
       workspace.load();
     }),
   );
 </script>
 
+<svelte:head>
+  <title>{adding || (!workspace.id && !workspace.loading) ? "Add a website" : showStatus ? "Website setup" : VIEW_LABELS[router.view]}{workspace.current ? ` · ${workspace.current.name}` : ""} · Content Refresh</title>
+</svelte:head>
 <svelte:window onkeydowncapture={onKey} />
 
 <div class="app">
-  <NavRail />
+  {#if hasSites}<NavRail onpick={() => (pickerOpen = true)} setup={!canNavigate} />{/if}
   <div class="main">
-    <TopBar />
-    <main bind:this={mainEl}>
-      {#if workspace.error && !workspace.current}
-        <div class="pad"><ErrorNotice error={workspace.error} retry={workspace.reload} /></div>
-      {:else if !workspace.current}
-        {#if workspace.loading || !workspace.id}
-          {#if !workspace.loading && workspace.list.length === 0 && workspace.id === null}
-            <EmptyState title="No workspace yet">Run <code>pnpm m1:run</code> to crawl a site and seed the first workspace.</EmptyState>
-          {:else}
-            <div class="pad"><Loading label="Loading workspace" /></div>
+    <TopBar onpick={() => (pickerOpen = true)} {hasSites} setup={!canNavigate} />
+    <main bind:this={mainEl} class:with-tabs={canNavigate}>
+      {#if adding}
+        <WebsiteForm canCancel={hasSites} />
+      {:else if workspace.error && !workspace.current}
+        <div class="pad recover">
+          <ErrorNotice error={workspace.error} retry={workspace.reload} />
+          {#if requestedSite && workspace.error instanceof ApiError && [400, 404].includes(workspace.error.status)}
+            <a href={router.href("inbox", null, { ws: null })}>{hasSites ? "Return to a saved website" : "Set up a website"}</a>
           {/if}
-        {:else}
+        </div>
+      {:else if !workspace.current}
+        {#if workspace.loading || workspace.id}
           <div class="pad"><Loading label="Loading workspace" /></div>
+        {:else}
+          <WebsiteForm canCancel={false} />
         {/if}
       {:else}
         {#key workspace.current.id}
-          {#if router.view === "inbox"}
+          {#if showStatus}
+            <SetupStatus site={workspace.current} />
+          {:else if router.view === "inbox"}
             <InboxView />
           {:else if views[router.view]}
             {@const View = views[router.view]!}
@@ -148,7 +173,18 @@
       {/if}
     </main>
   </div>
-  <TabBar />
+  {#if canNavigate}<TabBar />{/if}
+  <WorkspacePicker bind:open={pickerOpen} />
+  {#if workspace.current && (router.query.settings === "website" || router.query.settings === "publishing" || legacySettings) && !adding}
+    {#key workspace.current.id}
+      <WebsiteSettings site={workspace.current}
+        start={router.query.settings === "publishing" ? "Publishing" : legacySettings ? "Refreshes" : "Site"}
+        onclose={() => router.setQuery({ settings: null, ...(legacySettings ? { section: null } : {}) })} />
+    {/key}
+  {/if}
+  {#if canNavigate && workspace.current && router.query.draft && !router.query.settings && !legacySettings}
+    {#key workspace.current.id + router.query.draft}<NewRefresh />{/key}
+  {/if}
   <Toasts />
 </div>
 
@@ -175,8 +211,10 @@
   .pad {
     padding: var(--s-6);
   }
+  .recover { display: grid; gap: var(--s-3); justify-items: start; }
   @media (max-width: 899px) {
-    main {
+    main.with-tabs {
+      scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
       padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
     }
     .pad {

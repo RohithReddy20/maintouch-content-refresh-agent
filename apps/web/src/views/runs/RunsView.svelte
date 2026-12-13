@@ -2,8 +2,10 @@
   import { untrack } from "svelte";
   import { errorMessage } from "$lib/api";
   import { relTime } from "$lib/format";
+  import { router } from "$lib/router.svelte";
   import { live } from "$lib/sse.svelte";
   import Button from "$lib/ui/Button.svelte";
+  import SectionNav from "$lib/ui/SectionNav.svelte";
   import PageHeader from "$lib/ui/PageHeader.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import { healthSentence } from "./console";
@@ -17,6 +19,15 @@
   import SystemStatus from "./SystemStatus.svelte";
 
   // App re-keys views on workspace change, so the id is fixed for this instance.
+  const links = [
+    { id: "health", label: "Health" },
+    { id: "timeline", label: "Timeline" },
+    { id: "costs", label: "Costs" },
+    { id: "publications", label: "Publications" },
+    { id: "manual", label: "Manual runs" },
+  ];
+  const section = $derived(router.query.action ? "manual" : router.query.run ? "timeline" :
+    links.find((entry) => entry.id === router.query.section)?.id ?? "health");
   const c = new RunsConsole(untrack(() => workspace.id ?? ""));
 
   $effect(() => untrack(() => c.loadStatic()));
@@ -35,6 +46,20 @@
   // The view root is "ready" once the first health read has settled either way.
   const ready = $derived(!c.health.pending || !c.apiHealth.pending);
   const loadingAny = $derived(c.health.loading || c.reliability.loading || c.runs.loading || c.apiHealth.loading);
+
+  // Jump to the requested action only after the data above it has settled and the form has a stable position.
+  let focusedAction = $state<string | null>(null);
+  $effect(() => {
+    const action = router.query.action;
+    if (!action) { focusedAction = null; return; }
+    if (!["refresh", "crawl"].includes(action) || action === focusedAction || c.health.pending || c.runs.pending) return;
+    const target = document.getElementById(`runs-${action}-trigger`);
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      target.focus({ preventScroll: true });
+      focusedAction = action;
+    }
+  });
 
   /** The lede answers "is anything broken right now?" in one sentence (DESIGN_PLAN §1). */
   const lede = $derived.by(() => {
@@ -65,16 +90,22 @@
     {/snippet}
   </PageHeader>
 
-  <div class="pair status-row">
+  <SectionNav label="Run sections" active={section} {links} />
+
+  <div hidden={section !== "health"} class="pair status-row">
     <HealthAlerts {c} />
     <SystemStatus {c} />
   </div>
 
-  <StepTimeline {c} />
-  <CostLedger {c} />
-  <PublicationsInspector {c} />
+  {#if section === "timeline"}
+    <StepTimeline {c} />
+  {:else if section === "costs"}
+    <CostLedger {c} />
+  {:else if section === "publications"}
+    <PublicationsInspector {c} />
+  {/if}
 
-  <div class="pair">
+  <div hidden={section !== "manual"} class="pair">
     <ManualTriggers {c} />
     <CooldownsLocks {c} />
   </div>
@@ -83,7 +114,8 @@
 <style>
   .view {
     display: grid;
-    gap: var(--s-8);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-5);
     padding: var(--s-7);
     max-width: 1360px;
   }
@@ -111,7 +143,7 @@
   @media (max-width: 899px) {
     .view {
       padding: var(--s-4);
-      gap: var(--s-7);
+      gap: var(--s-4);
     }
   }
 

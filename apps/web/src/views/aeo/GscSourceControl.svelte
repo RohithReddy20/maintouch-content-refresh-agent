@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { gscAuthorizeUrl, setGscMode, syncGsc } from "$lib/api";
+  import { disconnectGsc, gscAuthorizeUrl, setGscMode, syncGsc } from "$lib/api";
   import { dateTime, int, relTime, shortSha } from "$lib/format";
   import { live } from "$lib/sse.svelte";
   import { toast } from "$lib/toast.svelte";
+  import Modal from "$lib/ui/Modal.svelte";
+  import { workspace } from "$lib/workspace.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Disclosure from "$lib/ui/Disclosure.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
@@ -19,8 +21,8 @@
 
   const GSC_SYNC_QUEUE = "gsc-sync";
   const MODES: { value: GscMode; label: string }[] = [
-    { value: "fixture_replay", label: "Fixture replay" },
-    { value: "live_oauth", label: "Live GSC OAuth" },
+    { value: "fixture_replay", label: "Sample data" },
+    { value: "live_oauth", label: "Live Search Console" },
   ];
   const labelOf = (m: GscMode) => MODES.find((o) => o.value === m)?.label ?? m;
 
@@ -30,6 +32,12 @@
   let modeError = $state<unknown>(null);
   let connectBusy = $state(false);
   let connectError = $state<unknown>(null);
+  let disconnectOpen = $state(false);
+  let clearing = $state(false);
+  let disconnectError = $state<unknown>(null);
+  let target = $state<{ ws: string; version: number; name: string; property: string | null }>();
+  const changed = $derived(!status.connected || target?.ws !== ws || target.version !== status.connectionVersion || target.property !== status.propertyUrl);
+  const wasDisconnected = $derived(!status.connected && status.connectionVersion > 0);
   let syncBusy = $state(false);
   let syncError = $state<unknown>(null);
   let syncJob = $state<{ jobId: string | null; status: string; error?: string } | null>(null);
@@ -63,8 +71,8 @@
         title: `Search data source switched to ${labelOf(next)}`,
         body:
           next === "live_oauth"
-            ? "Priorities now read rows synced from Search Console."
-            : "Priorities now read recorded fixture rows, not live traffic.",
+            ? status.connected && status.currentBatch ? "Priorities now read the latest Search Console sync." : "Connect and sync before using live traffic."
+            : "Priorities now use sample search data.",
       });
       onmodechanged();
     } catch (err) {
@@ -72,6 +80,32 @@
       mode = status.mode;
     } finally {
       modeBusy = false;
+    }
+  }
+
+  function confirmDisconnect() {
+    target = { ws, version: status.connectionVersion, name: workspace.current?.siteUrl ?? "This website", property: status.propertyUrl };
+    disconnectError = null;
+    disconnectOpen = true;
+  }
+
+  async function disconnect() {
+    if (clearing || changed || !target) return;
+    clearing = true;
+    disconnectError = null;
+    try {
+      const result = await disconnectGsc(target.ws, target.version);
+      syncJob = null;
+      syncError = null;
+      disconnectOpen = false;
+      toast.push({ tone: "info", title: "Search Console disconnected",
+        body: result.schedulePending ? "Local access removed. The worker will update its schedule when it restarts." : target.name });
+      onmodechanged();
+    } catch (err) {
+      disconnectError = err;
+      onmodechanged();
+    } finally {
+      clearing = false;
     }
   }
 
@@ -123,7 +157,7 @@
       <li><i class="sq {connTone}" aria-hidden="true"></i>{connWords}</li>
       <li>{tokenWords}</li>
       <li>
-        {#if status.lastSyncAt}<span title={dateTime(status.lastSyncAt)}>Last sync {relTime(status.lastSyncAt)}</span>{:else}Never synced{/if}
+        {#if status.lastSyncAt}<span title={dateTime(status.lastSyncAt)}>Last sync {relTime(status.lastSyncAt)}</span>{:else if wasDisconnected}Sync stopped{:else}Never synced{/if}
       </li>
     </ul>
 
@@ -131,30 +165,36 @@
       <Button variant={connectIsYourMove ? "primary" : "secondary"} busy={connectBusy} onclick={connect} data-testid="gsc-connect">
         {status.connected ? "Reconnect GSC" : "Connect GSC"}
       </Button>
-      <Button busy={syncBusy} disabled={!status.connected} onclick={sync} data-testid="gsc-sync">Sync now</Button>
+      <Button busy={syncBusy} disabled={!status.connected || clearing} onclick={sync} data-testid="gsc-sync">Sync now</Button>
+      {#if status.connected}
+        <Button variant="ghost" disabled={modeBusy || connectBusy || clearing} aria-haspopup="dialog"
+          onclick={confirmDisconnect} data-testid="gsc-disconnect">Disconnect</Button>
+      {/if}
     </div>
   </div>
 
   <div class="explain">
-    {#if status.mode === "fixture_replay"}
+    {#if status.mode === "fixture_replay" && rows.fixture_replay === 0}
+      <p><strong>No sample search data for this website.</strong> Connect Google Search Console and select the live source to include your site's search traffic in the rankings.</p>
+    {:else if status.mode === "fixture_replay"}
       <p>
-        <strong>Fixture replay is on.</strong> Priorities read <span class="num">{int(rows.fixture_replay)}</span> recorded Search
+        <strong>Sample data is on.</strong> Priorities read <span class="num">{int(rows.fixture_replay)}</span> recorded Search
         Console rows{#if latest.fixture_replay}, latest week <span class="num">{shortDay(latest.fixture_replay)}</span>{/if}, replayed
-        on this site's real URLs. The rows are synthetic, so decay and striking distance below are illustrative, not this site's
-        live traffic.
+        on this site's real URLs. The sample rows illustrate traffic changes. Connect Search Console to see real traffic.
       </p>
-    {:else}
+    {:else if status.connected && status.lastSyncAt && status.currentBatch === false}
+      <p><strong>Sync needed.</strong> Rankings and drafts exclude search data until a complete sync succeeds. Sync at least once every seven days.</p>
+    {:else if status.connected && rows.live_oauth > 0}
       <p>
-        <strong>Live GSC OAuth is on.</strong> Priorities read
-        {#if rows.live_oauth > 0}
-          <span class="num">{int(rows.live_oauth)}</span> rows synced from your Search Console property{#if latest.live_oauth}, latest week
-            <span class="num">{shortDay(latest.live_oauth)}</span>{/if}, kept current by a daily sync.
-        {:else}
-          rows synced from your Search Console property, and none have been synced yet.
-        {/if}
+        <strong>Live Search Console is on.</strong> Priorities use <span class="num">{int(rows.live_oauth)}</span> rows from your property{#if latest.live_oauth}, latest week
+          <span class="num">{shortDay(latest.live_oauth)}</span>{/if}.
       </p>
     {/if}
-    {#if !status.connected}
+    {#if wasDisconnected}
+      <p class="muted" data-testid="gsc-disconnected">Disconnected on this website. Live traffic is excluded from new rankings and drafts.
+        {#if status.retainedLiveRows}{int(status.retainedLiveRows)} historical {status.retainedLiveRows === 1 ? "row remains" : "rows remain"} stored locally.{/if}
+      </p>
+    {:else if !status.connected}
       <p class="muted">
         {#if status.oauthConfigured}
           Sync needs a connected property: connect Search Console first.
@@ -165,14 +205,14 @@
     {/if}
   </div>
 
-  {#if status.mode === "live_oauth" && !status.connected}
+  {#if status.mode === "live_oauth" && !status.connected && !wasDisconnected}
     <p class="note review" role="status">
       <i class="sq review" aria-hidden="true"></i>
       Live mode is on but Search Console isn't connected, so priorities have no search signal until you connect and sync.
     </p>
-  {:else if status.mode === "live_oauth" && rows.live_oauth === 0}
+  {:else if status.mode === "live_oauth" && status.connected && rows.live_oauth === 0 && (!status.lastSyncAt || status.currentBatch !== false)}
     <p class="note review" role="status">
-      <i class="sq review" aria-hidden="true"></i>Connected, but no live rows yet. Sync now to pull them.
+      <i class="sq review" aria-hidden="true"></i>{status.lastSyncAt ? "The last sync found no matching rows. Check the selected property and imported URLs." : "Connected, but no live rows yet. Sync now to pull them."}
     </p>
   {/if}
   {#if status.needsReconnect}
@@ -182,8 +222,8 @@
   {/if}
   {#if modeError}<ErrorNotice error={modeError} />{/if}
   {#if connectError}<ErrorNotice error={connectError} />{/if}
-  {#if syncError}<ErrorNotice error={syncError} />{/if}
-  {#if syncJob}
+  {#if status.connected && syncError}<ErrorNotice error={syncError} />{/if}
+  {#if status.connected && syncJob}
     <p class="sync-state" role="status" data-testid="gsc-sync-state" data-status={syncJob.status}>
       {#if syncJob.status === "already_queued"}
         A sync is already queued for this workspace.
@@ -241,7 +281,28 @@
   </Disclosure>
 </section>
 
+{#if disconnectOpen && target}
+  <Modal bind:open={disconnectOpen} title="Disconnect Search Console?" width="540px" testid="gsc-confirm">
+    <div class="disconnect">
+      <p><strong>{target.name}</strong>{#if target.property}<br />{target.property}{/if}</p>
+      <p>This removes the saved Google credentials for this website and stops future syncs. New rankings and drafts will exclude its live search data.</p>
+      <p>Past search rows and reviews stay on this computer. Other websites keep their connections.</p>
+      <p>Google account permissions stay in place. You can revoke access separately in your Google account.</p>
+      {#if changed}
+        <p class="warn-text" role="alert">The connection changed. Cancel and check the latest account before disconnecting.</p>
+      {:else if disconnectError}
+        <ErrorNotice error={disconnectError} />
+      {/if}
+    </div>
+    {#snippet footer()}
+      <Button variant="ghost" disabled={clearing} onclick={() => (disconnectOpen = false)}>Cancel</Button>
+      <Button variant="danger" disabled={changed} busy={clearing} onclick={disconnect} data-testid="gsc-disconnect-confirm">Disconnect</Button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <style>
+  .disconnect { display: grid; gap: var(--s-3); line-height: var(--lh-read); overflow-wrap: anywhere; }
   .source {
     display: grid;
     gap: var(--s-3);

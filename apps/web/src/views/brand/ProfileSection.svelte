@@ -29,12 +29,11 @@
   }
 
   function jump(section: string) {
-    document.getElementById(`brand-${section}`)?.scrollIntoView({ block: "start" });
+    router.go("brand", null, { section });
   }
 
   function showRule(ruleId: string) {
-    router.setQuery({ rule: ruleId });
-    jump("rules");
+    router.go("brand", null, { rule: ruleId, section: "rules" });
   }
 </script>
 

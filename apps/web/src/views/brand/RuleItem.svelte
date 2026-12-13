@@ -164,7 +164,7 @@
         {:else if !prose.applicable}
           This rule has no change the agent can apply, so it can't be accepted. Dismiss it instead.
         {:else}
-          Accepting adds it to the brand profile{nextVersion ? ` as v${nextVersion}` : ""}, for runs that start afterwards.
+          Accepting adds it to the brand profile{nextVersion ? ` as v${nextVersion}` : ""}. New locks and banned claims also apply to drafts waiting for approval or publication.
         {/if}
       </p>
     </div>

@@ -1,24 +1,27 @@
 <script lang="ts">
   import type { FactCategory } from "@maintouch/shared";
   import { searchFacts } from "$lib/api";
-  import { int } from "$lib/format";
+  import { dateTime, int } from "$lib/format";
+  import { router } from "$lib/router.svelte";
   import { resource } from "$lib/resource.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
   import { factCategoryLabel, highlightSegments } from "./brand-format";
+  import FactDecision from "./FactDecision.svelte";
   import Quote from "./Quote.svelte";
   import Section from "./Section.svelte";
   import StatusMark from "./StatusMark.svelte";
   import type { Brand, Fact } from "./types";
 
-  let { workspaceId, summary }: { workspaceId: string; summary: Brand["facts"] | null } = $props();
+  let { workspaceId, summary, revision, onchanged }: { workspaceId: string; revision: number; onchanged: () => void; summary: Brand["facts"] | null } = $props();
 
   const PAGE = 25;
   const DEBOUNCE_MS = 250;
 
   let input = $state("");
   let q = $state("");
+  let factState = $state<"" | "active" | "retired">("");
   let category = $state<FactCategory | "">("");
 
   // Debounce typing into `q`; the fetch below follows `q` and `category`.
@@ -29,7 +32,7 @@
   });
 
   const first = resource((signal) =>
-    searchFacts(workspaceId, { q: q || undefined, category: category || undefined, limit: PAGE, offset: 0 }, signal),
+    searchFacts(workspaceId, { q: q || undefined, state: factState || undefined, category: category || undefined, limit: PAGE, offset: 0 }, signal),
   );
 
   let more = $state<Fact[]>([]);
@@ -38,6 +41,7 @@
   let moreController: AbortController | null = null;
 
   $effect(() => {
+    void revision;
     first.load();
     moreController?.abort();
     more = [];
@@ -47,7 +51,7 @@
 
   const items = $derived([...(first.data?.items ?? []), ...more]);
   const total = $derived(first.data?.total ?? 0);
-  const filtered = $derived(!!(first.data && (q || category)));
+  const filtered = $derived(!!(first.data && (q || category || factState)));
 
   const categories = $derived(
     Object.entries(summary?.byCategory ?? {})
@@ -64,7 +68,7 @@
     try {
       const res = await searchFacts(
         workspaceId,
-        { q: q || undefined, category: category || undefined, limit: PAGE, offset: items.length },
+        { q: q || undefined, state: factState || undefined, category: category || undefined, limit: PAGE, offset: items.length },
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -81,22 +85,26 @@
     input = "";
     q = "";
     category = "";
+    factState = "";
   }
 </script>
 
 <Section
   id="facts"
   title="Fact store"
-  lede="Statements the agent may cite, each quoted word for word from a page on the site. A claim in a draft is grounded only if it matches one of these."
+  lede="Compare each statement with its saved source. A matching quote alone cannot confirm that the statement is accurate or current."
 >
   {#snippet aside()}
     {#if summary}
       <p class="muted">
-        <span class="num">{int(summary.verifiedVerbatim)}</span> of <span class="num">{int(summary.total)}</span> found word for word on the site
+        <span class="num">{int(summary.verifiedVerbatim)}</span> of <span class="num">{int(summary.total)}</span> matched at extraction · {int(summary.retired)} retired
       </p>
     {/if}
   {/snippet}
 
+  {#if summary?.retired}
+    <p class="notice">Retired facts are excluded from new drafts. Earlier profile wording can still mention them. Review the <a href={router.href("brand", null, { section: "profile" })}>brand profile</a> before relying on it.</p>
+  {/if}
   <div class="controls" role="search">
     <div class="field grow">
       <label for="fact-search">Search statements</label>
@@ -117,6 +125,14 @@
         {#each categories as [c, n] (c)}
           <option value={c}>{factCategoryLabel(c)} ({int(n)})</option>
         {/each}
+      </select>
+    </div>
+    <div class="field">
+      <label for="fact-state">Status</label>
+      <select id="fact-state" bind:value={factState}>
+        <option value="">All facts</option>
+        <option value="active">Active</option>
+        <option value="retired">Retired</option>
       </select>
     </div>
   </div>
@@ -146,7 +162,7 @@
           <p class="muted">Try a shorter phrase or another category, or <button type="button" class="link" onclick={clear}>clear the search</button>.</p>
         {:else}
           <p class="title">The fact store is empty</p>
-          <p class="muted">Run a crawl and brand extraction (<code>pnpm m1:run</code>) to fill it.</p>
+          <p class="muted">There are no facts available for new factual claims. <a href={router.href("brand", null, { section: "profile" })}>See which pages informed the brand profile</a>.</p>
         {/if}
       </div>
     {:else}
@@ -159,15 +175,24 @@
             <Quote cite={f.sourceUrl}>
               {f.evidenceSnippet}
               {#snippet meta()}
-                {#if f.verifiedVerbatim}
-                  <StatusMark tone="ok">Word for word on the page</StatusMark>
+                {#if f.retired}<StatusMark tone="review">Retired</StatusMark>{/if}
+                {#if f.quoteMatch === "literal"}
+                  <StatusMark tone="ok">Exact quote</StatusMark>
+                {:else if f.quoteMatch === "spacing"}
+                  <StatusMark tone="idle">Spacing differs</StatusMark>
+                {:else if f.quoteMatch === "normalized"}
+                  <StatusMark tone="idle">Formatting differs</StatusMark>
                 {:else}
-                  <StatusMark tone="review">Not found word for word</StatusMark>
+                  <StatusMark tone="review">Quote missing from saved page</StatusMark>
                 {/if}
+                {#if f.crawledAt}<span>Saved {dateTime(f.crawledAt)}</span>{/if}
                 <span>{factCategoryLabel(f.category)}</span>
                 <span>Confidence <span class="num">{f.confidence.toFixed(2)}</span> of 1</span>
               {/snippet}
             </Quote>
+            {#if f.sourceHash && first.data}
+              <FactDecision fact={f} {workspaceId} profileId={first.data.profileId} {onchanged} />
+            {/if}
           </li>
         {/each}
       </ul>
@@ -183,6 +208,7 @@
 </Section>
 
 <style>
+  .notice { padding: var(--s-3); background: var(--review-tint); max-width: var(--measure); }
   .controls {
     display: flex;
     gap: var(--s-3);

@@ -514,7 +514,10 @@ export function suiteLines(summary: Partial<Record<EvalSuite, SuiteSummary>>): S
   return SUITE_ORDER.flatMap((suite) => {
     const s = summary[suite];
     if (!s) return [];
-    const skipped = typeof s.skipped === "string" ? s.skipped : null;
+    // Legacy runs recorded zero-case suites as passed.
+    const countKey = { invariants: "hunks", regressions: "cases", golden: "cases", negative_controls: "attempts", judge: "judged" }[suite];
+    const empty = !s.error && !s.errors && s[countKey] === 0;
+    const skipped = typeof s.skipped === "string" ? s.skipped : empty ? "No cases evaluated" : null;
     const error = typeof s.error === "string" ? s.error : null;
     const state: SuiteState = skipped !== null ? "skipped" : s.passed ? "passed" : "failed";
     return [{ suite, label: suiteLabel(suite), state, facts: suiteFacts(suite, s), note: skipped ?? error }];
@@ -529,7 +532,7 @@ export function passSummary(lines: readonly SuiteLine[]): string {
   const failed = ran.length - passed;
   const skipped = lines.length - ran.length;
   const skippedText = skipped ? `, ${skipped} skipped` : "";
-  if (ran.length === 0) return skipped === 1 ? "The suite was skipped" : `All ${skipped} suites were skipped`;
+  if (ran.length === 0) return `No cases evaluated, ${skipped} skipped`;
   if (failed === 0) return `${ran.length === 1 ? "The suite" : `All ${ran.length} suites`} passed${skippedText}`;
   return `${passed} of ${ran.length} ${ran.length === 1 ? "suite" : "suites"} passed, ${failed} failed${skippedText}`;
 }
@@ -541,7 +544,7 @@ export interface FailingItem {
   runId: string | null;
 }
 
-const ships = (status: string) => status === "approved" || status === "edited";
+const ships = (status: string) => status === "approved";
 
 /** The cases that made a suite fail, read from the suite run's results. */
 export function failingItems(suite: EvalSuite, results: EvalSuiteResults | undefined): FailingItem[] {

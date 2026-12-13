@@ -25,7 +25,7 @@
     columns.map((c) => {
       const tones = data.matrix.flatMap((row) => sampleTones(row.slots.find((s) => s.slot === c.slot)?.samples ?? []));
       const cells: PixelCell[] = tones.map((tone) => ({ tone }));
-      const name = modelName(c.model) ?? c.engine;
+      const name = c.mixed ? "Mixed models" : modelName(c.model) ?? c.engine;
       return { slot: c.slot, name, cells, mentions: c.mentions, okRuns: c.okRuns, errorRuns: c.errorRuns };
     }),
   );
@@ -34,6 +34,7 @@
 
 <section class="hero" aria-labelledby="hero-h">
   <h2 id="hero-h">{brand} in AI answers</h2>
+  <p class="context">Closed-book mention check · Browsing off{#if batch} · {dateTime(batch.startedAt)}{/if}</p>
   <p class="display number" data-testid="aeo-headline">{namedHeadline(overall.mentions, overall.okRuns)}</p>
 
   <div class="field">
@@ -57,7 +58,8 @@
   </div>
 
   <p class="sentence">
-    {#if brandDomain}Its domain, {brandDomain}, is cited in <span class="num">{overall.citedRuns}</span> of them.{/if}
+    Matches include the brand name or domain, even in negative answers. Links are unverified.
+    {#if brandDomain}The domain {brandDomain} appears in <span class="num">{overall.citedRuns}</span> answers.{/if}
     {#if top}{top.name}, the most-named competitor, is named in <span class="num">{top.runs}</span>.{/if}
   </p>
 
@@ -65,21 +67,21 @@
     <p>
       Batch <span class="mono">{shortId(data.batchId)}</span>{#if batch}, probed
         <span title={`${dateTime(batch.startedAt)} to ${dateTime(batch.finishedAt)}`}>{dateTime(batch.startedAt)}</span>{/if}.
-      <span class="num">{dims.prompts}</span> prompts × <span class="num">{dims.engineSlots}</span> engines ×
-      <span class="num">{dims.samplesPerSlot}</span> samples = <span class="num">{overall.runs}</span> probes, costing
+      <span class="num">{dims.prompts}</span> questions across <span class="num">{dims.engineSlots}</span> engine slots.
+      <span class="num">{overall.runs}</span> samples recorded, costing
       <span class="num">{usd(summary.cost.totalUsd)}</span>{summary.cost.costIsEstimate ? " (estimated)" : ""}.
       {#if overall.errorRuns > 0}<span class="bad-text"><span class="num">{overall.errorRuns}</span> probes failed and aren't counted.</span>{/if}
     </p>
     {#if dims.samplesPerSlot > 0}
       <p>
-        With <span class="num">{dims.samplesPerSlot}</span> samples per cell, a zero means absent from these answers. It isn't a
-        precise rate.
+        {summary.prompts.filter(p => p.repeated).length} of {dims.prompts} questions have repeated answers from consistent models in each slot. A missing mention only describes these samples.
       </p>
     {/if}
   </div>
 </section>
 
 <style>
+  .context { font-size: var(--t-meta); margin: var(--s-2) 0; color: var(--text-2); }
   .hero {
     display: grid;
     gap: var(--s-3);

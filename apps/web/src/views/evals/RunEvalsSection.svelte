@@ -66,9 +66,10 @@
     try {
       const res = await runEvals(data.ws, { suites: [...chosen], ...(judge ? { judge: true } : {}) });
       result = res;
+      const lines = suiteLines(res.summary);
       toast.push({
-        tone: res.passed ? "ok" : "bad",
-        title: passSummary(suiteLines(res.summary)),
+        tone: lines.every((line) => line.state === "skipped") ? "info" : res.passed ? "ok" : "bad",
+        title: passSummary(lines),
         body: "Saved with its full results under Recent suite runs.",
         timeoutMs: 8000,
       });
@@ -87,8 +88,8 @@
 
 <Section
   id="run-evals"
-  title="Run a suite"
-  lede="Re-check stored drafts against the guardrails as they are now. The deterministic suites make no LLM calls, and every run is saved with its full results."
+  title="Replay saved drafts"
+  lede="Check existing drafts against today’s rules. This does not generate new drafts or compare models. Deterministic suites use no model calls."
 >
   <form
     class="run"
@@ -114,7 +115,7 @@
 
     <div class="optin">
       <fieldset>
-        <legend>Opt in <span class="legend-note">Costs money</span></legend>
+        <legend>Opt in <span class="legend-note">Uses model quota</span></legend>
         <label class="suite">
           <input
             type="checkbox"
@@ -126,7 +127,7 @@
             disabled={running}
           />
           <span>
-            <span class="name">{SUITE_INFO.judge.label} <Badge tone="warn">Spends real LLM tokens</Badge></span>
+            <span class="name">{SUITE_INFO.judge.label} <Badge tone="warn">Uses model tokens</Badge></span>
             <span class="desc">{SUITE_INFO.judge.description}</span>
           </span>
         </label>
@@ -135,7 +136,7 @@
 
     {#if selected.judge}
       <div class="cost" data-testid="judge-cost-warning" role="note" aria-labelledby="judge-cost-title">
-        <p id="judge-cost-title" class="cost-title">The judge spends real model budget.</p>
+        <p id="judge-cost-title" class="cost-title">The judge uses your configured model provider.</p>
         <p>
           It makes one LLM call per regression case that no deterministic guardrail catches.
           {#if estimate.maxCalls === 0}
@@ -145,10 +146,10 @@
           {/if}
         </p>
         {#if costs.loading && !costs.data}
-          <p class="muted">Reading past judge spend from the cost ledger…</p>
+          <p class="muted">Reading past judge usage…</p>
         {:else if estimate.basis?.source === "ledger" && estimate.perCallUsd !== null}
           <p>
-            Past judge calls in this workspace cost <span class="num">{usd(estimate.perCallUsd)}</span> each on average:
+            Past judge calls in this workspace averaged <span class="num">{usd(estimate.perCallUsd)}</span> each in recorded or estimated usage.
             {plural(estimate.basis.calls, "call")}, <span class="num">{usd(estimate.basis.totalUsd)}</span> in the cost ledger{judgeLedger?.models.length
               ? `, on ${judgeLedger.models.join(", ")}`
               : ""}.
@@ -160,38 +161,38 @@
             {plural(estimate.basis.calls, "page")}.
           </p>
         {:else}
-          <p>There is no past judge spend to estimate from.</p>
+          <p>There are no past judge calls to estimate usage from.</p>
         {/if}
         {#if costs.error}<p class="muted">The cost ledger could not be read: {errorMessage(costs.error)}</p>{/if}
         {#if estimate.maxUsd !== null && estimate.maxCalls > 0}
-          <p class="est">Estimated cost of this run: up to <span class="num">{usd(estimate.maxUsd)}</span>.</p>
+          <p class="est">Estimated usage value at the historical average, <span class="num">{usd(estimate.maxUsd)}</span>.</p>
         {/if}
       </div>
     {/if}
 
     {#if confirming}
       <div class="confirm" role="group" aria-labelledby="judge-confirm-title" tabindex="-1" bind:this={confirmBox} data-testid="judge-confirm-box">
-        <p id="judge-confirm-title" class="cost-title">Run the judge and spend real money?</p>
+        <p id="judge-confirm-title" class="cost-title">Run the judge with your model provider?</p>
         <p>
-          This sends <code>judge: true</code>.
+          CLI runs use the CLI’s configured account. API credentials can incur charges.
           {#if estimate.maxCalls === 0}
             No regression case needs the judge right now, so no LLM call is expected.
           {:else if estimate.maxUsd !== null}
-            Up to {plural(estimate.maxCalls, "LLM call")}, about <span class="num">{usd(estimate.maxUsd)}</span> at most.
+            Up to {plural(estimate.maxCalls, "LLM call")}, about <span class="num">{usd(estimate.maxUsd)}</span> at past average rates.
           {:else}
-            Up to {plural(estimate.maxCalls, "LLM call")}, with no past spend to estimate the cost from.
+            Up to {plural(estimate.maxCalls, "LLM call")}, with no prior judge usage to base an estimate on.
           {/if}
           It cannot be cancelled once started.
         </p>
         <div class="actions">
-          <Button variant="danger" data-testid="judge-confirm" onclick={() => run(true)}>Spend it and run {plural(chosen.length, "suite")}</Button>
+          <Button variant="danger" data-testid="judge-confirm" onclick={() => run(true)}>Run {plural(chosen.length, "suite")} with the judge</Button>
           <Button variant="ghost" data-testid="judge-cancel" onclick={() => (confirming = false)}>Cancel</Button>
         </div>
       </div>
     {:else}
       <div class="actions">
         <Button type="submit" variant="primary" busy={running} disabled={chosen.length === 0} data-testid="eval-run-start">
-          {running ? `Running ${plural(chosen.length, "suite")}…` : selected.judge ? `Review the cost and run ${plural(chosen.length, "suite")}` : runLabel}
+          {running ? `Running ${plural(chosen.length, "suite")}…` : selected.judge ? `Review usage and run ${plural(chosen.length, "suite")}` : runLabel}
         </Button>
         <span class="status" aria-live="polite">
           {#if chosen.length === 0}

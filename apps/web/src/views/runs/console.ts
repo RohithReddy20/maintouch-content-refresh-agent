@@ -3,7 +3,7 @@
  * (only the fields a helper reads) so they accept the API client's response types without restating them.
  */
 import { TERMINAL_RUN_STATES, type RunState } from "@maintouch/shared";
-import { pathOf, plural, relTime } from "$lib/format";
+import { pathOf, plural, relTime, UUID_RE } from "$lib/format";
 
 /**
  * One state mark per meaning (DESIGN_PLAN §2, §6): ok = verified/healthy (filled green), review = needs a look (hollow
@@ -251,14 +251,21 @@ export function parseUrlList(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** A refresh target as typed: a page id, or a URL or path to resolve to a crawled page. */
-export function parsePageTarget(input: string): { kind: "id"; id: string } | { kind: "path"; path: string } | null {
+export function parsePageTarget(input: string, siteUrl?: string): { kind: "id"; id: string } | { kind: "path"; path: string } | null {
   const s = input.trim();
   if (!s) return null;
   if (UUID_RE.test(s)) return { kind: "id", id: s.toLowerCase() };
-  let path = /^https?:\/\//i.test(s) ? pathOf(s) : s.split(/[?#]/, 1)[0]!;
+  let path = s.split(/[?#]/, 1)[0]!;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s) || s.startsWith("//")) {
+    try {
+      const url = new URL(s, siteUrl);
+      if (!["http:", "https:"].includes(url.protocol) || (siteUrl && url.origin !== new URL(siteUrl).origin)) return null;
+      path = url.pathname;
+    } catch {
+      return null;
+    }
+  }
   if (!path.startsWith("/")) path = `/${path}`;
   if (path.length > 1) path = path.replace(/\/+$/, "") || "/";
   return { kind: "path", path };
@@ -315,10 +322,10 @@ export function guardFeedback(err: ErrorLike): GuardFeedback {
       return {
         title: "The prioritizer selected no page to refresh",
         lines: strings(field(err.details, "warnings")),
-        hint: "Every candidate is excluded (locked, in cooldown or already running). Pick a specific page instead.",
+        hint: "Review the exclusions in AEO & priorities, select a specific crawled page, or crawl additional editorial pages.",
       };
     case "worker_unavailable":
-      return { title: "The worker isn't running", lines: [err.message], hint: "Start the API without WORKER_ENABLED=false or ENGINE_DISABLED." };
+      return { title: "The job queue is unavailable", lines: [err.message], hint: "Enable the workflow engine on the API and run a worker for its queue." };
     case "invalid_urls":
       return { title: "Some URLs can't be crawled", lines: [err.message], hint: "Only on-site URLs of this workspace can be crawled." };
     case "validation_error": {
@@ -484,7 +491,7 @@ const ALERT_KIND_LABELS: Record<string, string> = {
   crawl_stale: "Crawl is stale",
   runs_failed: "Failed runs",
   jobs_dead_lettered: "Dead-lettered jobs",
-  offer_copy_contradiction: "Offer copy contradicts pricing",
+  offer_copy_contradiction: "Offers to confirm",
   cannibalization_cluster: "Cannibalization clusters",
 };
 
@@ -520,7 +527,6 @@ export function systemProblems(h: HealthSentenceInput): string[] {
   if (h.dbOk === false) out.push("the database is unreachable");
   if (h.worker && !h.worker.enabled) out.push("the worker is off, so crawls and refreshes won't run");
   else if (h.worker && h.worker.started === false) out.push("the worker hasn't started, so crawls and refreshes won't run");
-  else if (h.worker && h.worker.started && h.worker.workersRunning === false) out.push("the worker isn't picking up jobs");
 
   const failed = h.alerts.filter((a) => a.kind === "runs_failed").reduce((n, a) => n + numField(a.evidence, "total"), 0);
   if (failed) out.push(`${plural(failed, "run")} failed in the last 7 days`);
@@ -548,7 +554,7 @@ export function healthSentence(h: HealthSentenceInput): string {
     s = `${capitalize(joinAnd(problems))}.`;
   } else {
     const facts: string[] = [];
-    if (h.worker) facts.push("Worker running");
+    if (h.worker) facts.push(h.worker.workersRunning === false ? "API ready to enqueue jobs for a separate worker" : "Worker running");
     facts.push(h.crawl.lastCrawlAt ? `last crawl ${relTime(h.crawl.lastCrawlAt, h.now)}` : "no crawl yet");
     facts.push("no failed runs");
     s = `${capitalize(facts.join(", "))}.`;
@@ -563,9 +569,11 @@ export function alertImpact(a: { kind: string; severity: string; evidence?: unkn
   const ev = a.evidence;
   switch (a.kind) {
     case "gsc_fixture_mode":
-      return "Page priorities, and the search evidence quoted in drafts, come from synthetic Search Console data rather than your real traffic.";
+      return field(field(ev, "rowsBySource"), "fixture_replay") === 0
+        ? "Priorities use the available page and AI-answer signals until search traffic is imported."
+        : "Traffic signals and search evidence in drafts use recorded sample data.";
     case "gsc_token_missing":
-      return "No Search Console sync can run, so page priorities stop updating without telling you.";
+      return "Live traffic signals cannot update until a Search Console property is connected.";
     case "gsc_token_expired":
       return a.severity === "critical"
         ? "Live Search Console sync is stopped until the connection is restored."
@@ -589,12 +597,12 @@ export function alertImpact(a: { kind: string; severity: string; evidence?: unkn
     }
     case "offer_copy_contradiction": {
       const pages = numField(ev, "affectedPages");
-      return `${plural(pages, "page")} advertise offers the pricing page doesn't support. Refreshes keep that copy locked, so it stays until the pricing owner fixes it.`;
+      return `${plural(pages, "page")} with offers to check. Confirm the terms with the pricing owner before making any changes.`;
     }
     case "cannibalization_cluster":
       return count > 1
-        ? `${plural(count, "group")} of pages compete for the same topics, so search engines split ranking and clicks between them.`
-        : "These pages compete for one topic, so search engines split ranking and clicks between them.";
+        ? `${plural(count, "group")} of pages share similar wording. Check whether they answer the same question.`
+        : "These pages share similar wording. Check whether they answer the same question.";
     default:
       return null;
   }
@@ -613,6 +621,7 @@ export function alertFixView(kind: string): { view: "brand" | "aeo"; label: stri
 
 /** Awaiting approval is your move (signal); in-flight states are ink; terminal states are verdicts. */
 export function runStateTone(state: string): Tone {
+  if (state === "no_changes") return "idle";
   if (state === "published") return "ok";
   if (state === "awaiting_approval") return "signal";
   if (state === "failed" || state === "rejected") return "bad";

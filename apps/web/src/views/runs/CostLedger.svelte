@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CallLimit from "./CallLimit.svelte";
   import { dateTime, duration, humanize, int, pct, plural, truncate } from "$lib/format";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
@@ -21,7 +22,7 @@
   const groupHeading: Record<View, string> = { purpose: "Purpose", page: "Page", prompt: "AEO prompt" };
 
   function estimateTitle(g: { estimatedCalls: number; calls: number; estimatedUsd: number }): string {
-    return `${plural(g.estimatedCalls, "call")} of ${int(g.calls)} priced by estimate (${usd2(g.estimatedUsd)}): the provider reported no cost, so tokens were priced at list rates.`;
+    return `${plural(g.estimatedCalls, "call")} of ${int(g.calls)} use reference rates (${usd2(g.estimatedUsd)}). Actual billing depends on the provider.`;
   }
 
   /** "Dec 4, 2026, 17:23 to 18:01" on one day, else both full stamps. */
@@ -48,28 +49,32 @@
 <section class="r-section" aria-labelledby="{uid}-h" data-testid="cost-ledger">
   <header class="r-head">
     <h2 id="{uid}-h">Cost ledger</h2>
-    <p class="r-sub">Every LLM call this workspace made: crawls' brand extraction, AEO probes and refresh runs.</p>
+    <p class="r-sub">This website’s model usage includes setup, visibility checks and refreshes. Check your provider account for charges and remaining subscription usage.</p>
   </header>
 
+  {#if c.costs.data?.callLimit}
+    <CallLimit ws={c.ws} reload={c.costs.load} current={c.costs.data.callLimit} />
+  {/if}
   {#if c.costs.error && !totals}
     <ErrorNotice error={c.costs.error} retry={c.costs.load} />
   {:else if !totals}
     <div class="r-surface pad"><Loading label="Loading the cost ledger" /></div>
   {:else if totals.calls === 0}
     <div class="r-surface">
-      <EmptyState title="No LLM spend yet">Calls land here as soon as a crawl's brand extraction, an AEO probe or a refresh runs.</EmptyState>
+      <EmptyState title="No model calls yet">Calls land here as soon as a crawl's brand extraction, an AEO probe or a refresh runs.</EmptyState>
     </div>
   {:else}
     <div class="totals">
       <p class="hero">
-        <span class="display num">{usd2(totals.costUsd)}</span>
-        <span class="hero-sub">spent on {plural(totals.calls, "LLM call")}{totals.firstAt ? `, ${period(totals.firstAt, totals.lastAt)}` : ""}</span>
+        <span class="display num">{plural(totals.calls, "ledger entry", "ledger entries")}</span>
+        <span class="hero-sub">{int(totals.inputTokens)} uncached input · {int(totals.outputTokens)} output tokens{totals.firstAt ? `, ${period(totals.firstAt, totals.lastAt)}` : ""}</span>
       </p>
       <dl class="facts">
-        <div><dt>Reported by providers</dt><dd class="num">{usd2(totals.reportedUsd)}</dd></div>
+        <div><dt>Usage value</dt><dd class="num">{usd2(totals.costUsd)} {@render estimate(totals)}</dd></div>
+        <div><dt>Reported by providers</dt><dd class="num">{totals.allEstimated ? "—" : usd2(totals.reportedUsd)}</dd></div>
         <div>
           <dt>Priced by estimate</dt>
-          <dd class="num">{usd2(totals.estimatedUsd)}<span class="muted">, {pct(totals.costUsd ? totals.estimatedUsd / totals.costUsd : 0)} of spend across {plural(totals.estimatedCalls, "call")}</span></dd>
+          <dd class="num">{usd2(totals.estimatedUsd)}<span class="muted">, {pct(totals.costUsd ? totals.estimatedUsd / totals.costUsd : 0)} of total usage value across {plural(totals.estimatedCalls, "call")}</span></dd>
         </div>
         <div>
           <dt>Failed calls</dt>
@@ -79,8 +84,8 @@
       </dl>
       {#if totals.costIsEstimate}
         <p class="r-note">
-          Rows marked estimate include calls whose provider reported no cost, such as the Codex CLI answer-engine probes. They are priced from
-          token counts at list rates, so treat those dollars as approximate.
+          Estimates use reference rates. Codex uses a generic rate, even when the CLI reports the exact model.
+          Missing token counts may be approximated from text.
         </p>
       {/if}
     </div>
@@ -111,7 +116,7 @@
               <tr>
                 <th>{groupHeading[view]}</th>
                 <th class="r">Calls</th>
-                <th class="r">Input tokens</th>
+                <th class="r">Uncached input</th>
                 <th class="r">Output tokens</th>
                 <th class="r">Cache read tokens</th>
                 <th class="r">Cache write tokens</th>
@@ -145,7 +150,7 @@
                     </span>
                   </td>
                   <td class="r" data-label="Calls"><span class="num">{int(g.calls)}{#if g.failedCalls}<span class="bad-text">, {g.failedCalls} failed</span>{/if}</span></td>
-                  <td class="r num" data-label="Input tokens">{int(g.inputTokens)}</td>
+                  <td class="r num" data-label="Uncached input">{int(g.inputTokens)}</td>
                   <td class="r num" data-label="Output tokens">{int(g.outputTokens)}</td>
                   <td class="r num minor" data-label="Cache read tokens">{int(g.cacheReadTokens)}</td>
                   <td class="r num minor" data-label="Cache write tokens">{int(g.cacheWriteTokens)}</td>
@@ -158,7 +163,7 @@
               <tr>
                 <td class="lead"><span class="strong">Total</span></td>
                 <td class="r num" data-label="Calls">{int(totals.calls)}</td>
-                <td class="r num" data-label="Input tokens">{int(totals.inputTokens)}</td>
+                <td class="r num" data-label="Uncached input">{int(totals.inputTokens)}</td>
                 <td class="r num" data-label="Output tokens">{int(totals.outputTokens)}</td>
                 <td class="r num minor" data-label="Cache read tokens">{int(totals.cacheReadTokens)}</td>
                 <td class="r num minor" data-label="Cache write tokens">{int(totals.cacheWriteTokens)}</td>

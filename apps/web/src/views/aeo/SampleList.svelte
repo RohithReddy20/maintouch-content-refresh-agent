@@ -50,7 +50,7 @@
               <i class="sq" class:ok={s.brandMentioned} class:idle={!s.brandMentioned} aria-hidden="true"></i>
               {s.brandMentioned ? `${brand} named` : `${brand} not named`}
             </span>
-            <span class="verdict sub">{s.brandCited ? "Domain cited" : "Domain not cited"}</span>
+            <span class="verdict sub">{s.domainUrl ? "Website URL present · unverified" : s.brandCited ? "Domain text only" : "Domain absent"}</span>
           {/if}
         </header>
 
@@ -70,11 +70,10 @@
             <span class="num">{usd(s.costUsd)}</span>{s.costIsEstimate ? " (estimated)" : ""}.
           </p>
         {/if}
-        {#if s.fallbackFrom || s.engine !== primaryEngine}
-          <p class="meta">
-            Answered by a fallback engine, {modelName(s.model) ?? s.engine}{#if s.fallbackFrom}, after {s.fallbackFrom} failed{/if}.
-          </p>
-        {/if}
+        <p class="meta">
+          {s.status === "ok" ? "Answered by" : "Attempted with"} {modelName(s.model) ?? s.engine}
+          {#if s.fallbackFrom} · Fallback after {s.fallbackFrom} failed{:else if s.engine !== primaryEngine} · Different engine in this slot{/if}
+        </p>
 
         <dl>
           <div>
@@ -84,7 +83,7 @@
             </dd>
           </div>
           <div>
-            <dt>Cited sources <span class="num">{sources.length}</span></dt>
+            <dt>Unverified references <span class="num">{sources.length}</span></dt>
             <dd>
               {#if sources.length === 0}
                 <span class="none">None</span>

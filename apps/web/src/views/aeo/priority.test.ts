@@ -4,6 +4,7 @@ import {
   countByStatus,
   parseExclusion,
   reasonText,
+  suggestedCheck,
   rowStatus,
   runIdOf,
   scoreParts,
@@ -89,6 +90,14 @@ describe("trend", () => {
 });
 
 describe("reason in words", () => {
+  it("recommends a check appropriate to the strongest signal before drafting", () => {
+    expect(suggestedCheck({ ...base, gscDecay: 0.45, declineMetric: "adjusted_ctr" })).toMatch(/snippet.*body refresh/);
+    expect(suggestedCheck({ ...base, gscDecay: 0.3, declineMetric: "clicks" })).toContain("lost clicks");
+    expect(suggestedCheck({ ...base, strikingDistance: 0.6, staleness: 0.3 })).toContain("opening paragraph");
+    expect(suggestedCheck({ ...base, aeoGap: 0.3 })).toContain("sampled answers");
+    expect(suggestedCheck({ ...base, staleness: 0.4 })).toContain("dated statements");
+    expect(suggestedCheck(base)).toContain("before requesting a draft");
+  });
   const base = { gscDecay: 0, strikingDistance: 0, aeoGap: 0, staleness: 0, strikingQueries: [], matchedAeoPrompts: [] };
   it("names each signal with its unit, strongest first", () => {
     expect(
@@ -103,16 +112,18 @@ describe("reason in words", () => {
         },
         "Maintouch",
       ),
-    ).toBe("4 queries in striking distance, search clicks declining, missing from AI answers to 3 related buyer prompts");
+    ).toBe("4 queries in striking distance, search performance declining, missing from AI answers to 3 related audience questions");
   });
 
   it("singular units, partial mentions and the no-signal case", () => {
     expect(reasonText({ ...base, strikingDistance: 0.2, strikingQueries: [1] }, "Acme")).toBe("1 query in striking distance");
     expect(reasonText({ ...base, aeoGap: 0.3, matchedAeoPrompts: [{ mentionRate: 0.5 }] }, "Acme")).toBe(
-      "Acme rarely named for 1 related buyer prompt",
+      "Acme rarely named for 1 related audience question",
     );
-    expect(reasonText({ ...base, staleness: 0.4 }, "Acme")).toBe("Not updated recently");
-    expect(reasonText(base, "Acme")).toBe("No strong signal; ranked on small differences");
+    expect(reasonText({ ...base, staleness: 0.4 }, "Acme")).toBe("Older content or a past year in the heading");
+    expect(reasonText({ ...base, gscDecay: 0.5, declineMetric: "adjusted_ctr" }, "Acme")).toBe("Position-adjusted click-through rate declining");
+    expect(reasonText({ ...base, gscDecay: 0.5, declineMetric: "clicks" }, "Acme")).toBe("Search clicks declining");
+    expect(reasonText(base, "Acme")).toBe("No strong signal for an edit");
   });
 });
 

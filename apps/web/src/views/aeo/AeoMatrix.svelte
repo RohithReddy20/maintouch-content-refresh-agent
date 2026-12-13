@@ -19,7 +19,7 @@
 
   const key = (promptId: string, slot: string) => `${promptId}:${slot}`;
   const regionId = (i: number, slot: string) => `${uid}-r${i}-${slot}`;
-  const nameOf = (c: EngineColumn) => modelName(c.model) ?? c.engine;
+  const nameOf = (c: EngineColumn) => c.mixed ? "Mixed models" : modelName(c.model) ?? c.engine;
   const toggle = (k: string) => {
     open = { ...open, [k]: !open[k] };
   };
@@ -28,17 +28,17 @@
 
 <table class="matrix" data-testid="aeo-matrix">
   <caption class="visually-hidden">
-    Whether answer engines name {brand} for each buyer prompt. Each cell holds one square per sampled answer, filled when the
-    answer names {brand} and hollow when it doesn't, with the count of answers that cite its domain. Activate a cell to read the
+    Whether answer engines name {brand} for each audience question. Each cell holds one square per sampled answer, filled when the
+    answer names {brand} and hollow when it doesn't, with the count of answers containing its domain. Activate a cell to read the
     answers.
   </caption>
   <thead>
     <tr>
-      <th scope="col" class="prompt-col">Buyer prompt</th>
+      <th scope="col" class="prompt-col">Audience question</th>
       {#each columns as c (c.slot)}
         <th scope="col" class="engine-col" title={`Engine id: ${c.engine}`}>
           <span class="model">{nameOf(c)}</span>
-          {#if c.family}<span class="provider">{providerName(c.family)}</span>{/if}
+          {#if c.family && !c.mixed}<span class="provider">{providerName(c.family)}</span>{/if}
         </th>
       {/each}
     </tr>

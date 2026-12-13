@@ -20,7 +20,7 @@
 
 <section class="competitors" class:expanded aria-labelledby="competitors-h">
   <header>
-    <h2 id="competitors-h">Named instead of {brand}</h2>
+    <h2 id="competitors-h">Also named in these answers</h2>
     <p class="note">Competing vendors, by how many of the <span class="num">{total}</span> answers name them.</p>
   </header>
 
@@ -29,9 +29,11 @@
   {:else}
     <ol class="bars">
       {#each competitors as c, i (c.name)}
+        {@const split = summary.competitorOverlap?.find(row => row.name === c.name)}
         <li data-testid="competitor-item" data-name={c.name} data-count={c.runs} class:extra={i >= SHORT}>
           <span class="name">{c.name}</span>
           <span class="count"><span class="num">{c.runs}</span> of <span class="num">{total}</span></span>
+          {#if split}<span class="overlap">{split.together} with {brand} · {split.withoutBrand} without</span>{/if}
           <span class="track" aria-hidden="true"><span class="fill" style:width="{share(c.runs)}%"></span></span>
         </li>
       {/each}
@@ -40,7 +42,7 @@
 
   {#if domains.length > 0}
     <div class="domains-block">
-      <h3>Most-cited domains</h3>
+      <h3>Domains in the answers</h3>
       <ol class="domains">
         {#each domains as d, i (d.name)}
           <li class:own={d.name === brandDomain} class:extra={i >= SHORT && d.name !== brandDomain}>
@@ -50,7 +52,7 @@
         {/each}
         {#if brandDomain && !ownListed}
           <li class="own">
-            <span class="name">{brandDomain}<span class="flag">Your domain{summary.overall.citedRuns === 0 ? ", not cited" : ""}</span></span>
+            <span class="name">{brandDomain}<span class="flag">Your domain{summary.overall.citedRuns === 0 ? ", absent" : ""}</span></span>
             <span class="count"><span class="num">{summary.overall.citedRuns}</span> of <span class="num">{total}</span></span>
           </li>
         {/if}
@@ -92,6 +94,7 @@
 </section>
 
 <style>
+  .overlap { grid-column: 1 / -1; font-size: var(--t-meta); color: var(--text-2); overflow-wrap: anywhere; }
   .competitors {
     display: grid;
     gap: var(--s-4);

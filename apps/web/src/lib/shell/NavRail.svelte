@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { plural } from "../format";
   import { NAV_ORDER, router, VIEW_LABELS } from "../router.svelte";
   import { workspace } from "../workspace.svelte";
+  import ViewIcon from "./ViewIcon.svelte";
   import Mark from "./Mark.svelte";
+
+  let { onpick, setup }: { onpick: () => void; setup: boolean } = $props();
 
   const ws = $derived(workspace.current);
   const awaiting = $derived(ws?.runs.byState.awaiting_approval ?? 0);
@@ -19,27 +23,28 @@
 <nav class="sidebar" aria-label="Views">
   <a class="brand" href={router.href("inbox")}>
     <Mark />
-    <span>Refresh desk</span>
+    <span>Content Refresh</span>
   </a>
 
-  <div class="ws">
-    {#if workspace.list.length > 1}
-      <label class="meta muted" for="ws-select">Workspace</label>
-      <select id="ws-select" onchange={(e) => workspace.select(e.currentTarget.value)}>
-        {#each workspace.list as w (w.id)}
-          <option value={w.id} selected={w.id === workspace.id}>{w.name} · {w.siteUrl.replace(/^https?:\/\//, "")}</option>
-        {/each}
-      </select>
-    {:else if ws}
-      <p class="ws-name" data-testid="workspace-name">{ws.name}</p>
-      <p class="meta muted">{host}</p>
-    {/if}
+  <div class="sites">
+  <button class="ws" type="button" aria-label="Switch or add a website" title="Switch or add a website" aria-haspopup="dialog" onclick={onpick}>
+    <span class="site-icon" aria-hidden="true">{ws?.name.slice(0, 1).toUpperCase() || "+"}</span>
+    <span class="ws-line"><strong data-testid="workspace-name">{ws?.name ?? "Choose a website"}</strong>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+    </span>
+    {#if host}<span class="meta muted host">{host}</span>{/if}
+  </button>
+  {#if router.query.setup !== "new"}
+    <a class="add" href={router.href(router.view, router.id, { ...router.query, setup: "new" })}><span aria-hidden="true">＋</span> Add website</a>
+  {/if}
   </div>
 
+  {#if ws && !setup}
   <ul>
     {#each NAV_ORDER as v (v)}
       <li>
         <a href={router.href(v)} class:on={router.view === v} aria-current={router.view === v ? "page" : undefined} data-testid="nav-{v}">
+          <ViewIcon view={v} />
           <span>{VIEW_LABELS[v]}</span>
           {#if v === "inbox" && awaiting}
             <span class="count num" aria-label="{awaiting} awaiting your approval">{awaiting}</span>
@@ -48,11 +53,22 @@
       </li>
     {/each}
   </ul>
+  {/if}
 
   {#if ws}
     <div class="foot meta">
-      <p class="muted">Content refresh agent</p>
-      <p class="muted"><span class="num">{ws.pages.total}</span> pages · <span class="num">{ws.runs.total}</span> runs</p>
+      <div class="raster" aria-hidden="true">
+        {#each Array(216) as _, i}
+          {@const x = i % 24}
+          {@const y = Math.floor(i / 24)}
+          <i style:opacity={Math.max(0, Math.min(1, (y - (4 + Math.sin(x / 3.1) * 2.7) + (i * 37 % 11) / 3) / 6))}></i>
+        {/each}
+      </div>
+      <a class="settings" href={router.href(router.view, router.id, { ...router.query, settings: "website" })}>
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h5m4 0h5M2 13h2m4 0h8M11 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM8 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        Website settings
+      </a>
+      <p class="muted num">{plural(ws.pages.total, "page")} · {plural(ws.runs.total, "run")}</p>
     </div>
   {/if}
 </nav>
@@ -78,82 +94,69 @@
     text-decoration: none;
     letter-spacing: -0.01em;
   }
+  .brand { font-size: 16px; letter-spacing: -.035em; }
+  .sites { display: grid; gap: 6px; }
   .ws {
     display: grid;
-    gap: 2px;
-    padding: var(--s-3) var(--s-2);
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-  }
-  .ws select {
-    margin-top: var(--s-1);
+    grid-template-columns: 30px minmax(0, 1fr);
+    column-gap: 10px;
     width: 100%;
+    text-align: left;
+    padding: 10px;
+    border-radius: var(--r-2);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--z-1);
   }
-  .ws-name {
+  .ws:hover { border-color: var(--line-input); }
+  .site-icon {
+    grid-row: span 2;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    height: 30px;
+    background: var(--ink);
+    color: var(--surface);
+    border-radius: 7px;
     font-weight: 600;
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 1px;
-  }
+  .ws-line { display: flex; align-items: center; gap: 4px; justify-content: space-between; }
+  .ws-line strong, .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-line svg { flex-shrink: 0; }
+  .add, .settings { display: flex; gap: 8px; align-items: center; min-height: 34px; padding-inline: 10px; color: var(--text-2); text-decoration: none; font-size: 13px; }
+  .add span { font-size: 18px; }
+  ul { list-style: none; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
   li a {
-    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--s-2);
-    min-height: 34px;
-    padding: 0 var(--s-2) 0 var(--s-3);
-    border-radius: var(--r-1);
+    gap: 11px;
+    min-height: 41px;
+    padding: 0 11px;
+    border-radius: 8px;
     text-decoration: none;
     color: var(--text-2);
     font-weight: 500;
-    transition:
-      background-color var(--d-hover) var(--ease-out),
-      color var(--d-hover) var(--ease-out);
   }
-  @media (hover: hover) and (pointer: fine) {
-    li a:hover {
-      background: var(--wash);
-      color: var(--ink);
-    }
-  }
-  /* Active: ink text on white with a 2px ink bar. Orange is reserved for "your move". */
-  li a.on {
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  li a.on::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 8px;
-    bottom: 8px;
-    width: 2px;
-    background: var(--ink);
-  }
-  /* Awaiting your decision: the one orange element in the nav. */
+  li a:hover, .add:hover, .settings:hover { background: var(--wash-strong); color: var(--ink); border-radius: 8px; }
+  li a.on { background: var(--ink); color: white; }
   .count {
+    margin-left: auto;
     min-width: 20px;
     padding: 0 5px;
-    border-radius: var(--r-1);
+    border-radius: 5px;
     background: var(--signal);
     color: var(--ink);
     font-size: var(--t-meta);
     font-weight: 600;
-    line-height: 18px;
+    line-height: 20px;
     text-align: center;
   }
-  .foot {
-    margin-top: auto;
-    display: grid;
-    gap: 2px;
-    padding: 0 var(--s-2);
-  }
+  .foot { margin-top: auto; display: grid; gap: 4px; }
+  .foot p { padding-inline: 10px; }
+  .settings { font-size: var(--t-ui); font-weight: 500; }
+  .raster { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
+  .raster i { aspect-ratio: 1; background: var(--signal); }
+  @media (max-height: 670px) { .raster { display: none; } }
   @media (max-width: 899px) {
     .sidebar {
       display: none;

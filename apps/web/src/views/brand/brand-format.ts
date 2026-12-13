@@ -249,17 +249,14 @@ export function ownerLabel(routeTo: string | null | undefined): string {
 /** What the decision means for refresh runs, in a sentence. */
 export function decisionMeaning(decision: string | null | undefined): string {
   if (decision === "keep_offer_copy_locked") {
-    return "Offer copy stays locked in refresh runs: the locked-content check blocks any edit to these lines.";
+    return "Offer copy stays locked in refresh runs. Review decisions do not edit the website.";
   }
   return decision ? `${humanize(decision)}.` : "No decision recorded.";
 }
 
 /** The one site-level fix the owner makes for an offer-copy contradiction. */
 export function offerNextStep(affected: number, pageWord: string, pricingPath: string): string {
-  return (
-    `Update the offer lines on the ${int(affected)} ${pageWord} in one coordinated edit so they match ${pricingPath}. ` +
-    `If ${pricingPath} is what's out of date, add the missing offer there and to the fact store first.`
-  );
+  return `Check who made each offer on the ${int(affected)} ${pageWord}. Compare its dates and eligibility with ${pricingPath} before changing either page.`;
 }
 
 export interface ExampleSentence {

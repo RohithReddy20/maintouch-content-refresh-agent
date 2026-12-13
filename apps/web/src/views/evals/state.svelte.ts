@@ -7,7 +7,7 @@ import {
   getGolden,
   getNegativeControls,
   getRounds,
-  getRun,
+  listRuns,
   listEvalCases,
   listEvalRuns,
   type ClaimCounts,
@@ -26,18 +26,25 @@ export class EvalsData {
   /** Committed round snapshots (not workspace-scoped). */
   rounds = resource((signal) => getRounds(signal));
 
-  /**
-   * Per round: page URL → claim counts. The rounds payload has no per-page claim counts, so they are read from each
-   * round's runs (GET /runs/:id claimSummary). A run that no longer exists is skipped.
-   */
+  /** Shared snapshots can reference runs absent from this installation or belonging to another workspace. */
   roundClaims = resource(async (signal) => {
-    const runIds = (this.rounds.data?.rounds ?? []).map((r) => [...r.runIds]);
-    return Promise.all(
-      runIds.map(async (ids) => {
-        const settled = await Promise.allSettled(ids.map((id) => getRun(id, signal)));
-        return new Map<string, ClaimCounts>(settled.flatMap((s) => (s.status === "fulfilled" ? [[s.value.page.url, s.value.claimSummary] as const] : [])));
-      }),
-    );
+    const rounds = this.rounds.data?.rounds ?? [];
+    const ids = [...new Set(rounds.flatMap((round) => round.runIds))];
+    const byRun = new Map<string, { url: string; claims: ClaimCounts }>();
+    // Keep even custom, large benchmark sets within the API's URL and page limits.
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100);
+      const result = await listRuns(this.ws, { ids: batch, limit: batch.length }, signal);
+      for (const run of result.items) byRun.set(run.id, { url: run.page.url, claims: run.claims });
+    }
+    return rounds.map((round) => {
+      const pages = new Map<string, ClaimCounts>();
+      for (const id of round.runIds) {
+        const run = byRun.get(id);
+        if (run) pages.set(run.url, run.claims);
+      }
+      return pages;
+    });
   });
 
   negativeControls = resource((signal) => getNegativeControls(this.ws, signal));

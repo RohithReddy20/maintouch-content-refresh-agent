@@ -42,6 +42,7 @@ export interface EngineColumn {
   family: string | null;
   /** Other exact engine strings that answered some samples (fallbacks). */
   otherEngines: string[];
+  mixed?: boolean;
   runs: number;
   okRuns: number;
   errorRuns: number;
@@ -71,6 +72,7 @@ export function engineColumns(
       model: primary?.model || null,
       family: primary?.engineFamily || null,
       otherEngines: s.engines.slice(1),
+      mixed: s.engines.length > 1 || new Set(samples.filter(x => s.engines.includes(x.engine)).map(x => x.model)).size > 1,
       runs: s.runs,
       okRuns: s.okRuns,
       errorRuns: s.errorRuns,

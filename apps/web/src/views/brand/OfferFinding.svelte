@@ -5,11 +5,12 @@
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
   import { decisionMeaning, dedupeExamples, excludedSummary, highlightSegments, offerNextStep, ownerLabel } from "./brand-format";
+  import OfferReview from "./OfferReview.svelte";
   import Quote from "./Quote.svelte";
   import StatusMark from "./StatusMark.svelte";
   import type { OfferCopyFinding } from "./types";
 
-  let { finding, detectedAt }: { finding: OfferCopyFinding; detectedAt?: string | null } = $props();
+  let { finding, detectedAt, reload }: { finding: OfferCopyFinding; reload: () => void; detectedAt?: string | null } = $props();
 
   const EXAMPLES_FIRST = 4;
   const EVIDENCE_FIRST = 5;
@@ -26,45 +27,43 @@
   const evidence = $derived(finding.pricing.evidence);
   const shownEvidence = $derived(showAllEvidence ? evidence : evidence.slice(0, EVIDENCE_FIRST));
   const fine = $derived(Math.max(0, finding.scannedPages - finding.affectedPages));
-  const otherOfferPages = $derived(Math.max(0, finding.pagesWithOfferLanguage - finding.affectedPages));
   const skipped = $derived(excludedSummary(finding.excludedSentences));
-  const pricingPath = $derived(finding.pricing.urls.length ? pathOf(finding.pricing.urls[0]) : "/pricing");
+  const pricingPath = $derived(finding.pricing.urls.length ? pathOf(finding.pricing.urls[0]) : "the pricing facts");
   const pageWord = $derived(finding.pageType === "blog" ? "blog posts" : `${finding.pageType} pages`);
   const contradicted = $derived(finding.classes.filter((c) => c.status === "contradicted").length);
 </script>
 
 <article class="offer" data-testid="finding-offer" aria-labelledby="offer-title">
-  <h3 id="offer-title">Offer copy contradicts {pricingPath}</h3>
+  <h3 id="offer-title">Offers to confirm</h3>
 
   <div class="hero">
     <div class="figure">
       <p class="display num">{int(finding.affectedPages)} of {int(finding.scannedPages)}</p>
-      <p class="sentence">{pageWord} make offers that {pricingPath} doesn't support.</p>
-      <p class="aside">
-        {int(finding.pagesWithOfferLanguage)} mention an offer at all; the other {int(otherOfferPages)} describe competitors' or generic offers,
-        so they don't count.
-      </p>
+      <p class="sentence">{pageWord} include offers to check against {pricingPath}.</p>
+      <p class="aside">An offer missing from pricing may still be valid. Check who made it and when it applied.</p>
     </div>
     <div class="pixels">
       <PixelStrip
-        counts={{ bad: finding.affectedPages, idle: fine }}
+        counts={{ review: finding.affectedPages, idle: fine }}
         {columns}
-        label="{int(finding.affectedPages)} of {int(finding.scannedPages)} {pageWord} contradict {pricingPath}; {int(fine)} don't"
+        label="{int(finding.affectedPages)} of {int(finding.scannedPages)} {pageWord} flagged for review, {int(fine)} unflagged"
       />
       <p class="legend">
-        <StatusMark tone="bad">{int(finding.affectedPages)} contradict {pricingPath}</StatusMark>
-        <StatusMark tone="idle">{int(fine)} don't</StatusMark>
+        <StatusMark tone="review">{int(finding.affectedPages)} flagged</StatusMark>
+        <StatusMark tone="idle">{int(fine)} unflagged</StatusMark>
       </p>
     </div>
   </div>
 
+  {#if finding.reviews?.length}<OfferReview {finding} {reload} />{/if}
+
   <dl class="decision">
     <div>
-      <dt>Owner</dt>
+      <dt>Suggested reviewer</dt>
       <dd>{ownerLabel(finding.routeTo)}</dd>
     </div>
     <div>
-      <dt>Decision</dt>
+      <dt>Editing policy</dt>
       <dd>{decisionMeaning(finding.decision)}</dd>
     </div>
     <div>
@@ -74,13 +73,13 @@
   </dl>
 
   <div class="classes">
-    <h4>By offer <span class="muted"><span class="num">{int(contradicted)}</span> of <span class="num">{int(finding.classes.length)}</span> contradicted</span></h4>
+    <h4>By offer <span class="muted"><span class="num">{int(contradicted)}</span> of <span class="num">{int(finding.classes.length)}</span> flagged</span></h4>
     <table class="data stack">
       <thead>
         <tr>
           <th scope="col">Offer</th>
           <th scope="col">Status</th>
-          <th scope="col" class="r">Contradicting</th>
+          <th scope="col" class="r">Flagged</th>
           <th scope="col">The {pageWord} claim</th>
           <th scope="col">{pricingPath} says</th>
         </tr>
@@ -91,12 +90,12 @@
             <th scope="row" class="cls">{c.label}</th>
             <td data-label="Status">
               {#if c.status === "contradicted"}
-                <StatusMark tone="bad">Contradicted</StatusMark>
+                <StatusMark tone="review">Check offer</StatusMark>
               {:else}
-                <StatusMark tone="ok">Consistent</StatusMark>
+                <StatusMark tone="ok">Match found</StatusMark>
               {/if}
             </td>
-            <td class="r num" data-label="Contradicting">{int(c.contradictingPages)} of {int(c.pagesWithClaim)} posts</td>
+            <td class="r num" data-label="Flagged">{int(c.contradictingPages)} of {int(c.pagesWithClaim)} pages</td>
             <td data-label="The {pageWord} claim">
               <ul class="values">
                 {#each c.claimedValues as v (v.value)}
@@ -105,7 +104,7 @@
               </ul>
             </td>
             <td data-label="{pricingPath} says">
-              <span class:muted={!c.referenceValues.length}>{c.referenceValues.length ? c.referenceValues.join(", ") : "Nothing"}</span>
+              <span class:muted={!c.referenceValues.length}>{c.referenceValues.length ? c.referenceValues.join(", ") : "No match found"}</span>
             </td>
           </tr>
         {/each}
@@ -114,7 +113,7 @@
   </div>
 
   <div class="folds">
-    <Disclosure title="What {pricingPath} says, and what the posts claim">
+    <Disclosure title="Pricing evidence and the offers found on the pages">
       {#snippet summary()}{plural(evidence.length, "quote")}, {plural(examples.length, "example")}{/snippet}
       <div class="compare">
         <div class="col">
@@ -134,7 +133,7 @@
           {/if}
         </div>
         <div class="col">
-          <h4>The {pageWord}, with the contradicted offer marked</h4>
+          <h4>The {pageWord}, with the offer marked</h4>
           <div class="quotes">
             {#each shownExamples as ex (ex.url + ex.sentence)}
               <Quote cite={ex.url}>
@@ -150,10 +149,10 @@
           {/if}
         </div>
       </div>
-      {#if skipped}<p class="skipped muted">Offer sentences the check skipped: {skipped}.</p>{/if}
+      {#if skipped}<p class="skipped muted">The check skipped {skipped}.</p>{/if}
     </Disclosure>
 
-    <Disclosure title="All {int(finding.affectedUrls.length)} {pageWord} that contradict {pricingPath}">
+    <Disclosure title="All {int(finding.affectedUrls.length)} {pageWord} flagged for review">
       <ul class="urls">
         {#each finding.affectedUrls as url (url)}
           <li><ExternalLink href={url}>{pathOf(url)}</ExternalLink></li>
@@ -163,7 +162,7 @@
   </div>
 
   {#if detectedAt}
-    <p class="checked" title={dateTime(detectedAt)}>Checked {relTime(detectedAt)} against the latest crawl, by a deterministic check with no LLM.</p>
+    <p class="checked" title={dateTime(detectedAt)}>Checked {relTime(detectedAt)} using saved pages and pricing facts.</p>
   {/if}
 </article>
 

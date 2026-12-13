@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getBannedClaims, getLocked } from "$lib/api";
+  import LockEditor from "./LockEditor.svelte";
+  import { getBannedClaims, getLocked, type BrandProfileRecord } from "$lib/api";
   import { humanize, int, plural, relTime } from "$lib/format";
   import { resource } from "$lib/resource.svelte";
   import { router } from "$lib/router.svelte";
@@ -15,12 +16,16 @@
     workspaceId,
     lockedPaths,
     revision,
+    profile,
+    onchanged,
   }: {
     workspaceId: string;
     /** `workspace.current.lockedPaths`: every path a run may not touch. */
     lockedPaths: string[];
     /** Bumped when the active brand profile changes (rule accepted). */
     revision: number;
+    profile: BrandProfileRecord | null;
+    onchanged: () => void;
   } = $props();
 
   const locked = resource((signal) => getLocked(workspaceId, signal));
@@ -58,8 +63,7 @@
   const invalid = $derived((banned.data?.items ?? []).filter((b) => !b.valid).length);
 
   function showRule(ruleId: string) {
-    router.setQuery({ rule: ruleId });
-    document.getElementById("brand-rules")?.scrollIntoView({ block: "start" });
+    router.go("brand", null, { rule: ruleId, section: "rules" });
   }
 </script>
 
@@ -68,6 +72,7 @@
   title="Locks and banned claims"
   lede="Pages and sections the agent never edits, and claims it may never make. Automatic checks enforce both on every edit."
 >
+  {#if profile}<LockEditor {workspaceId} {profile} {onchanged} />{/if}
   <div class="part">
     <h3>Locked pages <span class="muted num">{int(lockedPaths.length)}</span></h3>
     {#if locked.pending}

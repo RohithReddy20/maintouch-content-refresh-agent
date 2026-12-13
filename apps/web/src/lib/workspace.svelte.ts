@@ -1,46 +1,65 @@
-/**
- * Current workspace: from `?ws=` in the hash, else the first workspace the API lists (the seeded maintouch.com).
- * Views read `workspace.id` inside their resource fetchers so a workspace switch refetches everything.
- */
-import { getWorkspace, listWorkspaces, type WorkspaceDetail, type WorkspaceSummary } from "./api";
+import { ApiError, getWorkspace, listWorkspaces, type WorkspaceDetail, type WorkspaceSummary } from "./api";
 import { router } from "./router.svelte";
+
+const LAST_SITE_KEY = "content-refresh.last-website";
 
 class WorkspaceState {
   list = $state<WorkspaceSummary[]>([]);
-  current = $state<WorkspaceDetail | null>(null);
+  #detail = $state<WorkspaceDetail | null>(null);
   error = $state<unknown>(null);
-  loading = $state(false);
+  loading = $state(true);
   #listLoaded = false;
+  #controller: AbortController | null = null;
 
-  /** The selected workspace id once known (the ws query param wins). */
-  id = $derived<string | null>(router.query.ws ?? this.list[0]?.id ?? null);
+  #remembered = $state<string | null>(null);
 
-  /** Load the workspace list (once) and the selected workspace's detail. */
-  load = async (): Promise<void> => {
-    this.loading = true;
+  constructor() {
     try {
-      if (!this.#listLoaded) {
-        this.list = (await listWorkspaces()).items;
+      this.#remembered = window.localStorage.getItem(LAST_SITE_KEY);
+    } catch {
+      // Private browsing and non-browser renderers can disable storage.
+    }
+  }
+
+  id = $derived<string | null>(router.query.ws ?? this.list.find((site) => site.id === this.#remembered)?.id ?? this.list[0]?.id ?? null);
+  current = $derived(this.#detail?.id === this.id ? this.#detail : null);
+
+  load = async (): Promise<void> => {
+    this.#controller?.abort();
+    const controller = new AbortController();
+    this.#controller = controller;
+    this.loading = true;
+    this.error = null;
+    try {
+      // A deep link or newly created website can point outside the cached list.
+      if (!this.#listLoaded || (this.id && !this.list.some((site) => site.id === this.id))) {
+        const { items } = await listWorkspaces(controller.signal);
+        if (controller.signal.aborted) return;
+        this.list = items;
         this.#listLoaded = true;
       }
       const id = this.id;
-      if (!id) {
-        this.current = null;
-        this.error = null;
-        return;
+      if (id && !this.list.some((site) => site.id === id)) {
+        throw new ApiError(404, "workspace_not_found", "This website is no longer in your workspace list.");
       }
-      this.current = await getWorkspace(id);
-      this.error = null;
-      // A workspace created after the list was loaded (e.g. an E2E clone): refresh the list so the switcher shows it.
-      if (!this.list.some((w) => w.id === id)) this.list = (await listWorkspaces()).items;
+      const detail = id ? await getWorkspace(id, controller.signal) : null;
+      if (controller.signal.aborted) return;
+      this.#detail = detail;
+      if (detail && this.#remembered !== detail.id) {
+        this.#remembered = detail.id;
+        try {
+          window.localStorage.setItem(LAST_SITE_KEY, detail.id);
+        } catch {
+          // The selection still persists in this tab and in explicit workspace URLs.
+        }
+      }
     } catch (err) {
-      this.error = err;
+      if (!controller.signal.aborted) this.error = err;
     } finally {
-      this.loading = false;
+      if (!controller.signal.aborted) this.loading = false;
     }
   };
 
-  /** Re-read the list and the current detail (after settings changes, rule accepts, new runs). */
   reload = async (): Promise<void> => {
     this.#listLoaded = false;
     await this.load();

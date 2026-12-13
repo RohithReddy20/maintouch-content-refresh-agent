@@ -22,7 +22,7 @@
     if (!worker) return { tone: "idle", word: "Unknown" };
     if (!worker.enabled) return { tone: "bad", word: "Off" };
     if (!worker.started) return { tone: "bad", word: "Not started" };
-    return worker.workersRunning ? { tone: "ok", word: "Running" } : { tone: "review", word: "Started, no workers" };
+    return worker.workersRunning ? { tone: "ok", word: "Running" } : { tone: "ink", word: "Ready to enqueue, separate worker" };
   });
 
   const queues = $derived(rel?.queues ?? null);
@@ -167,7 +167,7 @@
                 <span class="r-state"><StatusMark tone="idle" />Off</span>
                 <span class="d">
                   When on, it refreshes up to {plural(sched.maxRuns, "page")}: {describeCron(sched.cron, sched.timezone)}.
-                  <a href={router.href("brand")}>Turn it on in Brand & rules</a>
+                  <a href={router.href("brand", null, { section: "settings" })}>Open schedule settings</a>
                 </span>
               {/if}
             {:else if c.schedule.error}
@@ -196,7 +196,11 @@
           <div class="row">
             <dt>LLM provider</dt>
             <dd>
-              <span class="r-state"><code>{api.llm.provider ?? "none"}</code></span>
+              <span class="r-state">
+                {#if api.llm.readiness}<StatusMark tone={api.llm.readiness.status === "ready" ? "ok" : api.llm.readiness.status === "unavailable" ? "bad" : "review"} />{/if}
+                <code>{api.llm.provider ?? "none"}</code>{api.llm.readiness ? ` · ${api.llm.readiness.status}` : ""}
+              </span>
+              {#if api.llm.readiness}<span class="d">{api.llm.readiness.detail}</span>{/if}
               <span class="d">API version {api.version}</span>
             </dd>
           </div>

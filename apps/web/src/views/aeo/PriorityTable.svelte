@@ -1,21 +1,24 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { displayTitle } from "../inbox/logic";
   import { int, pathOf, pct } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
-  import { countByStatus, reasonText, rowStatus, runIdOf, statusWords, windowLabel, type RowStatus } from "./priority";
+  import { countByStatus, reasonText, suggestedCheck, rowStatus, runIdOf, statusWords, windowLabel, type RowStatus } from "./priority";
   import ScoreBars from "./ScoreBars.svelte";
   import TrendCell from "./TrendCell.svelte";
   import type { PageGsc, PrioritiesData } from "./types";
 
   let { ws, data, brand }: { ws: string; data: PrioritiesData; brand: string } = $props();
 
-  const PAGE = 15;
+  const PAGE = 5;
   type Filter = "all" | RowStatus;
 
   const uid = $props.id();
-  let filter = $state<Filter>("all");
+  // The top scores can all belong to drafts already in the inbox.
+  let filter = $state<Filter>(untrack(() => data.selected.length ? "selected" : "all"));
   let shown = $state(PAGE);
   let open = $state<Record<string, boolean>>({});
   let trends = $state<Record<string, PageGsc | null>>({});
@@ -52,7 +55,7 @@
   <div class="table-scroll" tabindex="0" role="region" aria-label="Ranked pages">
     <table class="data prio">
       <caption class="visually-hidden">
-        Blog pages ranked by refresh priority, out of 1. The reason names the signals behind each score.
+        Pages ranked by refresh priority, out of 1. The reason names the signals behind each score.
       </caption>
       <thead>
         <tr>
@@ -74,12 +77,15 @@
             <td class="r rank" data-label="Rank"><span class="num">{rank}</span></td>
             <td class="page" data-label="Page">
               <a class="path" href={item.url} target="_blank" rel="noopener noreferrer">
-                {pathOf(item.url)}<span class="visually-hidden"> (opens in a new tab)</span>
+                {displayTitle(item.title) || pathOf(item.url)}<span class="visually-hidden"> (opens in a new tab)</span>
               </a>
-              <span class="page-title">{item.title}</span>
+              {#if item.title}<span class="page-title">{pathOf(item.url)}</span>{/if}
             </td>
             <td class="why" data-label="Why it ranks">
               <p>{reasonText(b, brand)}</p>
+              {#if !runId && b.declineMetric === "adjusted_ctr" && b.gscDecay >= 0.1}
+                <p class="muted-s">Check the title and search snippet before editing the body.</p>
+              {/if}
               <button type="button" class="toggle" aria-expanded={!!open[item.pageId]} aria-controls={detailId} onclick={() => toggle(item.pageId)}>
                 {open[item.pageId] ? "Hide details" : "Show details"}<span class="visually-hidden"> for {pathOf(item.url)}</span>
               </button>
@@ -100,6 +106,8 @@
               </ul>
               {#if runId}
                 <a class="run-link" href={router.href("inbox", runId)} data-testid="priority-run-link">Review the run in the inbox</a>
+              {:else if !b.excluded || b.exclusionReasons.every((reason) => reason === "insufficient_evidence")}
+                <button class="start" data-testid="priority-refresh" onclick={() => router.setQuery({ draft: item.pageId })}>Draft changes →</button>
               {/if}
             </td>
           </tr>
@@ -109,11 +117,15 @@
               <td colspan="6">
                 <div id={detailId} class="detail" role="region" aria-label={`Why ${pathOf(item.url)} ranks here`}>
                   <div>
+                    <h4>What to check first</h4>
+                    <p>{suggestedCheck(b)}</p>
+                  </div>
+                  <div>
                     <h4>Score signals</h4>
                     <ScoreBars breakdown={b} />
                   </div>
                   <div>
-                    <h4>Buyer prompts this page could answer</h4>
+                    <h4>Audience questions this page could answer</h4>
                     {#if b.matchedAeoPrompts.length === 0}
                       <p class="muted-s">No prompt is relevant enough, so the AEO gap is 0 of 1.</p>
                     {:else}
@@ -149,7 +161,9 @@
                   </div>
                   <div>
                     <h4>Search traffic windows</h4>
-                    {#if g}
+                    {#if g?.comparable === false}
+                      <p class="muted-s">Too few consecutive weeks for a comparison. Missing weeks have unknown traffic.</p>
+                    {:else if g}
                       <table class="data mini">
                         <thead>
                           <tr>
@@ -170,7 +184,7 @@
                           {/each}
                         </tbody>
                       </table>
-                      <p class="muted-s"><span class="num">{g.weeks}</span> weeks of {g.source === "live_oauth" ? "live" : "fixture"} rows.</p>
+                      <p class="muted-s"><span class="num">{g.weeks}</span> weeks of {g.source === "live_oauth" ? "live" : "fixture"} rows. Prior clicks and impressions are scaled to four weeks.</p>
                     {:else if g === null}
                       <p class="muted-s">No Search Console rows for this page.</p>
                     {:else}
@@ -436,4 +450,7 @@
       padding: var(--s-3) 0;
     }
   }
+  .start { margin-top: 6px; min-height: 32px; padding: 0 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-1); font-weight: 600; }
+  .start:hover { background: var(--signal-tint); border-color: var(--signal-line); }
+  @media (pointer: coarse) { .start { min-height: 44px; } }
 </style>
