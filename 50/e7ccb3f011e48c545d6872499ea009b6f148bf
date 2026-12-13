@@ -1,0 +1,180 @@
+apps/api/src/routes/server.test.ts
+  s_36d0cdaca960ec::t_e56cd3c4a0805c 25-41
+apps/api/src/routes/workspace-actions.ts
+  s_36d0cdaca960ec::t_fb334639a7fee2 160
+  s_36d0cdaca960ec::t_a9544450999287 178-181,215
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 5,183
+  s_cc3bddea1f9096::t_e76b0e1b04a646 6,17-20,22-23,70-72,116-134,182,205,211-213,216
+apps/api/src/routes/github-settings.test.ts
+  s_36d0cdaca960ec::t_590087949bac84 1-3,11-12,14-55,61-84,190-214
+  s_36d0cdaca960ec::t_9f45c0158b026a 4-10,13,85-135,188-189
+  s_cc3bddea1f9096::t_f2092f541bf717 56-60,136-187
+apps/api/src/routes/evals.ts
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 1,62
+apps/api/src/worker/crawl.test.ts
+  s_36d0cdaca960ec::t_e46bb9adea759a 90
+  s_36d0cdaca960ec::t_fb334639a7fee2 112-118
+  s_36d0cdaca960ec::t_edaf993cea80f0 122-129,131-133
+apps/api/src/worker/queues.ts
+  s_cc3bddea1f9096::t_8a5e0b53808678 46
+  s_36d0cdaca960ec::t_2be9a6588f85bf 14,32-34,37-38,40,108-110
+  s_36d0cdaca960ec::t_183b5bfd3e95fc 28-29
+  s_36d0cdaca960ec::t_828c49a56a61ab 35-36
+  s_36d0cdaca960ec::t_4648214e977cfb 39
+  s_cc3bddea1f9096::t_9d6555921c2b86 30
+  s_cc3bddea1f9096::t_13cf5f227191c4 31,111
+apps/api/src/routes/runs.test.ts
+  s_cc3bddea1f9096::t_645ad75bce0276 178-204
+  s_cc3bddea1f9096::t_73f5bef1099b6e 161
+  s_cc3bddea1f9096::t_b116c220e7120b 220-222
+  s_cc3bddea1f9096::t_f3d96baf92fcb5 37-47,205-206
+apps/api/src/routes/review.ts
+  s_cc3bddea1f9096::t_97e71a2bc258d9 17,123-126
+  s_cc3bddea1f9096::t_91415aa54a3c19 15,82-85
+  s_cc3bddea1f9096::t_b116c220e7120b 40
+  s_cc3bddea1f9096::t_d37046f4c872e8 45,47-50,103
+  s_cc3bddea1f9096::t_39d7d807465c2b 46
+  s_cc3bddea1f9096::t_18d88d56e849be 86-87,127-128
+apps/api/src/routes/review-source.test.ts
+  s_cc3bddea1f9096::t_d3f503d74c484c 1-3,5-24,48-66
+  s_cc3bddea1f9096::t_79e23b5ce2b3f4 4,25-47
+apps/web/src/lib/api/types/adapter.ts
+  s_36d0cdaca960ec::t_6483683d3680ed 17
+  s_36d0cdaca960ec::t_4ee73741125910 6-16,18
+apps/api/src/routes/brand.ts
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 12,51-53
+  s_cc3bddea1f9096::t_c835ba08ea5337 11,46-48
+  s_cc3bddea1f9096::t_6d495232d6d71c 16
+  s_cc3bddea1f9096::t_a1fbfa1061bd06 1-5,13,22-26,49,54,58-78
+  s_cc3bddea1f9096::t_a12db6285c6bde 50,55,79
+apps/api/src/onboarding/preview.ts
+  s_cc3bddea1f9096::t_9d6555921c2b86 1-38
+apps/api/src/routes/aeo-probe.test.ts
+  s_36d0cdaca960ec::t_aa35042143aa64 108
+  s_cc3bddea1f9096::t_cbb682c6d49059 161-171
+  s_36d0cdaca960ec::t_e9474c2d35a19e 1-107,109-142,172
+  s_cc3bddea1f9096::t_f43b8690a56487 143-160
+apps/api/src/api/deps.ts
+  s_36d0cdaca960ec::t_fb334639a7fee2 37
+apps/api/src/routes/signals.ts
+  s_36d0cdaca960ec::t_4648214e977cfb 4,6,9,24,44-47,54-60,71
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 1,11-12,67-70
+  s_36d0cdaca960ec::t_828c49a56a61ab 34
+  s_cc3bddea1f9096::t_f43b8690a56487 5,21-23,48-53
+  s_cc3bddea1f9096::t_0ae3a56ad3d733 61,72
+apps/web/src/lib/api/types/ops.ts
+  s_36d0cdaca960ec::t_59797e2831a1b1 492,494
+  s_36d0cdaca960ec::t_343895415eba52 493
+  s_36d0cdaca960ec::t_4ee73741125910 7
+  s_cc3bddea1f9096::t_4742e00e487a08 124-125,127
+  s_36d0cdaca960ec::t_054d38d5c1d60b 474-483
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 58-66,68-69
+  s_36d0cdaca960ec::t_c7d6ec11039a1a 318
+  s_cc3bddea1f9096::t_9e95e08bce3701 484
+apps/api/src/routes/brand-facts.test.ts
+  s_cc3bddea1f9096::t_96a4eae833c33e 1-8,10-40,44,46-91
+  s_cc3bddea1f9096::t_8d5072fc895c9d 9,41-43,45
+apps/api/src/server.ts
+  s_36d0cdaca960ec::t_60be2c756b7b7f 8,29-30,35,42-49
+  s_36d0cdaca960ec::t_b31ffa2ea9dee5 50
+apps/api/src/onboarding/service.ts
+  s_36d0cdaca960ec::t_e46bb9adea759a 40-46,48-50,74
+  s_36d0cdaca960ec::t_183b5bfd3e95fc 1,4-11,13-14,16-23,25-39,52,54-57,59-70,72-73,76,78,85
+  s_cc3bddea1f9096::t_9d6555921c2b86 2-3,15,24,47,51,53,58,71,75,77,79-84
+  s_36d0cdaca960ec::t_2be9a6588f85bf 12
+apps/api/src/routes/brand-locks.test.ts
+  s_cc3bddea1f9096::t_a231c3ad74a4a2 1-60
+apps/api/src/routes/onboarding.test.ts
+  s_36d0cdaca960ec::t_590087949bac84 129
+  s_cc3bddea1f9096::t_4f451981295c6e 192-201,212-213
+  s_cc3bddea1f9096::t_327d12d0a6167c 105,124,152-164,171,183-184
+  s_36d0cdaca960ec::t_e9474c2d35a19e 208,215-231
+  s_36d0cdaca960ec::t_9727e5ce71d7e0 1-104,106-123,125-128,130-151,166-170,172-182,185-187,203-205,214,232
+  s_cc3bddea1f9096::t_1f4e906b6b4716 165,188-191,202,206-207,209-211
+apps/api/src/aeo/jobs.ts
+  s_36d0cdaca960ec::t_4648214e977cfb 2-12,14-17,19-31,34-35,37-38,50-69,71-72,74-78,86-88,115,117-120,135-136,142-149,151-152,155,159,161-183
+  s_cc3bddea1f9096::t_89a044fa985f29 70,156-158
+  s_cc3bddea1f9096::t_f43b8690a56487 13,18,32-33,36,40-41,43,89-114,116,125,131-133
+  s_36d0cdaca960ec::t_aa35042143aa64 39,42,44-49,73,79-85,121-124,126-130,134,137-141,150,153-154,160
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 1
+apps/api/src/routes/m2-flow.test.ts
+  s_cc3bddea1f9096::t_82b38716ac6b18 19,224-243
+  s_cc3bddea1f9096::t_4f451981295c6e 7,346
+  s_cc3bddea1f9096::t_b116c220e7120b 355,365-366,378-380
+  s_cc3bddea1f9096::t_8a5e0b53808678 169
+  s_cc3bddea1f9096::t_8d5072fc895c9d 364,367-377
+  s_cc3bddea1f9096::t_8d39939d03ec63 244-245
+apps/api/src/scripts/lib/workspace-clone.ts
+  s_cc3bddea1f9096::t_6792c4e5f3a7e8 32,213-216,493
+apps/api/src/routes/ops.ts
+  s_cc3bddea1f9096::t_8a5e0b53808678 210
+apps/api/src/api/queries/workspaces.ts
+  s_cc3bddea1f9096::t_62890ab17e1f23 1-2,4,6,32,40-41,51,100,115,135-136,153
+  s_cc3bddea1f9096::t_5c4cb1e0c4592c 154
+apps/api/src/api/queries/brand.ts
+  s_cc3bddea1f9096::t_6d495232d6d71c 1,103,112-114
+  s_cc3bddea1f9096::t_c835ba08ea5337 6,31,63,145-148,152-157
+apps/api/src/worker/engine.ts
+  s_36d0cdaca960ec::t_183b5bfd3e95fc 53,350-352,354-357,557-559,564-567,581
+  s_cc3bddea1f9096::t_39d7d807465c2b 77,453,484-487,497-499,503-504,506,518,523
+  s_cc3bddea1f9096::t_8a5e0b53808678 109,382,587-591,663-664,668,671,679-681,683,686
+  s_36d0cdaca960ec::t_4648214e977cfb 25-29,64,94-95,240,361,369,434,443,556,568-580
+  s_cc3bddea1f9096::t_97e71a2bc258d9 22,488
+  s_cc3bddea1f9096::t_89a044fa985f29 17,362-368,525,551,623,625-628
+  s_cc3bddea1f9096::t_9d6555921c2b86 353,560-563
+  s_36d0cdaca960ec::t_28b584953c0503 30,133,612-613,616
+  s_cc3bddea1f9096::t_d37046f4c872e8 501-502,505,509-511,514,516-517,519-522,524
+  s_cc3bddea1f9096::t_773fdb5a91ce50 48,425-426,435-442,507-508,512-513,515,531,542-543,545-550,552-555,631,637
+apps/api/src/routes/workspaces.ts
+  s_cc3bddea1f9096::t_687f9132e72854 1,67
+  s_cc3bddea1f9096::t_2656847d5974d8 81
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 88
+  s_36d0cdaca960ec::t_e46bb9adea759a 17,19,23,79,82,94-97
+  s_cc3bddea1f9096::t_9d6555921c2b86 11,18,28-29,31,65-66,68-69,72,75,80,83-87,89-93,98
+  s_36d0cdaca960ec::t_a9544450999287 2,6-10,12,15,20-22,24-27,30,32,47-64,70-71,73-74,76-78,99-102
+  s_cc3bddea1f9096::t_0189ac8746fb33 16,103
+apps/api/src/api/queries/costs.ts
+  s_cc3bddea1f9096::t_2cb0aef1d4cff8 13,49,66,141
+apps/api/src/main.ts
+  s_36d0cdaca960ec::t_addaf9b2269aa9 14,67
+  s_36d0cdaca960ec::t_60be2c756b7b7f 49
+  s_cc3bddea1f9096::t_8a5e0b53808678 37
+apps/api/src/api/queries/signals.ts
+  s_36d0cdaca960ec::t_28b584953c0503 53
+  s_cc3bddea1f9096::t_87e12a7e4782ed 179
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 8,10,14-15,39-40,110-113,142,148-149,151
+  s_cc3bddea1f9096::t_9e092f92a84f93 5,171,180,202,221,223-224,244
+apps/api/src/routes/signals.test.ts
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 42
+  s_cc3bddea1f9096::t_96b29dd0998157 2,6,80,88-101
+apps/api/src/routes/health.ts
+  s_36d0cdaca960ec::t_77b25aff576838 5,22-25,72-75,85
+apps/api/src/routes/runs.ts
+  s_36d0cdaca960ec::t_2130edf1d6fb21 9-10
+apps/api/src/worker/guards.test.ts
+  s_36d0cdaca960ec::t_199e2ec2fab1ec 7,142-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "50e7ccb3f011e48c545d6872499ea009b6f148bf",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
