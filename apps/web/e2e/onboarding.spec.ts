@@ -467,6 +467,8 @@ test("provider and worker readiness can be rechecked before creating a site", as
   await expect(model).toContainText("Gemini CLI");
   await expect(model).toContainText("Open Gemini to confirm your local login.");
   await expect(model).toContainText("Start the workflow engine");
+  await expect(page.getByTestId("onboarding-create")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Try a sample review" })).toBeEnabled();
   state.health.worker.enabled = true;
   state.health.worker.workersRunning = true;
   state.health.llm = { provider: "codex", readiness: { status: "ready", authentication: "configured", detail: "Local login configured." } };
@@ -474,6 +476,7 @@ test("provider and worker readiness can be rechecked before creating a site", as
   await expect(model).toContainText("Codex CLI");
   await expect(model).toContainText("Ready");
   await expect(model).not.toContainText("Start the workflow engine");
+  await expect(page.getByTestId("onboarding-create")).toBeEnabled();
   expect(state.submissions).toEqual([]);
 });
 
@@ -494,7 +497,7 @@ test("repeating a probe after an uncertain response uses its original request ID
 });
 
 test("a refresh requires confirmation and sends just the selected page", async ({ page }) => {
-  await mockSites(page, 1);
+  const state = await mockSites(page, 1);
   const article = { id: "0d773998-d2d4-421b-87bf-cc8c94e42b02", title: "Spring guide", path: "/spring", url: "https://oak.example/spring" };
   const root = `/api/workspaces/${FIRST}`;
   const submissions: unknown[] = [];
@@ -518,9 +521,17 @@ test("a refresh requires confirmation and sends just the selected page", async (
   await picker.getByRole("button", { name: "Cancel" }).click();
   await expect(picker).toHaveCount(0);
   expect(submissions).toEqual([]);
+  state.health.worker.enabled = false;
   await page.getByRole("button", { name: "New refresh" }).click();
   await picker.getByRole("button", { name: /Spring guide/ }).click();
-  await picker.getByRole("button", { name: "Start refresh" }).click();
+  const start = picker.getByRole("button", { name: "Start refresh" });
+  await expect(picker).toContainText("Start the workflow engine");
+  await expect(start).toBeDisabled();
+  state.health.worker.enabled = true;
+  await picker.getByRole("button", { name: "Check again" }).click();
+  await expect(start).toBeEnabled();
+  expect(submissions).toEqual([]);
+  await start.click();
   await expect(picker.getByRole("alert")).toContainText("already being refreshed");
   expect(submissions).toEqual([{ pageId: article.id }]);
 });
@@ -704,6 +715,7 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   await mockSites(page, 1);
   const { row, detail, id } = sampleRun();
   const text = "Most stores open on Sundays.";
+  let failure: { at: string; status: number } | null = null;
   const claims = { verified: 0, needs_review: 1, ungrounded: 0 };
   const item = { ...row, state: "awaiting_approval", noChangeReason: null, claims,
     hunks: { ...row.hunks, total: 1, pending: 1, approvalEligible: 0 } } satisfies RunListItem;
@@ -711,13 +723,15 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
     (route) => route.fulfill({ json: { items: [item], total: 1 } }));
   await page.route((u) => u.pathname === "/api/runs/" + id, (route) => route.fulfill({ json: {
     ...detail, run: { ...detail.run, state: "awaiting_approval", noChangeReason: null },
+    page: { ...detail.page, latestFetchFailure: failure },
     hunks: [{
       id: "h1", ordinal: 0, hunkIndex: 0, sectionHeading: "Hours", anchor: "hours", changeType: "update_stats",
       originalText: "Check store hours.", proposedText: text, editedText: null, effectiveText: text,
       rationale: "Update hours", evidenceSignals: [], citedUrls: [], riskLevel: "medium", invariantsPassed: true,
       invariantViolations: [], cannibalization: [], reviewStatus: "pending", rejectionReason: null, rejectionNote: null,
       claims: [{ id: "c1", claim: text, claimType: "other", status: "needs_review", factId: null, sourceUrl: row.page.url,
-        evidenceSnippet: "Some stores open on Sundays.", evidenceVerbatim: true, downgradedFrom: "verified", origin: "llm",
+        sourceFailure: failure, evidenceSnippet: "Some stores open on Sundays.", sourceCrawledAt: "2026-12-04T08:30:00Z",
+        context: { kind: "passage", before: "Check opening hours by location. ", after: " Holiday hours vary by store." }, evidenceVerbatim: true, downgradedFrom: "verified", origin: "llm",
         reasoning: "Check the word most. Verifier said: Sunday opening confirmed.", verifierModel: "mock", fact: null }],
       claimSummary: claims, judgeVerdict: null, linkAudit: [],
       textDiff: "", section: { diff: "", sectionAnchor: "hours", applyError: null },
@@ -730,13 +744,26 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   await expect(claim.getByText(/Quote found/)).toBeVisible();
   await expect(claim.getByText("Check the word most.")).toBeVisible();
   await expect(claim.getByText("Sunday opening confirmed.")).toBeHidden();
+  const context = claim.getByTestId("saved-context");
+  await context.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(context.getByText(/Holiday hours vary/)).toBeVisible();
+  await expect(context.locator("mark")).toHaveText("Some stores open on Sundays.");
+  await expect(claim).toHaveAttribute("data-status", "needs_review");
+  await expect(page.getByTestId("bulk-approve")).toBeDisabled();
+  for (const width of [320, 390, 1360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await context.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: testInfo.outputPath(`context-${width}.png`), animations: "disabled" });
+    expect(await context.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   await claim.getByText("Original verifier reasoning").click();
   await expect(claim.getByText("Sunday opening confirmed.")).toBeVisible();
   await page.getByTestId("export-edit").click();
   const file = page.getByTestId("review-file");
   await file.getByLabel(/Question for the reviewer/).fill("Which stores open on Sundays?");
   await expect(file.getByLabel("File preview")).toHaveValue(/Some stores open on Sundays/);
-  await expect(file.getByLabel("File preview")).not.toHaveValue(/Sunday opening confirmed/);
+  await expect(file.getByLabel("File preview")).not.toHaveValue(/Sunday opening confirmed|Holiday hours vary|Check opening hours by location/);
   await expect(file.getByLabel("File preview")).toHaveValue(/Needs review/);
   await expect(file.getByLabel("File preview")).toHaveValue(/Which stores open on Sundays/);
   for (const width of [320, 390, 1360]) {
@@ -746,4 +773,23 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   }
   await file.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByTestId("bulk-approve")).toBeDisabled();
+
+  failure = { at: "2026-12-12T08:30:00Z", status: 404 };
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.reload();
+  const notice = page.getByTestId("target-failure");
+  await expect(notice).toContainText("HTTP 404");
+  await expect(page.getByTestId("bulk-approve")).toBeHidden();
+  await expect(claim.getByTestId("source-failure")).toContainText("HTTP 404");
+  await expect(claim.getByText(/Quote found/)).toBeHidden();
+  await expect(context).toHaveCount(0);
+  for (const link of [notice, claim]) {
+    const href = await link.getByRole("link", { name: /Set up a/ }).getAttribute("href");
+    const query = new URLSearchParams(href!.split("?")[1]);
+    expect(query.get("ws")).toBe(FIRST);
+    expect(query.get("section")).toBe("manual");
+    expect(query.get("scan")).toBe("/guides/hours");
+  }
+  await notice.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("scan-failure-320.png"), animations: "disabled" });
 });

@@ -8,7 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
-import { closeDb, DEFAULT_DATABASE_URL, getDb } from "../db/client.js";
+import { closeDb, DEFAULT_DATABASE_URL, getDb, getPool } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
 
 const adminUrl = new URL(process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL);
@@ -21,6 +21,8 @@ const site = "https://roastery.example.org";
 const fact = "North Pier roasts coffee in small batches.";
 const sentence = "Use clean water to brew coffee.";
 
+let brewingUnavailable = false;
+
 async function fixture(url: string) {
   const { origin, pathname } = new URL(url);
   if (origin !== site) throw new Error("Unexpected fixture origin");
@@ -28,7 +30,7 @@ async function fixture(url: string) {
   if (pathname === "/sitemap.xml") return new Response("<urlset>" +
     ["/", "/pricing", "/docs/brewing", "/private", "/retired"].map(p => `<url><loc>${site}${p}</loc></url>`).join("") +
     "</urlset>", { headers: { "content-type": "application/xml" } });
-  if (pathname === "/retired") return new Response(null, { status: 404 });
+  if (pathname === "/retired" || (brewingUnavailable && pathname === "/docs/brewing")) return new Response(null, { status: 404 });
   const title = pathname === "/" ? "North Pier Coffee" : pathname === "/pricing" ? "Pricing" : "Brewing guide";
   return new Response(`<html><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${fact}</p>
     <h2>Preparation</h2><p>${sentence} Start with freshly roasted beans and store them in an airtight jar before brewing.</p>
@@ -69,7 +71,11 @@ async function journey() {
       icp: { summary: "Coffee drinkers", roles: [], companyTypes: [], painPoints: [] },
       allowedClaims: [fact], bannedClaims: [], competitorFraming: [], competitors: [], lockedPages: [], lockedSections: [],
     },
-    verify_claims: { claims: [] },
+    verify_claims: { claims: [{
+      hunkIndex: 1, claim: "Store beans away from direct sunlight.", claimType: "other", status: "needs_review",
+      sourceUrl: site + "/docs/brewing", evidenceSnippet: "Keep beans out of direct sunlight.", factId: null,
+      reasoning: "Confirm the storage advice with the person who wrote the brewing guide.",
+    }] },
     judge: cannedJudge(2),
   } });
   const engine = new WorkflowEngine({ db, llm, pollingIntervalSeconds: 0.5, workspaceIds: [],
@@ -85,6 +91,15 @@ async function journey() {
     await engine.start();
     app = createApp({ db, llm, engine, appBaseUrl, shutdownSignal: shutdown.signal, log: () => {} });
     app.get("/_test/calls", c => c.json(llm.calls.map(call => call.purpose)));
+    // These fixture controls are mounted only on the journey's ephemeral loopback server.
+    app.put("/_test/brewing/:status", c => {
+      brewingUnavailable = c.req.param("status") === "404";
+      return c.json({ brewingUnavailable });
+    });
+    app.get("/_test/usage", async c => {
+      const { rows } = await getPool().query("select daily_calls, (select count(*)::int from llm_cost_ledger) as ledger from workspaces");
+      return c.json({ calls: llm.calls.length, sites: rows });
+    });
     app.get("*", serveStatic({ root: "../web/dist" }));
     const child = spawn("pnpm", ["--filter", "@maintouch/web", "exec", "playwright", "test", "--config", "playwright.journey.config.ts"],
       { stdio: "inherit", env: { ...process.env, JOURNEY_URL: appBaseUrl } });
