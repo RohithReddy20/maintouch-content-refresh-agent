@@ -1,0 +1,26 @@
+docs/evidence-checks.md
+  s_cc3bddea1f9096::t_18716a462d51f7 3,7,9-27,50-51,57,60-62
+README.md
+  s_cc3bddea1f9096::t_81f72e7f522f07 50
+  s_cc3bddea1f9096::t_62468a0f569d4f 45-49,51-57,121,130-131,138
+docs/local-recovery.md
+  s_cc3bddea1f9096::t_18716a462d51f7 5-10
+docs/m2-api.md
+  s_cc3bddea1f9096::t_62468a0f569d4f 31,35,53-54,59-61,77,79,81,83-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3220d71940a6fd8dcf53dd9de682ba518f20b726",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
