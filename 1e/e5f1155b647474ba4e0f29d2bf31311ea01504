@@ -1,0 +1,121 @@
+apps/api/src/crawler/robots.ts
+  s_36d0cdaca960ec::t_e22ed163f98449 68-72,74-76,80-88,91-108,110,117,120-122
+apps/api/src/brand/extract.test.ts
+  s_36d0cdaca960ec::t_3ec7d6dd512f41 177-189,264
+  s_36d0cdaca960ec::t_6ab3aaf15d993c 257-263
+  s_36d0cdaca960ec::t_483a26b0ce5de0 265
+apps/api/src/brand/extract.ts
+  s_36d0cdaca960ec::t_a6e8e3047920c2 393,410-412,418
+  s_cc3bddea1f9096::t_9d6555921c2b86 314-315,364,376-383
+  s_36d0cdaca960ec::t_b02d3f94350379 74,88,93-96
+  s_36d0cdaca960ec::t_e1d1eb2f72c05d 283-287
+  s_36d0cdaca960ec::t_5fbca8e97eec7d 475-477
+apps/api/src/crawler/fetcher.test.ts
+  s_36d0cdaca960ec::t_5e5fcf8c60bdb5 137-145,175,181,195,210,217
+  s_36d0cdaca960ec::t_81cfa00b9dc881 41-81,172
+  s_36d0cdaca960ec::t_a5de4cf1dd7206 153-171,173-174,176-180,182-194,196-209,211-216,218
+apps/api/src/brand/prompts.ts
+  s_36d0cdaca960ec::t_b02d3f94350379 22
+  s_36d0cdaca960ec::t_d79cc62257552e 6,9,12,60
+  s_36d0cdaca960ec::t_e1d1eb2f72c05d 45-46,63-64,100
+apps/api/src/worker/workspace-job.ts
+  s_36d0cdaca960ec::t_fb334639a7fee2 20
+  s_36d0cdaca960ec::t_2be9a6588f85bf 1-19,21-22
+apps/api/src/crawler/parse.ts
+  s_36d0cdaca960ec::t_f1d49a62f67dea 1,5,12,122-125,135-146,161,184-186,188-194,263,314-325,330-331,334,338,345-349,375-383,485-487,505,512,514,521,523,536,548,550-554,564,570-576
+  s_36d0cdaca960ec::t_a99ce3c7d6f374 601-605
+apps/api/src/brand/concurrency.test.ts
+  s_36d0cdaca960ec::t_5fbca8e97eec7d 1-28
+apps/api/src/worker/crawl.ts
+  s_36d0cdaca960ec::t_28b584953c0503 6,10,54
+  s_36d0cdaca960ec::t_fb334639a7fee2 36-37,39,42
+  s_36d0cdaca960ec::t_d72f303af909d5 49-50,63,80-87
+apps/api/src/crawler/classify.ts
+  s_36d0cdaca960ec::t_b02d3f94350379 19-21,24-26,54-57,59,68,71
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 16-18
+  s_cc3bddea1f9096::t_652402b9fd39fe 3-7,14
+apps/api/src/crawler/classify.test.ts
+  s_36d0cdaca960ec::t_81cfa00b9dc881 27-42,55-57
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 5-8
+apps/api/src/crawler/transport.test.ts
+  s_36d0cdaca960ec::t_45e6958a7acdb8 1-58
+apps/api/src/crawler/sitemap.test.ts
+  s_36d0cdaca960ec::t_6ab3aaf15d993c 3-4,7-24,72
+  s_36d0cdaca960ec::t_7890b67e65a93a 1,65-71,73-75
+apps/api/src/crawler/fetcher.ts
+  s_36d0cdaca960ec::t_e22ed163f98449 163,191-199,210
+  s_36d0cdaca960ec::t_5e5fcf8c60bdb5 56,150,278-282,303-308,331
+  s_36d0cdaca960ec::t_2cef353835034f 5-6,20,60-62,84-138,146-149,168,182,203,207-209,212-213,245,254-273,276-277,283-287,289-291,293,296,302,310-319,321,323-326,328
+  s_36d0cdaca960ec::t_50012dd9d80df4 4,9,58-59,63,155-156,173-174,217,320
+  s_36d0cdaca960ec::t_88494013f99966 1-2,175,309
+apps/api/src/crawler/public-url.ts
+  s_36d0cdaca960ec::t_e22ed163f98449 16
+  s_36d0cdaca960ec::t_12d60eda84f803 17-23,43-56,60-64,66,68-77
+  s_36d0cdaca960ec::t_e0cd24179293a3 1-15,24-42,57-59,65,67,78-85
+apps/api/src/scripts/crawl-only.ts
+  s_36d0cdaca960ec::t_817674fccb6666 55-61
+  s_36d0cdaca960ec::t_d0dcf2a6510bb4 2-3,9-11,14,17,30-39,42,47-50
+apps/api/src/crawler/crawl.test.ts
+  s_36d0cdaca960ec::t_c7aaa5ae15771d 53-56
+  s_36d0cdaca960ec::t_6ab3aaf15d993c 2,23-29,36-40,57
+  s_cc3bddea1f9096::t_ca7d471aeae76d 30-35,41,47
+  s_cc3bddea1f9096::t_8605b05e517540 58
+apps/api/src/crawler/crawl.ts
+  s_cc3bddea1f9096::t_ca7d471aeae76d 21,36,88,122-129,243-245,247,286-307,312,321,369-379
+  s_36d0cdaca960ec::t_835bbf74a98205 15-16,121,259-278,313,324,329,342,347,353-358
+  s_36d0cdaca960ec::t_f0a073a4fb4bff 3,62-76,85,89,101,107,130
+  s_36d0cdaca960ec::t_45e6958a7acdb8 185-191,193-195,197-202,204-207,209,216,227
+  s_cc3bddea1f9096::t_ead81ab12f91ca 1
+  s_cc3bddea1f9096::t_6125cbcdbe293e 4,8,10-11,37,77-84,86-87,90-100,102-106,109-110,112-119,131-137,279-280,282-285,308-311,314-320
+apps/api/src/crawler/public-url.test.ts
+  s_36d0cdaca960ec::t_81cfa00b9dc881 1-29,35,42
+  s_36d0cdaca960ec::t_337fdb929b08c7 30-34,36-41
+apps/api/src/crawler/transport.ts
+  s_36d0cdaca960ec::t_e0cd24179293a3 1-8,13-17,21-25,64,69-72
+  s_36d0cdaca960ec::t_12d60eda84f803 10-12,18-20,26-63,65-68
+  s_36d0cdaca960ec::t_9673f66090cd23 9,73
+apps/api/src/crawler/sitemap.ts
+  s_36d0cdaca960ec::t_835bbf74a98205 62,66-68,71-72,78,86-90
+  s_36d0cdaca960ec::t_aa5316a6e3b366 1
+apps/api/package.json
+  s_36d0cdaca960ec::t_1972075854fd28 27
+  s_36d0cdaca960ec::t_5accb1730292c6 12
+  s_36d0cdaca960ec::t_d0dcf2a6510bb4 11
+apps/api/src/crawler/discovery.test.ts
+  s_36d0cdaca960ec::t_66e635bdafdc16 1-4,8-36,38-42
+  s_36d0cdaca960ec::t_c7aaa5ae15771d 5-7,59-104
+  s_cc3bddea1f9096::t_327d12d0a6167c 37
+  s_36d0cdaca960ec::t_45e6958a7acdb8 43-58,105-108
+apps/api/src/crawler/parse.test.ts
+  s_36d0cdaca960ec::t_7d6269ffcc3c44 221-280
+apps/api/src/crawler/robots.test.ts
+  s_36d0cdaca960ec::t_fef2b0188d704d 49-63
+apps/api/src/onboarding/urls.ts
+  s_36d0cdaca960ec::t_fa5db7e9818997 1-20
+pnpm-lock.yaml
+  s_36d0cdaca960ec::t_7fe2da6bbda53f 190-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1ee5f1155b647474ba4e0f29d2bf31311ea01504",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
