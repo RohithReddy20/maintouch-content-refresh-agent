@@ -38,6 +38,7 @@ export interface ExcludedNonCompetitor extends CountedItem {
 }
 
 export interface AeoPromptSummary {
+  repeated?: boolean;
   promptId: string;
   text: string;
   intent: string;
@@ -74,6 +75,7 @@ export interface AeoEngineSlotSummary {
 }
 
 export interface AeoSummary {
+  competitorOverlap?: { name: string; together: number; withoutBrand: number }[];
   batchId: string;
   prompts: AeoPromptSummary[];
   overall: {
@@ -105,6 +107,7 @@ export interface AeoSummary {
 
 /** One probe answer (aeo_probe_runs row, answer truncated). */
 export interface AeoSample {
+  domainUrl?: boolean;
   id: string;
   /** Exact engine used, e.g. "claude-cli:haiku (fallback from codex)". */
   engine: string;
@@ -245,7 +248,7 @@ export interface Cooldowns {
   now: string;
   /** Pages currently in cooldown. */
   active: number;
-  /** Every page ever published by the agent, most recent first. */
+  /** Pages with a publication or a no-change assessment on the current snapshot, most recent first. */
   items: CooldownItem[];
   overrides: CooldownOverride[];
 }
@@ -300,7 +303,14 @@ export interface CostGroup<G extends CostGroupBy = CostGroupBy> extends CostTota
   meta: CostGroupMeta[G];
 }
 
+export interface DailyCallLimit {
+  limit: number | null;
+  used: number;
+  day: string;
+}
+
 export interface CostBreakdown<G extends CostGroupBy = CostGroupBy> {
+  callLimit: DailyCallLimit;
   groupBy: G;
   since: string | null;
   /** Declared nullable by the API, but the ungrouped aggregate always yields one row (zeros on an empty ledger). */
@@ -431,6 +441,7 @@ export interface GscWindow {
 export interface GscPageSummary {
   source: GscSource;
   weeks: number;
+  comparable?: boolean;
   firstWindow: GscWindow;
   lastWindow: GscWindow;
   clicksChangePct: number | null;

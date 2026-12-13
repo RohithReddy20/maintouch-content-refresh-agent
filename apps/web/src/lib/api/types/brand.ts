@@ -34,6 +34,7 @@ export interface RuleCounts {
 export interface BrandProfileView {
   profile: BrandProfileRecord;
   facts: {
+    retired: number;
     total: number;
     verifiedVerbatim: number;
     byCategory: Partial<Record<FactCategory, number>>;
@@ -80,6 +81,10 @@ export interface FactItem {
   /** 0..1 extraction confidence. */
   confidence: number;
   /** evidenceSnippet was found verbatim in the crawled source text. */
+  retired: boolean;
+  sourceHash: string | null;
+  crawledAt: string | null;
+  quoteMatch: "literal" | "spacing" | "normalized" | "missing";
   verifiedVerbatim: boolean;
   sourcePageId: string;
   createdAt: string;
@@ -93,6 +98,7 @@ export interface FactSearchResult extends Paginated<FactItem> {
 }
 
 export interface FactSearchQuery {
+  state?: "active" | "retired";
   /** Substring of the statement (ranked by trigram similarity). */
   q?: string;
   category?: FactCategory;

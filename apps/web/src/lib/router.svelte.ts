@@ -27,9 +27,11 @@ export interface ParsedRoute {
 export function parseHash(hash: string): ParsedRoute {
   const raw = hash.replace(/^#\/?/, "");
   const [pathPart = "", queryPart = ""] = raw.split("?", 2);
-  const segments = pathPart.split("/").filter(Boolean).map(decodeURIComponent);
+  const segments = pathPart.split("/").filter(Boolean).map((s) => {
+    try { return decodeURIComponent(s); } catch { return ""; }
+  });
   const view = (VIEWS as readonly string[]).includes(segments[0] ?? "") ? (segments[0] as ViewName) : "inbox";
-  const id = segments[1] ?? null;
+  const id = segments[1] || null;
   const query: Record<string, string> = {};
   for (const [k, v] of new URLSearchParams(queryPart)) query[k] = v;
   return { view, id, query };
@@ -46,15 +48,20 @@ class Router {
   view = $state<ViewName>("inbox");
   id = $state<string | null>(null);
   query = $state<Record<string, string>>({});
+  #previousHash: string | null = null;
 
   constructor() {
     if (typeof window === "undefined") return;
     this.#sync();
     window.addEventListener("hashchange", () => this.#sync());
+    window.addEventListener("popstate", () => this.#sync());
   }
 
   #sync(): void {
-    const r = parseHash(window.location.hash);
+    const hash = window.location.hash;
+    if (this.#previousHash === hash) return;
+    this.#previousHash = hash;
+    const r = parseHash(hash);
     this.view = r.view;
     this.id = r.id;
     this.query = r.query;
@@ -66,7 +73,9 @@ class Router {
 
   go = (view: ViewName, id?: string | null, query: Record<string, string | null | undefined> = {}): void => {
     const next = this.href(view, id, query);
-    if (window.location.hash !== next) window.location.hash = next;
+    // Keep the route and the selected control in sync during rapid keyboard navigation.
+    if (window.location.hash !== next) history.pushState(null, "", next);
+    this.#sync();
   };
 
   /** Merge into the current query (null removes a key). Uses replaceState: filters shouldn't spam history. */

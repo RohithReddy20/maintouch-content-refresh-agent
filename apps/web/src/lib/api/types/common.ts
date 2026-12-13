@@ -25,9 +25,10 @@ export interface ClaimCounts {
   ungrounded: number;
 }
 
-/** Page publish cooldown (spec §2.2), computed from pages.last_published_at and the workspace's cooldownDays. */
+/** Refresh cooldown after publication or a no-change assessment of the current snapshot. */
 export interface CooldownStatus {
   lastPublishedAt: string | null;
+  lastNoChangeAt: string | null;
   cooldownDays: number;
   cooldownEndsAt: string | null;
   inCooldown: boolean;

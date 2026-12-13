@@ -73,7 +73,18 @@ export function shortSha(s: string | null | undefined, n = 7): string {
   return s ? s.slice(0, n) : "—";
 }
 
-/** "https://maintouch.com/blogs/x?y" → "/blogs/x". Non-URLs pass through. */
+/** Evidence and CMS references may become links only when they resolve to a public web URL scheme. */
+export function externalHttpUrl(value: string, base?: string): string | null {
+  try {
+    if (!value.trim()) return null;
+    const url = new URL(value, base);
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Return a website path for display. */
 export function pathOf(url: string | null | undefined): string {
   if (!url) return "—";
   try {
@@ -83,6 +94,8 @@ export function pathOf(url: string | null | undefined): string {
     return url;
   }
 }
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** 950 → "950 ms", 4_026 → "4.0 s", 302_992 → "5 min 3 s". */
 export function duration(ms: number | null | undefined): string {

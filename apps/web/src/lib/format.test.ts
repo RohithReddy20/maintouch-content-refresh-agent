@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { dateTime, duration, humanize, int, pathOf, pct, plural, relTime, shortSha, signedPct, truncate, usd } from "./format";
+import { dateTime, duration, externalHttpUrl, humanize, int, pathOf, pct, plural, relTime, shortSha, signedPct, truncate, usd } from "./format";
 
 describe("format", () => {
+  it("makes web URLs navigable and resolves relative evidence against the crawled page", () => {
+    expect(externalHttpUrl("https://example.com/source")).toBe("https://example.com/source");
+    expect(externalHttpUrl("../guide", "https://example.com/docs/start")).toBe("https://example.com/guide");
+    for (const value of ["javascript:void(0)", "data:text/plain,evidence", "file:///guide", "https://user:password@example.com/", "/docs", ""]) {
+      expect(externalHttpUrl(value)).toBeNull();
+    }
+  });
   it("usd keeps cents, and 4 decimals for sub-cent amounts", () => {
     expect(usd(1.3559)).toBe("$1.36");
     expect(usd("23.31974")).toBe("$23.32");

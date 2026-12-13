@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
 
   let {
     open = $bindable(false),
@@ -21,11 +21,19 @@
 
   const uid = $props.id();
   let dialog = $state<HTMLDialogElement | null>(null);
+  let opener: HTMLElement | null = null;
 
   $effect(() => {
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
+  });
+  onDestroy(() => {
+    if (dialog?.open) dialog.close();
+    if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
   });
 
   // Keep the content through the 160ms exit so the dialog never fades out empty.
@@ -40,6 +48,7 @@
   });
 
   function close() {
+    if (dialog?.open) dialog.close();
     open = false;
     onclose?.();
   }
@@ -151,6 +160,9 @@
   .x:hover {
     background: var(--wash);
     color: var(--ink);
+  }
+  @media (pointer: coarse) {
+    .x { min-width: 44px; height: 44px; }
   }
   .content {
     padding: var(--s-5);

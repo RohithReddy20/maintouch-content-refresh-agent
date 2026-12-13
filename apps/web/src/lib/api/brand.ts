@@ -25,7 +25,19 @@ export const listBrandVersions = (ws: string, signal?: AbortSignal) =>
   get<BrandVersionList>(`/workspaces/${ws}/brand/versions`, undefined, signal);
 
 export const searchFacts = (ws: string, q: FactSearchQuery = {}, signal?: AbortSignal) =>
-  get<FactSearchResult>(`/workspaces/${ws}/brand/facts`, { q: q.q?.trim(), category: q.category, limit: q.limit, offset: q.offset }, signal);
+  get<FactSearchResult>(`/workspaces/${ws}/brand/facts`, { q: q.q?.trim(), state: q.state, category: q.category, limit: q.limit, offset: q.offset }, signal);
+
+export const reviewOffer = (ws: string, change: {
+  pageId: string; evidenceHash: string; previousId: string | null; decision: "valid" | "expired" | "unresolved"; note: string;
+}) => post<{ id: string }>(`/workspaces/${ws}/brand/offers`, change);
+
+export const changeFact = (ws: string, change: {
+  profileId: string; factId: string; sourceHash: string; retired: boolean; reason: string;
+}) => post<{ id: string; version: number }>(`/workspaces/${ws}/brand/facts`, change);
+
+export const changeLock = (ws: string, change: {
+  pageId: string; profileId: string; contentHash: string; anchor: string | null; locked: boolean; reason: string;
+}) => post<{ id: string; version: number }>(`/workspaces/${ws}/brand/locked`, change);
 
 export const getLocked = (ws: string, signal?: AbortSignal) => get<LockedContent>(`/workspaces/${ws}/brand/locked`, undefined, signal);
 

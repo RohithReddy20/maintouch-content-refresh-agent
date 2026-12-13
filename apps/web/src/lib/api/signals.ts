@@ -2,10 +2,11 @@
  * AEO visibility, dry-run priorities, cooldowns, cost ledger and pages (apps/api/src/routes/{signals,workspaces}.ts).
  * Response types live in ./types/signals.ts.
  */
-import { get } from "./http";
+import { get, post } from "./http";
 import type {
   AeoView,
   CostBreakdown,
+  DailyCallLimit,
   CostGroupBy,
   Cooldowns,
   PageDetail,
@@ -31,9 +32,36 @@ export const getCooldowns = (ws: string, signal?: AbortSignal) => get<Cooldowns>
 export const getCosts = <G extends CostGroupBy>(ws: string, q: { groupBy: G; since?: string }, signal?: AbortSignal) =>
   get<CostBreakdown<G>>(`/workspaces/${ws}/costs`, { groupBy: q.groupBy, since: q.since }, signal);
 
+export const updateCallLimit = (ws: string, limit: number | null, expected: number | null) =>
+  post<DailyCallLimit>(`/workspaces/${ws}/costs/limit`, { limit, expected });
+
 /** Sorted by page type, then path. */
 export const listPages = (ws: string, q: PageListQuery = {}, signal?: AbortSignal) =>
   get<PageList>(`/workspaces/${ws}/pages`, { type: q.type, q: q.q?.trim(), locked: q.locked, limit: q.limit, offset: q.offset }, signal);
 
 export const getPage = (ws: string, pageId: string, signal?: AbortSignal) =>
   get<PageDetail>(`/workspaces/${ws}/pages/${pageId}`, undefined, signal);
+
+export interface AeoProbeJob {
+  workspaceId: string;
+  status: "idle" | "queued" | "running" | "completed" | "partial" | "failed";
+  jobId: string | null;
+  batchId: string | null;
+  runsPerPrompt: number;
+  promptCount: number;
+  engineCount: number;
+  total: number;
+  ok: number;
+  errors: number;
+  error: string | null;
+  nextPlan?: { promptCount: number; engineCount: number; generatePrompts: boolean; questions?: { id: string; text: string }[] };
+}
+
+export const getProbeJob = (ws: string, signal?: AbortSignal) =>
+  get<AeoProbeJob>(`/workspaces/${ws}/aeo/probe`, undefined, signal);
+
+export const saveProbeQuestions = (ws: string, questions: string[], expected: string[]) =>
+  post<AeoProbeJob>(`/workspaces/${ws}/aeo/questions`, { questions, expected });
+
+export const startProbeJob = (ws: string, body: ({ runsPerPrompt: 1 | 2 | 3; questionIds?: string[] } | { retryBatchId: string }) & { requestId: string }) =>
+  post<AeoProbeJob>(`/workspaces/${ws}/aeo/probe`, body);

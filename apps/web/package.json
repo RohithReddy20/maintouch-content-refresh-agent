@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node build-sample.mjs",
+    "sample": "node build-sample.mjs",
     "preview": "vite preview",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p e2e/tsconfig.json --noEmit",
     "test": "vitest run",
-    "e2e": "tsc -p e2e/tsconfig.json --noEmit && playwright test"
+    "e2e": "tsc -p e2e/tsconfig.json --noEmit && playwright test",
+    "e2e:generalized": "playwright test --config playwright.generalized.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

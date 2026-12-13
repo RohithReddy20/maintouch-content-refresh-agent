@@ -11,18 +11,18 @@
 
 :root {
   /* paper: structure */
-  --canvas: #f6f6f6;
+  --canvas: #f6f7f8;
   --surface: #ffffff;
   --wash: #f0f0f0; /* hover, zebra, quiet fills */
   --wash-strong: #e8e8e8;
-  --line: #e5e5e5;
-  --line-strong: #d4d4d4;
+  --line: #e0e3e7;
+  --line-strong: #cdd1d7;
   --line-input: #8f8f8f; /* form-field boundaries, 3.2:1 (WCAG 1.4.11) */
 
   /* ink: text */
-  --ink: #0a0a0a;
-  --text-2: #5e5e5e; /* 6.0:1 on canvas */
-  --text-3: #707070; /* quieter, still 4.6:1 on canvas (axe-checked) */
+  --ink: #181b21;
+  --text-2: #515965; /* 6.0:1 on canvas */
+  --text-3: #626975; /* quieter, still 4.6:1 on canvas (axe-checked) */
 
   /* signal: your move */
   --signal: #ff6600;
@@ -85,12 +85,12 @@
 
   /* shape */
   --r-0: 0;
-  --r-1: 2px;
-  --r-2: 4px;
+  --r-1: 6px;
+  --r-2: 10px;
   --r-px: 1px; /* pixels */
 
   /* depth */
-  --z-1: 0 1px 0 rgb(10 10 10 / 0.04);
+  --z-1: 0 1px 2px rgb(24 27 33 / 0.05), 0 4px 12px rgb(24 27 33 / 0.025);
   --z-2: 0 12px 32px -12px rgb(10 10 10 / 0.28), 0 2px 6px rgb(10 10 10 / 0.06);
   --keycap: inset 0 -1px 0 rgb(0 0 0 / 0.14);
 
@@ -114,9 +114,9 @@
   --stagger: 40ms;
 
   /* layout */
-  --sidebar-w: 232px;
-  --topbar-h: 52px;
+  --sidebar-w: 222px;
+  --topbar-h: 58px;
   --tabbar-h: 56px;
-  --queue-w: 352px;
+  --queue-w: clamp(320px, 25vw, 385px);
   --measure: 68ch;
 }

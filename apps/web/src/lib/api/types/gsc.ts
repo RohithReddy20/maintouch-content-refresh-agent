@@ -13,10 +13,13 @@ export interface GscStatus {
   oauthConfigured: boolean;
   /** A refresh token is stored. */
   connected: boolean;
+  connectionVersion: number;
+  retainedLiveRows: number;
   propertyUrl: string | null;
   /** Expiry of the stored access token (a past value is normal between syncs). */
   tokenExpiresAt: string | null;
   lastSyncAt: string | null;
+  currentBatch?: boolean;
   /** "<code>: <message>" from the last failed token refresh / sync; null when healthy. */
   lastError: string | null;
   /** lastError is a credential problem: the user must reconnect. */

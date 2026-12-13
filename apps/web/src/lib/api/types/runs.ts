@@ -45,6 +45,7 @@ export interface RunHunkCounts {
 }
 
 export interface RunListItem {
+  delivery?: Pick<Publication, "status" | "adapterType" | "payload"> | null;
   id: string;
   state: RunState;
   trigger: RunTrigger;
@@ -54,6 +55,7 @@ export interface RunListItem {
   /** refresh_runs.total_cost_usd as recorded by the pipeline (prefer `costUsd`, the ledger sum). */
   totalCostUsd: number;
   error: string | null;
+  noChangeReason: string | null;
   /** Reviewer note when the whole run was rejected. */
   reviewNote: string | null;
   reviewedAt: string | null;
@@ -78,6 +80,7 @@ export interface ListRunsQuery {
   state?: RunState | readonly RunState[];
   trigger?: RunTrigger;
   pageId?: string;
+  ids?: readonly string[];
   /** Default 50, max 200. */
   limit?: number;
   offset?: number;
@@ -109,6 +112,7 @@ export interface RunRecord {
   reviewedAt: string | null;
   totalCostUsd: number;
   error: string | null;
+  noChangeReason: string | null;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -200,11 +204,13 @@ export interface ClaimView {
   /** Claim's own source URL, else the fact's. */
   sourceUrl: string | null;
   evidenceSnippet: string | null;
+  /** Latest saved crawl of the exact source URL in this workspace, when known. */
+  sourceCrawledAt?: string | null;
   /** The evidence snippet was found verbatim in the fact store / crawled source. */
   evidenceVerbatim: boolean;
   /** Set when deterministic checks changed the LLM's status (e.g. verified → needs_review). */
   downgradedFrom: ClaimStatus | null;
-  /** "deterministic" = an uncovered number/date/proper noun raised without the LLM. */
+  /** "deterministic" = an uncovered figure, date or wording issue raised by a local check. */
   origin: "llm" | "deterministic";
   reasoning: string;
   verifierModel: string;
@@ -226,11 +232,12 @@ export type HunkSectionDiff =
   | { diff: null; sectionAnchor: null; applyError: LocateError | null };
 
 export interface ApprovalEligibility {
-  /** Clean-approvable: all invariants pass (live re-check), 0 ungrounded claims, judge verdict present and not reject. */
+  retiredFact?: boolean;
+  /** Clean-approvable: all invariants pass (live re-check), no unresolved claims, explicit judge acceptance. */
   eligible: boolean;
   /** Why not eligible (empty iff eligible). */
   reasons: string[];
-  /** Non-blocking signals: "judge_revise", "needs_review_claims:<n>". */
+  /** Review flags: "judge_revise", "needs_review_claims:<n>". */
   warnings: string[];
 }
 
@@ -244,7 +251,7 @@ export interface HunkView {
   changeType: ChangeType;
   originalText: string;
   proposedText: string;
-  /** Reviewer's replacement text (reviewStatus "edited"). */
+  /** Saved wording. "edited" awaits sign-off and "approved" includes signed-off edits. */
   editedText: string | null;
   /** editedText when edited, else proposedText: what would ship. */
   effectiveText: string;
@@ -271,7 +278,7 @@ export interface HunkView {
 }
 
 export interface PageDiff {
-  /** Whole-page unified diff over every non-rejected hunk (edited hunks use the reviewer's text). */
+  /** Draft changes while reviewing, approved changes only once delivery starts. */
   diff: string;
   includedHunkIds: string[];
   appliedHunkIds: string[];
@@ -343,6 +350,10 @@ export interface RunCost {
 }
 
 export interface RunDetail {
+  offerReview?: {
+    decision: "valid" | "expired" | "unresolved" | "unreviewed" | "unavailable";
+    offers: string[];
+  } | null;
   run: RunRecord;
   page: RunPage;
   priority: { score: number | null; breakdown: PriorityBreakdown | null };
@@ -389,7 +400,7 @@ export type ReviewAction = "approve" | "edit" | "reject";
 
 export interface ReviewHunkBody {
   action: ReviewAction;
-  /** Required for "edit". */
+  /** Required for edits and to approve the exact replacement text. */
   editedText?: string;
   /** Required for "reject". */
   reason?: RejectionReason;
@@ -498,6 +509,8 @@ export interface RollbackResult {
 
 /** GET /runs/:runId/preview: what the adapter would publish (no CMS side effects). */
 export interface PreviewResult {
+  previewToken?: string;
+  resolvedBranch?: string;
   adapterType: CmsAdapterType;
   /** e.g. "local" / "remote" (github_pr), "signed_webhook" (webhook). */
   mode: string;
@@ -513,7 +526,9 @@ export interface PreviewResult {
   problems: string[];
   /** Non-blocking: page-level invariant issues no hunk introduced. */
   warnings: string[];
-  /** Approved + edited hunks that would ship. */
+  unfinished: { id: string; position: number; heading: string; status: "pending" | "edited"; text: string }[];
+  rejected: number;
+  /** Approved edits, including any reviewer-signed wording. */
   approved: number;
   pending: number;
 }

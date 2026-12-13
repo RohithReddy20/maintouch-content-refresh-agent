@@ -10,6 +10,7 @@ describe("hash routes", () => {
   it("falls back to the inbox for unknown or empty hashes", () => {
     expect(parseHash("").view).toBe("inbox");
     expect(parseHash("#/nope/x").view).toBe("inbox");
+    expect(parseHash("#/inbox/%?ws=w1")).toEqual({ view: "inbox", id: null, query: { ws: "w1" } });
   });
 
   it("round-trips and drops empty query values", () => {

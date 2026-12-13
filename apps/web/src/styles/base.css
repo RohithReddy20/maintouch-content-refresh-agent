@@ -330,3 +330,6 @@ table.data th.r {
     scroll-behavior: auto;
   }
 }
+
+/* Hidden sections retain unsaved form state across navigation. */
+[hidden]:not([hidden="until-found"]) { display: none !important; }

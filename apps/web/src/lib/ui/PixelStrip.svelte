@@ -39,6 +39,7 @@
     active = null,
     stagger = false,
     onfocuscell,
+    onselect,
     testid,
   }: {
     cells?: PixelCell[];
@@ -55,6 +56,7 @@
     active?: string | null;
     /** Stagger the success pop left to right (the bulk-approve moment). */
     stagger?: boolean;
+    onselect?: (id: string) => void;
     onfocuscell?: (id: string | null) => void;
     testid?: string;
   } = $props();
@@ -73,6 +75,7 @@
           class="px {c.tone}"
           class:on={active !== null && c.id === active}
           aria-label={c.label ?? c.tone}
+          onclick={() => c.id && onselect?.(c.id)}
           onmouseenter={() => onfocuscell?.(c.id ?? null)}
           onmouseleave={() => onfocuscell?.(null)}
           onfocus={() => onfocuscell?.(c.id ?? null)}
@@ -166,4 +169,8 @@
     line-height: 1;
     color: var(--text-2);
   }
+  .strip button.px { width: 26px; height: 26px; border: 7px solid transparent; background-clip: padding-box; border-radius: 8px; }
+  .strip button.px.review { box-shadow: inset 0 0 0 2px var(--review-ring); }
+  .strip[role="group"] { display: flex; flex-wrap: wrap; gap: 0; }
+  @media (pointer: coarse) { .strip button.px { width: 40px; height: 42px; border-width: 14px; } }
 </style>

@@ -25,11 +25,14 @@ class LiveEvents {
 
   /** Point the stream at a workspace (no-op when unchanged). */
   connect = (workspaceId: string | null): void => {
-    if (workspaceId === this.workspaceId && this.#source) return;
+    if (workspaceId === this.workspaceId && (this.#source || this.#retryTimer || !workspaceId)) return;
     this.disconnect();
     this.workspaceId = workspaceId;
-    if (!workspaceId || typeof EventSource === "undefined") return;
+    this.lastEventAt = null;
+    this.eventCount = 0;
+    this.#retryMs = 1000;
     this.#everConnected = false;
+    if (!workspaceId || typeof EventSource === "undefined") return;
     this.#open();
   };
 

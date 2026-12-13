@@ -7,6 +7,9 @@ export type * from "./types/gsc";
 
 export const getGscStatus = (ws: string, signal?: AbortSignal) => get<GscStatus>(`/workspaces/${ws}/gsc/status`, undefined, signal);
 
+export const disconnectGsc = (ws: string, connectionVersion: number) =>
+  post<{ status: GscStatus; schedulePending: boolean }>(`/workspaces/${ws}/gsc/disconnect`, { connectionVersion, confirmed: true });
+
 /** Switches the source the prioritizer reads; live_oauth without a token is allowed (raises a critical alert). */
 export const setGscMode = (ws: string, mode: GscSource) => post<GscModeResult>(`/workspaces/${ws}/gsc/mode`, { mode });
 

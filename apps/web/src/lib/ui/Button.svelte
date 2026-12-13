@@ -40,33 +40,31 @@
   }
   /* Press: the keycap edge collapses and the button gives by 3% (kept under reduced motion: it answers a touch). */
   .btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: translateY(1px) scale(0.985);
     box-shadow: none;
   }
-  @media (pointer: coarse) {
-    .md {
-      min-height: 44px;
-    }
-    .sm {
-      min-height: 36px;
-    }
-  }
   .md {
-    min-height: 32px;
+    min-height: 36px;
     padding: 0 12px;
     font-size: var(--t-ui);
   }
   .sm {
-    min-height: 26px;
+    min-height: 30px;
     padding: 0 8px;
     font-size: var(--t-meta);
+  }
+  @media (pointer: coarse) {
+    .md, .sm {
+      min-height: 44px;
+    }
   }
   /* Your move: orange fill, ink text (6.7:1; white would be 2.9:1). */
   .primary {
     background: var(--signal);
     border-color: var(--signal);
     color: var(--ink);
-    box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.22);
+    box-shadow: inset 0 -2px 0 rgb(108 42 0 / 0.28);
+    font-weight: 600;
   }
   .primary:hover:not(:disabled) {
     background: var(--signal-press);
@@ -74,7 +72,7 @@
   }
   .secondary {
     background: var(--surface);
-    border-color: var(--line-input);
+    border-color: var(--line-strong);
     color: var(--ink);
   }
   @media (hover: hover) and (pointer: fine) {
