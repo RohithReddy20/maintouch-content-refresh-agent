@@ -2,17 +2,18 @@
  * AEO visibility matrix, dry-run prioritization and page cooldowns (AEO Visibility & Prioritization view,
  * Runs & Reliability console). All read-only.
  */
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { aeoProbeRuns, pages, refreshRuns } from "../../db/schema.js";
+import { domainOf, normalizeDomain } from "../../aeo/observe.js";
 import { aeoSummary } from "../../aeo/stability.js";
+import { lastNoChangeAt } from "../../refresh/cooldown.js";
 import { prioritizeCandidates } from "../../prioritize/prioritize.js";
 import { notFound } from "../errors.js";
 import { cooldownStatus, gscModeLabel, iso } from "../serialize.js";
-import { latestAeoBatch, requireWorkspace } from "./workspaces.js";
+import { latestAeoBatchId } from "../../worker/priority.js";
+import { requireWorkspace } from "./workspaces.js";
 
-/** Batch id that matches no probe rows (prioritizeCandidates needs a uuid; with no batch the AEO gap is 0 + a warning). */
-const NO_BATCH = "00000000-0000-0000-0000-000000000000";
 const ANSWER_EXCERPT_CHARS = 360;
 
 /* ------------------------------------------------------------------ */
@@ -35,7 +36,8 @@ export async function listAeoBatches(db: Db, workspaceId: string) {
 }
 
 export async function getAeo(db: Db, workspaceId: string, opts: { batchId?: string } = {}) {
-  await requireWorkspace(db, workspaceId);
+  const site = await requireWorkspace(db, workspaceId);
+  const domain = normalizeDomain(site.siteUrl);
   const batches = (await listAeoBatches(db, workspaceId)).map((b) => ({
     ...b,
     startedAt: new Date(b.startedAt).toISOString(),
@@ -48,7 +50,7 @@ export async function getAeo(db: Db, workspaceId: string, opts: { batchId?: stri
   }
 
   const [summary, probes] = await Promise.all([
-    aeoSummary(db, batchId),
+    aeoSummary(db, batchId, workspaceId),
     db
       .select({
         id: aeoProbeRuns.id,
@@ -105,6 +107,10 @@ export async function getAeo(db: Db, workspaceId: string, opts: { batchId?: stri
         fallbackRuns: runs.filter((r) => r.fallbackFrom).length,
         samples: runs.map(({ promptId: _p, engineSlot: _s, observation, createdAt, ...r }) => ({
           ...r,
+          domainUrl: observation.citedUrls.some(url => {
+            const host = domainOf(url);
+            return host === domain || !!host?.endsWith("." + domain);
+          }),
           competitorsMentioned: observation.competitorsMentioned,
           citedDomains: observation.citedDomains,
           citedUrls: observation.citedUrls,
@@ -133,14 +139,16 @@ export async function getAeo(db: Db, workspaceId: string, opts: { batchId?: stri
  * Every input prioritizeCandidates reads, reduced to one string. Any crawl, run transition, publish (lastPublishedAt),
  * GSC sync, profile change or settings change produces a new fingerprint.
  */
-async function priorityFingerprint(db: Db, workspaceId: string): Promise<string> {
+async function priorityFingerprint(db: Db, workspaceId: string, batchId: string | null): Promise<string> {
   const res = await db.execute<{ fp: string }>(sql`
     select concat_ws('|',
       (select count(*) || ':' || coalesce(max(updated_at)::text, '') from pages where workspace_id = ${workspaceId}),
       (select count(*) || ':' || coalesce(max(updated_at)::text, '') from refresh_runs where workspace_id = ${workspaceId}),
       (select count(*) || ':' || coalesce(max(created_at)::text, '') from gsc_metrics where workspace_id = ${workspaceId}),
+      (select count(*) || ':' || count(*) filter (where status = 'ok') || ':' || count(*) filter (where brand_mentioned)
+       from aeo_probe_runs where workspace_id = ${workspaceId} and batch_id = ${batchId}),
       (select coalesce(string_agg(id::text || ':' || version, ','), '') from brand_profiles where workspace_id = ${workspaceId} and active),
-      (select concat_ws(':', updated_at, gsc_mode, cooldown_days, gsc_last_sync_at) from workspaces where id = ${workspaceId})
+      (select concat_ws(':', updated_at, gsc_mode, cooldown_days, gsc_last_sync_at, gsc_batch_id) from workspaces where id = ${workspaceId})
     ) as fp`);
   return res.rows[0]?.fp ?? "";
 }
@@ -160,7 +168,7 @@ const priorityCache = new Map<string, { fingerprint: string; at: number; value: 
  */
 export async function getPriorities(db: Db, workspaceId: string, opts: { limit: number; batchId?: string; fresh?: boolean }) {
   const ws = await requireWorkspace(db, workspaceId);
-  const batch = opts.batchId ? { batchId: opts.batchId } : await latestAeoBatch(db, workspaceId);
+  const batchId = opts.batchId ?? await latestAeoBatchId(db, workspaceId);
   if (opts.batchId) {
     const [hit] = await db
       .select({ n: sql<number>`count(*)::int` })
@@ -168,9 +176,8 @@ export async function getPriorities(db: Db, workspaceId: string, opts: { limit: 
       .where(and(eq(aeoProbeRuns.workspaceId, workspaceId), eq(aeoProbeRuns.batchId, opts.batchId)));
     if (!hit?.n) throw notFound("AEO probe batch", opts.batchId);
   }
-  const batchId = batch?.batchId ?? NO_BATCH;
-  const key = `${workspaceId}:${batchId}:${opts.limit}`;
-  const fingerprint = await priorityFingerprint(db, workspaceId);
+  const key = `${workspaceId}:${batchId}:${opts.limit}:${ws.gscConnectionVersion}:${ws.gscBatchId}`;
+  const fingerprint = await priorityFingerprint(db, workspaceId, batchId);
   const hit = priorityCache.get(key);
   const cached = !opts.fresh && hit !== undefined && hit.fingerprint === fingerprint && Date.now() - hit.at < PRIORITY_CACHE_TTL_MS;
   let result: Awaited<ReturnType<typeof prioritizeCandidates>>;
@@ -192,7 +199,7 @@ export async function getPriorities(db: Db, workspaceId: string, opts: { limit: 
     gscMode: result.gscSource,
     gscModeLabel: gscModeLabel(result.gscSource),
     workspaceGscMode: ws.gscMode,
-    aeoBatchId: batch?.batchId ?? null,
+    aeoBatchId: batchId,
     limit: opts.limit,
     cooldownDays: ws.cooldownDays,
     selected: result.selected,
@@ -211,10 +218,10 @@ export async function getCooldowns(db: Db, workspaceId: string, now = new Date()
   const ws = await requireWorkspace(db, workspaceId);
   const [published, overrides] = await Promise.all([
     db
-      .select({ id: pages.id, url: pages.url, path: pages.path, title: pages.title, lastPublishedAt: pages.lastPublishedAt })
+      .select({ id: pages.id, url: pages.url, path: pages.path, title: pages.title, lastPublishedAt: pages.lastPublishedAt, lastNoChangeAt })
       .from(pages)
-      .where(and(eq(pages.workspaceId, workspaceId), isNotNull(pages.lastPublishedAt)))
-      .orderBy(desc(pages.lastPublishedAt)),
+      .where(and(eq(pages.workspaceId, workspaceId), or(isNotNull(pages.lastPublishedAt), isNotNull(lastNoChangeAt))))
+      .orderBy(desc(sql`greatest(${pages.lastPublishedAt}, ${lastNoChangeAt})`)),
     db
       .select({
         runId: refreshRuns.id,
@@ -234,7 +241,7 @@ export async function getCooldowns(db: Db, workspaceId: string, now = new Date()
     url: p.url,
     path: p.path,
     title: p.title,
-    ...cooldownStatus(p.lastPublishedAt, ws.cooldownDays, now),
+    ...cooldownStatus(p.lastPublishedAt, ws.cooldownDays, now, p.lastNoChangeAt),
   }));
   return {
     cooldownDays: ws.cooldownDays,

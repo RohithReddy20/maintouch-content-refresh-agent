@@ -11,7 +11,7 @@ import { serve } from "@hono/node-server";
 import { closeDb, getDb } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { closeEventSubscriber, getEventSubscriber } from "./events/bus.js";
-import { createLlmProvider, describeProviderSelection } from "./llm/index.js";
+import { cancelLocalCliCalls, createLlmProvider, describeProviderSelection } from "./llm/index.js";
 import { DbLedgerSink } from "./llm/ledger.js";
 import { syncLiveGsc } from "./gsc/sync.js";
 import { createApp } from "./server.js";
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
     console.log("[api] ENGINE_DISABLED=true: no workflow engine (read-only API; enqueue routes answer 503)");
   } else {
     const runWorkers = process.env.WORKER_ENABLED !== "false";
-    const started = new WorkflowEngine({ db, llm, runWorkers, gscSync: (d, ws) => syncLiveGsc(d, ws) });
+    const started = new WorkflowEngine({ db, llm, runWorkers, gscSync: (d, ws, expectedVersion) => syncLiveGsc(d, ws, { expectedVersion }) });
     engine = started;
     await started.start();
     console.log(`[api] workflow engine started (schema ${started.schema}, ${runWorkers ? "workers running" : "API-only: WORKER_ENABLED=false"})`);
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const running = engine;
 
   const port = Number(process.env.PORT ?? 3001);
-  const server = serve({ fetch: app.fetch, port, ...(process.env.HOST ? { hostname: process.env.HOST } : {}) }, (info) =>
+  const server = serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, (info) =>
     console.log(`[api] listening on http://localhost:${info.port}`),
   ) as Server;
 
@@ -64,6 +64,7 @@ async function main(): Promise<void> {
       process.exit(1);
     }, HARD_EXIT_AFTER_MS).unref();
     shutdown.abort(); // ends open SSE streams
+    cancelLocalCliCalls(); // abort queued/active local model children before the worker drains
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeIdleConnections();
     const force = setTimeout(() => server.closeAllConnections(), FORCE_CLOSE_AFTER_MS);

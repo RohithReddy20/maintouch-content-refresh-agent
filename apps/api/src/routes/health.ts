@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppDeps } from "../api/deps.js";
-import { describeProviderSelection } from "../llm/index.js";
+import { describeProviderSelection, checkProviderReadiness } from "../llm/index.js";
 
 const API_VERSION: string = (() => {
   try {
@@ -19,7 +19,10 @@ const errCode = (err: unknown): string =>
 export function healthRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const startedAt = Date.now();
-  let providerDescription: string | null = null;
+  const providerDescription = describeProviderSelection();
+  // Coalesce concurrent probes and avoid launching a CLI on every health poll.
+  let readiness: ReturnType<typeof checkProviderReadiness> | undefined;
+  let nextProbeAt = 0;
 
   app.get("/health", async (c) => {
     const t0 = performance.now();
@@ -66,7 +69,10 @@ export function healthRoutes(deps: AppDeps): Hono {
       }
     }
 
-    providerDescription ??= describeProviderSelection();
+    if (!readiness || Date.now() >= nextProbeAt) {
+      readiness = checkProviderReadiness(deps.llm?.name ?? null);
+      nextProbeAt = Date.now() + 30_000;
+    }
     const ok = db.ok && !worker.error;
     return c.json(
       {
@@ -76,7 +82,7 @@ export function healthRoutes(deps: AppDeps): Hono {
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         db,
         worker,
-        llm: { provider: deps.llm?.name ?? null, selection: providerDescription },
+        llm: { provider: deps.llm?.name ?? null, selection: providerDescription, readiness: await readiness },
       },
       db.ok ? 200 : 503,
     );

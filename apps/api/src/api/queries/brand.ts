@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { AUTO_LOCKED_PATHS, compileBannedClaim, type FactCategory } from "@maintouch/shared";
 import type { Db } from "../../db/client.js";
 import { brandFacts, brandProfiles, pages, proposedRules, refreshHunks, refreshRuns } from "../../db/schema.js";
 import { factsProfileIdOf, loadActiveProfile, lockedPathsFor, type ActiveBrandProfile } from "../../refresh/context.js";
+import { quoteMatch } from "../../feedback/facts.js";
 import { notFound } from "../errors.js";
 import { iso, likeEscape, windowTotal } from "../serialize.js";
 import { requireWorkspace } from "./workspaces.js";
@@ -27,7 +28,7 @@ export async function getBrand(db: Db, workspaceId: string) {
         sources: sql<number>`count(distinct ${brandFacts.sourceUrl})::int`,
       })
       .from(brandFacts)
-      .where(eq(brandFacts.brandProfileId, factsOwner))
+      .where(and(eq(brandFacts.workspaceId, workspaceId), eq(brandFacts.brandProfileId, factsOwner)))
       .groupBy(brandFacts.category)
       .orderBy(brandFacts.category),
     db
@@ -59,6 +60,7 @@ export async function getBrand(db: Db, workspaceId: string) {
       createdAt: iso(row.createdAt),
     },
     facts: {
+      retired: active.retiredFactIds.length,
       total: facts.reduce((s, f) => s + f.n, 0),
       verifiedVerbatim: facts.reduce((s, f) => s + f.verbatim, 0),
       byCategory,
@@ -98,6 +100,7 @@ export async function listBrandVersions(db: Db, workspaceId: string) {
 }
 
 export interface FactQuery {
+  state?: "active" | "retired";
   q?: string;
   category?: FactCategory;
   limit: number;
@@ -106,7 +109,9 @@ export interface FactQuery {
 
 export async function searchFacts(db: Db, workspaceId: string, query: FactQuery) {
   const active = await requireActiveProfile(db, workspaceId);
-  const conds: SQL[] = [eq(brandFacts.brandProfileId, factsProfileIdOf(active))];
+  const conds: SQL[] = [eq(brandFacts.workspaceId, workspaceId), eq(brandFacts.brandProfileId, factsProfileIdOf(active))];
+  if (query.state === "retired") conds.push(inArray(brandFacts.id, active.retiredFactIds));
+  if (query.state === "active") conds.push(notInArray(brandFacts.id, active.retiredFactIds));
   if (query.category) conds.push(eq(brandFacts.category, query.category));
   const q = query.q?.trim();
   if (q) conds.push(ilike(brandFacts.statement, `%${likeEscape(q)}%`)); // served by brand_facts_statement_trgm_idx
@@ -137,10 +142,19 @@ export async function searchFacts(db: Db, workspaceId: string, query: FactQuery)
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(brandFacts).where(and(...conds));
     return r?.n ?? 0;
   });
+  const retired = new Set(active.retiredFactIds);
+  const pageIds = [...new Set(rows.map(r => r.sourcePageId))];
+  const sources = new Map((await db.select({ id: pages.id, markdown: pages.markdown, hash: pages.contentHash, at: pages.lastCrawledAt })
+    .from(pages).where(and(eq(pages.workspaceId, workspaceId), inArray(pages.id, pageIds)))).map(p => [p.id, p]));
   return {
     profileId: active.id,
     factsProfileId: factsProfileIdOf(active),
-    items: rows.map(({ total: _t, ...r }) => ({ ...r, createdAt: iso(r.createdAt) })),
+    items: rows.map(({ total: _t, ...r }) => {
+      const source = sources.get(r.sourcePageId);
+      return { ...r, createdAt: iso(r.createdAt), retired: retired.has(r.id),
+        quoteMatch: source ? quoteMatch(source.markdown, r.evidenceSnippet) : "missing" as const,
+        sourceHash: source?.hash ?? null, crawledAt: iso(source?.at) };
+    }),
     total,
     limit: query.limit,
     offset: query.offset,

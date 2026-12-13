@@ -4,7 +4,7 @@
  * and the workspace actions (src/routes/workspace-actions.ts). Type-only; see ./common.ts for timestamps.
  */
 import type { GscSource, RunState } from "@maintouch/shared";
-import type { CmsAdapterType } from "./adapter";
+import type { CmsAdapterType, GithubTarget } from "./adapter";
 import type { RunTrigger } from "./common";
 import type { GscModeLabel, GscStatus } from "./gsc";
 
@@ -55,7 +55,18 @@ export interface PricingEvidence {
 }
 
 /** Site-level offer-copy contradiction (blog offer language vs the pricing page / pricing facts). */
+export interface OfferReviewRow {
+  pageId: string;
+  url: string;
+  crawledAt: string;
+  evidenceHash: string;
+  excerpts: { offer: string; sentence: string; reference: string[] }[];
+  latest: { id: string; decision: "valid" | "expired" | "unresolved"; note: string; at: string; current: boolean } | null;
+}
+
 export interface OfferCopyFinding {
+  reviews?: OfferReviewRow[];
+  pricingCrawls?: { url: string; crawledAt: string }[];
   /** Stable alert id: "offer_copy_contradiction:<workspaceId>". */
   id: string;
   workspaceId: string;
@@ -110,9 +121,10 @@ export interface CannibalizationCluster {
   sharedHeadings: string[];
   links: CannibalizationLink[];
   runIds: string[];
-  /** Suggested page to keep. */
+  observedQueries?: { query: string; urls: string[] }[];
+  /** First comparison page. */
   primaryUrl: string;
-  /** Why primaryUrl (e.g. "most GSC clicks in the cluster"). */
+  /** Ordering rationale. */
   primaryBasis: string;
   recommendation: string;
 }
@@ -303,7 +315,7 @@ export interface AlertsQuery extends HealthQuery {
 /* Reliability                                                         */
 /* ------------------------------------------------------------------ */
 
-export type QueueName = "refresh-advance" | "workspace-crawl" | "workspace-weekly" | "maintenance-resume" | "gsc-sync" | "refresh-dead";
+export type QueueName = "refresh-advance" | "workspace-crawl" | "workspace-weekly" | "aeo-probe" | "maintenance-resume" | "gsc-sync" | "refresh-dead";
 
 export interface QueueCounts {
   /** created + retry. */
@@ -459,7 +471,17 @@ export interface ApiHealth {
     error?: string;
     note?: string;
   };
-  llm: { provider: string | null; selection: string };
+  llm: {
+    provider: string | null;
+    selection: string;
+    readiness: {
+      provider: string | null;
+      status: "ready" | "unavailable" | "unverified";
+      executableAvailable: boolean | null;
+      authentication: "configured" | "missing" | "unknown" | "not_required";
+      detail: string;
+    };
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -467,6 +489,9 @@ export interface ApiHealth {
 /* ------------------------------------------------------------------ */
 
 export interface SettingsPatch {
+  name?: string;
+  sitemapUrl?: string | null;
+  github?: GithubTarget;
   cooldownDays?: number;
   /** Max fraction of the page a refresh may change, (0, 1]. */
   diffBudget?: number;

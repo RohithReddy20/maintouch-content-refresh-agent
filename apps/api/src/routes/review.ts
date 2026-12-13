@@ -12,9 +12,9 @@ import { ApiError, notFound } from "../api/errors.js";
 import { publicationOf } from "../api/queries/runs.js";
 import { parseJson, parseParams, parseQuery, RunParams, uuid } from "../api/validate.js";
 import { CMS_ADAPTER_TYPES, refreshRuns } from "../db/schema.js";
-import { bulkApprove, rejectRun, REVIEW_ACTIONS, reviewHunk } from "../feedback/review.js";
+import { bulkApprove, closeStaleDraft, rejectRun, REVIEW_ACTIONS, reviewHunk } from "../feedback/review.js";
 import { acceptRule, dismissRule } from "../feedback/rules.js";
-import { listPublications, previewRun, rollbackPublication } from "../publish/service.js";
+import { compareRunSource, listPublications, previewRun, rollbackPublication } from "../publish/service.js";
 
 const ReviewBody = z
   .strictObject({
@@ -37,12 +37,17 @@ const ReviewBody = z
 const BulkApproveBody = z.strictObject({
   /** Default: every pending hunk of the run. */
   hunkIds: z.array(uuid).min(1).max(200).optional(),
-  /** Approve hunks the gate refuses too (reported back in `overridden` with the overridden reasons). */
+  /** Legacy true requests fail closed. Review blocked edits individually. */
   override: z.boolean().optional(),
 });
 
 const RejectRunBody = z.strictObject({ reason: z.enum(REJECTION_REASONS), note: z.string().max(2000).optional() });
-const PublishBody = z.strictObject({ adapterType: z.enum(CMS_ADAPTER_TYPES).optional() });
+const PublishBody = z.strictObject({
+  leaveOutUnfinished: z.boolean().optional(),
+  adapterType: z.enum(CMS_ADAPTER_TYPES).optional(),
+  previewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  resolvedBranch: z.string().min(1).max(255).optional(),
+});
 const RollbackBody = z.strictObject({ publicationId: uuid.optional() });
 const PreviewQuery = z.object({ adapter: z.enum(CMS_ADAPTER_TYPES).optional() });
 const HunkParams = z.object({ runId: uuid, hunkId: uuid });
@@ -74,6 +79,12 @@ export function reviewRoutes(deps: AppDeps): Hono {
     return c.json({ runId, override: body.override ?? false, ...res });
   });
 
+  app.post("/runs/:runId/close-stale", async c => {
+    const { runId } = parseParams(c, RunParams);
+    const body = await parseJson(c, z.strictObject({ expectedPageHash: z.string().min(1).max(128), confirmed: z.literal(true) }));
+    return c.json(await closeStaleDraft(db, runId, body.expectedPageHash));
+  });
+
   app.post("/runs/:runId/reject", async (c) => {
     const { runId } = parseParams(c, RunParams);
     const body = await parseJson(c, RejectRunBody);
@@ -89,7 +100,7 @@ export function reviewRoutes(deps: AppDeps): Hono {
     const { runId } = parseParams(c, RunParams);
     const body = await parseJson(c, PublishBody);
     const engine = requireEngine(deps, "publish");
-    const res = await engine.requestPublish(runId, body.adapterType ? { adapterType: body.adapterType } : {});
+    const res = await engine.requestPublish(runId, body);
     return c.json(res, res.alreadyPublished ? 200 : 202);
   });
 
@@ -107,6 +118,12 @@ export function reviewRoutes(deps: AppDeps): Hono {
     const outcome = await rollbackPublication(db, target.id);
     const [after] = (await listPublications(db, runId)).filter((p) => p.id === target.id);
     return c.json({ ...outcome, publication: after ? publicationOf(after) : null });
+  });
+
+  app.get("/runs/:runId/source-check", async c => {
+    const { runId } = parseParams(c, RunParams);
+    c.header("Cache-Control", "no-store");
+    return c.json(await compareRunSource(db, runId));
   });
 
   app.get("/runs/:runId/preview", async (c) => {

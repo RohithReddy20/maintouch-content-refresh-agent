@@ -1,3 +1,4 @@
+import { requireCallCapacity } from "../llm/call-limit.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../api/deps.js";
@@ -58,6 +59,7 @@ export function evalRoutes(deps: AppDeps): Hono {
     await requireWorkspace(db, ws);
     const judge = body.judge === true || (body.suites?.includes("judge") ?? false);
     if (judge && !deps.llm) throw new ApiError(503, "llm_unavailable", "the judge suite needs an LLM provider; none is configured in this process");
+    if (judge) await requireCallCapacity(db, ws);
     const suites = body.suites
       ? judge && !body.suites.includes("judge")
         ? [...body.suites, "judge" as const]

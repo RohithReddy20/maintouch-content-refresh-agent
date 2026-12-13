@@ -11,6 +11,7 @@ export const QUEUES = {
   crawl: "workspace-crawl", // data { workspaceId, urls?: string[] }
   weekly: "workspace-weekly", // data { workspaceId }      — cron tick (pg-boss schedule, key = workspaceId)
   resume: "maintenance-resume", // data {}                   — resume sweep (on start + every 10 min)
+  aeoProbe: "aeo-probe",
   gscSync: "gsc-sync", // data { workspaceId }      — handler = C's syncLiveGsc (injected)
   dead: "refresh-dead", // dead-letter queue for advance/crawl/weekly/gsc jobs
 } as const;
@@ -24,11 +25,25 @@ export interface AdvanceJobData {
 export interface CrawlJobData {
   workspaceId: string;
   urls?: string[];
+  /** Complete website setup, resuming after a successful full crawl or brand extraction. */
+  initialize?: boolean;
+  sourceIds?: string[];
+}
+export interface AeoProbeJobData {
+  workspaceId: string;
+  batchId: string;
+  requestId?: string;
+  retryOfBatchId?: string;
+  promptIds: string[];
+  generatePrompts: boolean;
+  engines: { slot: string; persona: string }[];
+  runsPerPrompt: number;
 }
 export interface WeeklyJobData {
   workspaceId: string;
 }
 export interface GscSyncJobData {
+  connectionVersion?: number;
   workspaceId: string;
 }
 
@@ -89,6 +104,10 @@ export function queueDefinitions(retry: JobRetryPolicy): QueueDefinition[] {
     {
       name: QUEUES.crawl,
       options: { policy: "singleton", ...r, deadLetter: QUEUES.dead, heartbeatSeconds: 60, expireInSeconds: 2 * HOUR },
+    },
+    {
+      name: QUEUES.aeoProbe,
+      options: { policy: "exclusive", ...r, deadLetter: QUEUES.dead, heartbeatSeconds: 60, expireInSeconds: 3 * HOUR, deleteAfterSeconds: 30 * DAY },
     },
     { name: QUEUES.weekly, options: { policy: "stately", ...r, deadLetter: QUEUES.dead, expireInSeconds: 30 * 60 } },
     { name: QUEUES.resume, options: { policy: "stately", retryLimit: 1, expireInSeconds: 30 * 60 } },

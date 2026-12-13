@@ -34,6 +34,17 @@ interface RunListItem {
 }
 
 describe("GET /workspaces/:ws/runs", () => {
+  it("filters a bounded list of run IDs within the requested workspace", async () => {
+    const list = (suffix: string) => app.request(`/api/workspaces/${fx.workspaceId}/runs?ids=${suffix}`);
+    const selected = await json<{ items: { id: string }[]; total: number }>(await list(`${fx.runId},${MISSING}`));
+    expect(selected.items.map((r) => r.id)).toEqual([fx.runId]);
+    expect(selected.total).toBe(1);
+    expect((await json<{ items: unknown[] }>(await list(MISSING))).items).toEqual([]);
+    await json(await list(""), 400);
+    await json(await list("invalid"), 400);
+    await json(await list(Array(201).fill(fx.runId).join(",")), 400);
+  });
+
   it("lists runs with page, hunk/claim counts, eval, gate and cost", async () => {
     const body = await json<{ items: RunListItem[]; total: number }>(await app.request(`/api/workspaces/${fx.workspaceId}/runs`));
     expect(body.total).toBe(2);
@@ -147,6 +158,7 @@ describe("GET /runs/:runId", () => {
     expect(h0.section.diff).toContain("+**Which tools help keep content fresh for AI search?**");
     expect(h1.section.diff).toContain(`-Search is shifting from ten blue links to direct answers. ${SNIPPETS.intro2024}`);
     expect(h0.textDiff).toContain("@@");
+    expect(h0.claims[0]).toMatchObject({ sourceCrawledAt: expect.stringMatching(/^\d{4}-/) });
     expect(h0.linkAudit).toEqual([expect.objectContaining({ href: fx.site.urls.platform })]);
 
     // Page-level diff over all non-rejected hunks.
@@ -163,6 +175,35 @@ describe("GET /runs/:runId", () => {
     expect(d.cost.byPurpose[0]).toMatchObject({ calls: 1, cacheReadTokens: 800 });
   });
 
+  it("rechecks waiting drafts on read and blocks the same missed claim during bulk approval", async () => {
+    const id = fx.hunkIds[0]!;
+    const [original] = await db.select().from(refreshHunks).where(eq(refreshHunks.id, id));
+    const claim = "Experience is the gap most AI drafts leave open.";
+    await db.update(refreshHunks).set({ proposedText: original!.proposedText + " " + claim }).where(eq(refreshHunks.id, id));
+    try {
+      const path = "/api/runs/" + fx.runId;
+      const d = await json<RunDetail>(await app.request(path));
+      expect(d.hunks[0]!.claims.at(-1)).toMatchObject({ claim, status: "needs_review", origin: "deterministic", fact: null });
+      expect(d.hunks[0]!.approvalEligibility).toMatchObject({ eligible: false, warnings: ["needs_review_claims:1"] });
+      const list = await json<{ items: RunListItem[] }>(await app.request("/api/workspaces/" + fx.workspaceId + "/runs"));
+      const item = list.items.find((r) => r.id === fx.runId)!;
+      expect(item.hunks.approvalEligible).toBe(0);
+      expect(item.claims).toEqual({ verified: 2, needs_review: 1, ungrounded: 1 });
+      expect(item.claims).toEqual(d.claimSummary);
+      const result = await json<{ approved: string[]; refused: { hunkId: string; reasons: string[] }[] }>(
+        await app.request(path + "/bulk-approve", {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hunkIds: [id] }),
+        }),
+      );
+      expect(result.approved).toEqual([]);
+      expect(result.refused).toEqual([{ hunkId: id, reasons: ["1 claim(s) need review"] }]);
+      const again = await json<RunDetail>(await app.request(path));
+      expect(again.hunks[0]!.claims).toEqual(d.hunks[0]!.claims);
+    } finally {
+      await db.update(refreshHunks).set({ proposedText: original!.proposedText, reviewStatus: "pending" }).where(eq(refreshHunks.id, id));
+    }
+  });
+
   it("uses edited text and skips rejected hunks in the page diff", async () => {
     await db.update(refreshHunks).set({ reviewStatus: "rejected", rejectionReason: "too_aggressive" }).where(eq(refreshHunks.id, fx.hunkIds[1]!));
     await db
@@ -176,6 +217,9 @@ describe("GET /runs/:runId", () => {
       expect(d.pageDiff.diff).toContain("+Acme watches your existing pages");
       expect(d.hunks[2]?.effectiveText).toBe("Acme watches your existing pages and suggests refreshes when rankings decay.");
       expect(d.approval.pending).toBe(1);
+      expect(d.hunks[2]).toMatchObject({ claims: [], judgeVerdict: null, approvalEligibility: { eligible: false } });
+      expect(d.eval).toBeNull();
+      expect(d.claimSummary.ungrounded).toBe(0);
     } finally {
       await db.update(refreshHunks).set({ reviewStatus: "pending", rejectionReason: null, editedText: null }).where(eq(refreshHunks.refreshRunId, fx.runId));
     }

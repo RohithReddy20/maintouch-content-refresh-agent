@@ -4,7 +4,7 @@
  * Real Postgres + real pg-boss in isolated schemas; throwaway fixture workspaces; MockProvider.
  */
 import { and, eq, notInArray } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TERMINAL_RUN_STATES } from "@maintouch/shared";
 import { closeDb, getDb } from "../db/client.js";
 import { pages, refreshRuns, workspaces } from "../db/schema.js";
@@ -139,6 +139,17 @@ describe("cooldown and lock guards (manual trigger)", () => {
 });
 
 describe("weekly scheduler", () => {
+  it("rolls back run creation if its durable job cannot be enqueued", async () => {
+    const input = { workspaceId: fxWeekly.workspaceId, pageId: fxWeekly.targetPageId };
+    const before = await db.select({ id: refreshRuns.id }).from(refreshRuns).where(eq(refreshRuns.workspaceId, input.workspaceId));
+    const brokenQueue = vi.spyOn(api, "enqueueAdvance").mockRejectedValueOnce(new Error("Queue unavailable"));
+    try {
+      await expect(api.createManualRun(input)).rejects.toThrow("Queue unavailable");
+      expect(await db.select({ id: refreshRuns.id }).from(refreshRuns).where(eq(refreshRuns.workspaceId, input.workspaceId))).toEqual(before);
+    } finally {
+      brokenQueue.mockRestore();
+    }
+  });
   it("syncSchedules schedules opted-in workspaces (key = workspaceId) and unschedules disabled ones", async () => {
     const ws = fxWeekly.workspaceId;
     await db.update(workspaces).set({ scheduleEnabled: true, scheduleCron: "15 7 * * 2" }).where(eq(workspaces.id, ws));

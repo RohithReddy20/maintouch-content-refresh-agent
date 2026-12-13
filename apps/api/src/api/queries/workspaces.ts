@@ -1,7 +1,9 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { currentSearchRows, searchIsCurrent } from "../../gsc/windows.js";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { RUN_STATES, type PageType, type RunState } from "@maintouch/shared";
+import { workspaceGitHubSettings } from "../../cms/github-target.js";
 import type { Db } from "../../db/client.js";
-import { aeoProbeRuns, brandProfiles, pages, refreshRuns, workspaces } from "../../db/schema.js";
+import { aeoProbeRuns, brandProfiles, gscMetrics, pages, refreshRuns, workspaces } from "../../db/schema.js";
 import { loadActiveProfile, lockedPathsFor, type WorkspaceRow } from "../../refresh/context.js";
 import { notFound } from "../errors.js";
 import { gscModeLabel, iso } from "../serialize.js";
@@ -27,7 +29,7 @@ export async function latestAeoBatch(db: Db, workspaceId: string): Promise<{ bat
   return row ? { batchId: row.batchId, at: row.at.toISOString(), probes: row.probes } : null;
 }
 
-function settingsOf(ws: WorkspaceRow) {
+function settingsOf(ws: WorkspaceRow, hasRows: boolean) {
   return {
     cooldownDays: ws.cooldownDays,
     diffBudget: ws.diffBudget,
@@ -35,6 +37,8 @@ function settingsOf(ws: WorkspaceRow) {
     gscModeLabel: gscModeLabel(ws.gscMode),
     gsc: {
       mode: ws.gscMode,
+      hasRows,
+      currentBatch: searchIsCurrent(ws),
       label: gscModeLabel(ws.gscMode),
       // Tokens are never returned; only whether they exist.
       connected: ws.gscRefreshTokenEnc !== null,
@@ -44,6 +48,7 @@ function settingsOf(ws: WorkspaceRow) {
       lastError: ws.gscLastError,
     },
     cmsAdapter: ws.cmsAdapter,
+    github: workspaceGitHubSettings(ws.githubTarget),
     cms: { adapter: ws.cmsAdapter, webhookUrl: ws.webhookUrl, webhookSecretConfigured: ws.webhookSecretEnc !== null },
     cooldown: { days: ws.cooldownDays },
     schedule: { enabled: ws.scheduleEnabled, cron: ws.scheduleCron, maxRuns: ws.scheduleMaxRuns },
@@ -92,6 +97,7 @@ export async function listWorkspaces(db: Db) {
         gscMode: ws.gscMode,
         gscModeLabel: gscModeLabel(ws.gscMode),
         cmsAdapter: ws.cmsAdapter,
+    github: workspaceGitHubSettings(ws.githubTarget),
         scheduleEnabled: ws.scheduleEnabled,
         pageCount: pagesBy.get(ws.id)?.total ?? 0,
         lockedPageFlags: pagesBy.get(ws.id)?.locked ?? 0,
@@ -106,7 +112,7 @@ export async function getWorkspaceDetail(db: Db, workspaceId: string) {
   const ws = await requireWorkspace(db, workspaceId);
   const profile = await loadActiveProfile(db, workspaceId);
   const lockedPaths = lockedPathsFor(profile?.profile ?? null);
-  const [byType, runCounts, aeo, versions] = await Promise.all([
+  const [byType, runCounts, aeo, versions, searchRows] = await Promise.all([
     db
       .select({
         pageType: pages.pageType,
@@ -126,6 +132,8 @@ export async function getWorkspaceDetail(db: Db, workspaceId: string) {
       .select({ n: sql<number>`count(*)::int` })
       .from(brandProfiles)
       .where(eq(brandProfiles.workspaceId, workspaceId)),
+    db.select({ source: gscMetrics.source }).from(gscMetrics)
+      .where(and(eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, ws.gscMode), currentSearchRows(workspaceId))).limit(1),
   ]);
   const pagesByType: Partial<Record<PageType, number>> = {};
   let total = 0;
@@ -142,7 +150,8 @@ export async function getWorkspaceDetail(db: Db, workspaceId: string) {
   }
   return {
     ...baseOf(ws),
-    ...settingsOf(ws),
+    ...settingsOf(ws, searchRows.length > 0),
+    crawlCoverage: ws.crawlCoverage,
     pages: { total, byType: pagesByType, locked },
     lockedPaths,
     brandProfile: profile ? { id: profile.id, version: profile.version, versions: versions[0]?.n ?? 0 } : null,

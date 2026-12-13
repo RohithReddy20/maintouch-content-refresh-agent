@@ -34,7 +34,7 @@ export function requireEngine(deps: AppDeps, action: string): WorkflowEngine {
     throw new ApiError(
       503,
       "worker_unavailable",
-      `cannot ${action}: the workflow engine is not running in this API process (start it without WORKER_ENABLED=false)`,
+      `cannot ${action}: the workflow engine is not running in this API process (start the API with ENGINE_DISABLED unset)`,
     );
   }
   return engine;

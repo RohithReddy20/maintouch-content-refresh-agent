@@ -87,7 +87,7 @@ beforeAll(async () => {
     .where(eq(workspaces.id, fx.workspaceId));
   ({ close: closeEvents } = await collectEvents(fx.workspaceId, events));
 
-  const base = { schema, llm: llm.provider, workspaceIds: [fx.workspaceId], crawlFetcherOptions: { minDelayMs: 5, maxRetries: 0 } };
+  const base = { schema, llm: llm.provider, workspaceIds: [fx.workspaceId], crawlFetcherOptions: { minDelayMs: 5, maxRetries: 0, fetchImpl: fetch } };
   api = testEngine(db, { ...base, runWorkers: false });
   worker = testEngine(db, base);
   await api.start();
@@ -109,11 +109,28 @@ describe("crawl jobs", () => {
     await expect(api.enqueueCrawl(fx.workspaceId, { urls: ["/blogs/post-a", "https://evil.example/steal"] })).rejects.toBeInstanceOf(
       NonRetryableError,
     );
+    const otherPort = new URL(origin);
+    otherPort.port = otherPort.port === "8000" ? "8001" : "8000";
+    const credentials = new URL(origin);
+    credentials.username = "test";
+    for (const target of [otherPort, credentials]) {
+      await expect(api.enqueueCrawl(fx.workspaceId, { urls: [target.href] })).rejects.toBeInstanceOf(NonRetryableError);
+    }
     expect(await api.pgBoss!.findJobs(QUEUES.crawl, { key: fx.workspaceId })).toEqual([]);
   });
 
+  it("does not mistake a queued setup retry for a requested full recrawl", async () => {
+    const setupId = await db.transaction((tx) => api.enqueueOnboarding(fx.workspaceId, tx));
+    const recrawlId = await api.enqueueCrawl(fx.workspaceId);
+    expect(recrawlId).toBeTruthy();
+    expect(recrawlId).not.toBe(setupId);
+    await api.pgBoss!.deleteJob(QUEUES.crawl, [setupId, recrawlId!]);
+  });
+
   it("de-duplicates a waiting full crawl for the same site", async () => {
-    fullJobId = (await api.enqueueCrawl(fx.workspaceId))!;
+    const [one, two] = await Promise.all([api.enqueueCrawl(fx.workspaceId), api.enqueueCrawl(fx.workspaceId)]);
+    fullJobId = one!;
+    expect(two).toBe(fullJobId);
     expect(fullJobId).toMatch(/^[0-9a-f-]{36}$/);
     expect(await api.enqueueCrawl(fx.workspaceId)).toBe(fullJobId);
     expect(await api.pgBoss!.findJobs(QUEUES.crawl, { key: fx.workspaceId })).toHaveLength(1);

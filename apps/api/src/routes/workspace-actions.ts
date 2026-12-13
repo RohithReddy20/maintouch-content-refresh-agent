@@ -2,7 +2,8 @@
  * Workspace mutations: settings PATCH (+ pg-boss schedule reconciliation), crawl and refresh triggers.
  * Crawl / refresh need the workflow engine (503 `worker_unavailable` without one); settings never do.
  */
-import { and, eq } from "drizzle-orm";
+import { requireCallCapacity } from "../llm/call-limit.js";
+import { and, eq, getTableColumns } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { GscSourceSchema } from "@maintouch/shared";
@@ -13,8 +14,13 @@ import { getWorkspaceDetail, requireWorkspace } from "../api/queries/workspaces.
 import { cooldownStatus } from "../api/serialize.js";
 import { parseJson, parseParams, uuid, WsParams } from "../api/validate.js";
 import { CMS_ADAPTER_TYPES, pages, refreshRuns, workspaces } from "../db/schema.js";
+import { lockForPath } from "../crawler/classify.js";
+import { GitHubTargetSchema } from "../cms/github-target.js";
+import { onboardingStatus } from "../onboarding/service.js";
+import { sitemapFor } from "../onboarding/urls.js";
 import { setGscMode } from "../gsc/status.js";
-import { lockedPathsFor, loadActiveProfile } from "../refresh/context.js";
+import { lastNoChangeAt } from "../refresh/cooldown.js";
+import { hasEditableContent, lockedPathsFor, loadActiveProfile } from "../refresh/context.js";
 import { RunLockError } from "../refresh/state-machine.js";
 import { validateCrawlUrls } from "../worker/crawl.js";
 import type { ScheduleSyncResult } from "../worker/engine.js";
@@ -61,6 +67,9 @@ const CronSchema = z
 
 const SettingsBody = z
   .strictObject({
+    name: z.string().trim().min(1).max(120).optional(),
+    sitemapUrl: z.string().trim().min(1).max(2000).nullish(),
+    github: GitHubTargetSchema.optional(),
     cooldownDays: z.number().int().min(0).max(365).optional(),
     /** Max fraction of the page a refresh may change (diff_budget invariant). */
     diffBudget: z.number().gt(0).max(1).optional(),
@@ -104,14 +113,25 @@ export function workspaceActionRoutes(deps: AppDeps): Hono {
   app.patch("/workspaces/:ws/settings", async (c) => {
     const { ws } = parseParams(c, WsParams);
     const body = await parseJson(c, SettingsBody);
-    await requireWorkspace(db, ws);
-    const { gscMode, ...columns } = body;
-    const set = Object.fromEntries(Object.entries(columns).filter(([, v]) => v !== undefined)) as Partial<
-      typeof workspaces.$inferInsert
-    >;
-    if (Object.keys(set).length) {
-      await db.update(workspaces).set({ ...set, updatedAt: new Date() }).where(eq(workspaces.id, ws));
-    }
+    const { gscMode, github, sitemapUrl, ...columns } = body;
+    await db.transaction(async (tx) => {
+      const [workspace] = await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+      if (!workspace) throw notFound("workspace", ws);
+      const set: Partial<typeof workspaces.$inferInsert> = { ...columns };
+      if (github) set.githubTarget = github;
+      if (sitemapUrl !== undefined) {
+        const sitemap = sitemapFor(new URL(workspace.siteUrl), sitemapUrl ?? undefined);
+        if (sitemap !== workspace.sitemapUrl) {
+          const status = await onboardingStatus(tx, ws, deps.engine?.schema ?? process.env.PGBOSS_SCHEMA ?? "pgboss", !deps.engine?.started);
+          if (["queued", "crawling", "extracting_brand"].includes(status.status)) {
+            throw new ApiError(409, "setup_conflict", "Wait for website setup to finish before changing its sitemap.");
+          }
+          set.sitemapUrl = sitemap;
+          if (status.status !== "ready") set.lastCrawlAt = null;
+        }
+      }
+      if (Object.keys(set).length) await tx.update(workspaces).set({ ...set, updatedAt: new Date() }).where(eq(workspaces.id, ws));
+    });
     if (gscMode !== undefined) await setGscMode(db, ws, gscMode);
 
     const changed = Object.keys(body).filter((k) => body[k as keyof typeof body] !== undefined);
@@ -137,7 +157,7 @@ export function workspaceActionRoutes(deps: AppDeps): Hono {
       try {
         urls = await validateCrawlUrls(db, ws, body.urls);
       } catch (err) {
-        throw new ApiError(400, "invalid_urls", err instanceof Error ? err.message : String(err), { urls: body.urls });
+        throw new ApiError(400, "invalid_urls", err instanceof Error ? err.message : String(err));
       }
     }
     const jobId = await engine.enqueueCrawl(ws, urls ? { urls } : {});
@@ -155,6 +175,12 @@ export function workspaceActionRoutes(deps: AppDeps): Hono {
     const engine = requireEngine(deps, "start a refresh run");
     const workspace = await requireWorkspace(db, ws);
 
+    const profile = await loadActiveProfile(db, ws);
+    if (!profile) {
+      throw new ApiError(409, "workspace_not_ready", "Finish website setup to create the brand profile before starting a refresh.");
+    }
+
+    await requireCallCapacity(db, ws);
     const started: { runId: string; jobId: string | null; pageId: string; url: string; priority: unknown }[] = [];
     const skipped: { pageId: string; url: string; reasons: string[] }[] = [];
     const warnings: string[] = [];
@@ -176,16 +202,18 @@ export function workspaceActionRoutes(deps: AppDeps): Hono {
 
     if (body.pageId) {
       const [page] = await db
-        .select()
+        .select({ ...getTableColumns(pages), lastNoChangeAt })
         .from(pages)
         .where(and(eq(pages.id, body.pageId), eq(pages.workspaceId, ws)));
       if (!page) throw notFound("page", body.pageId);
       // Refuse up front what the prioritizing guard would refuse anyway (no doomed run, no wasted crawl).
-      const profile = await loadActiveProfile(db, ws);
       const violations: string[] = [];
+      if (!hasEditableContent(page, profile.profile)) violations.push("page has no editable content");
+      const automatic = lockForPath(page.path);
+      if (automatic.locked && !page.locked) violations.push(automatic.lockReason ?? "page is locked");
       if (page.locked) violations.push(`page is locked (${page.lockReason ?? "no reason recorded"})`);
-      if (lockedPathsFor(profile?.profile ?? null).includes(page.path)) violations.push(`page path ${page.path} is a locked path`);
-      const cooldown = cooldownStatus(page.lastPublishedAt, workspace.cooldownDays);
+      if (lockedPathsFor(profile.profile).includes(page.path)) violations.push(`page path ${page.path} is a locked path`);
+      const cooldown = cooldownStatus(page.lastPublishedAt, workspace.cooldownDays, new Date(), page.lastNoChangeAt);
       if (cooldown.inCooldown && !body.overrideCooldown) {
         violations.push(`cooldown: in cooldown until ${cooldown.cooldownEndsAt} (pass overrideCooldown: true to refresh anyway)`);
       }

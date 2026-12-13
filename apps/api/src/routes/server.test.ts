@@ -22,6 +22,23 @@ afterAll(async () => {
 });
 
 describe("app wiring", () => {
+  it("rejects foreign browser writes before touching workspace data", async () => {
+    const res = await app.request(`/api/workspaces/${fx.workspaceId}/settings`, {
+      method: "PATCH", headers: { Origin: "https://untrusted.example.com", "Content-Type": "text/plain" },
+      body: JSON.stringify({ cooldownDays: 0 }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "origin_not_allowed" } });
+    const detail = await (await app.request(`/api/workspaces/${fx.workspaceId}`)).json() as { cooldownDays: number };
+    expect(detail.cooldownDays).toBe(28);
+  });
+
+  it("allows a configured app origin", async () => {
+    const configured = testApp(db, { appBaseUrl: "http://localhost:5273" });
+    const res = await configured.request("/api/workspaces", { headers: { Origin: "http://localhost:5273" } });
+    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5273");
+  });
+
   it("GET /api/health reports db, worker and provider selection", async () => {
     const body = await json<{ status: string; version: string; db: { ok: boolean }; worker: { enabled: boolean }; llm: { selection: string } }>(
       await app.request("/api/health"),

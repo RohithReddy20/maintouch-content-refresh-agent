@@ -4,7 +4,7 @@
  * publishing uses the real github_pr adapter in local-mirror mode (`.data/content-mirror/<testWs>`, removed after).
  *
  * refresh → awaiting_approval → review approve / reject (→ rule + regression case) / edit → accept rule (→ brand v2)
- * → bulk-approve refusal + override → preview → publish (+ duplicate requests: exactly one publication) → published
+ * → bulk-approve refusal + individual sign-off → preview → publish (+ duplicate requests: exactly one publication) → published
  * → rollback (revert commit, rolled_back) → regressions eval catches the accepted rule; plus settings / schedule
  * sync, health alerts, crawl enqueue (API-only engine), webhook receiver signatures, and SSE run.state events.
  */
@@ -16,7 +16,7 @@ import type { JudgeOutput } from "@maintouch/shared";
 import { originGit } from "../cms/test-helpers.js";
 import { DEFAULT_MIRROR_ROOT, getWebhookSecret, mirrorPaths, signWebhook, WEBHOOK_HEADERS } from "../cms/index.js";
 import { closeDb, getDb } from "../db/client.js";
-import { cmsPublications, pageVersions, proposedRules } from "../db/schema.js";
+import { cmsPublications, pageVersions, proposedRules, workspaces } from "../db/schema.js";
 import { EventSubscriber } from "../events/bus.js";
 import { cannedJudge, cleanupFixture, seedFixture, type SeededFixture } from "../refresh/test-fixtures.js";
 import { createApp } from "../server.js";
@@ -166,7 +166,7 @@ describe("settings, schedule, health", () => {
       await req(`/workspaces/${ws}/gsc/mode`, { method: "POST", body: { mode: "live_oauth" } }),
     );
     expect(mode.status).toMatchObject({ mode: "live_oauth", label: "Live GSC OAuth" });
-    expect(mode.schedules.scheduled.map((s) => s.queue)).toContain(QUEUES.gscSync);
+    expect(mode.schedules.scheduled.map((s) => s.queue)).not.toContain(QUEUES.gscSync);
 
     const alerts = await json<{ status: string; counts: { critical: number }; alerts: { kind: string; severity: string }[] }>(
       await req(`/workspaces/${ws}/alerts?severity=critical`),
@@ -219,6 +219,28 @@ describe("settings, schedule, health", () => {
       await apiOnly.stop({ graceful: false });
     }
   });
+});
+
+it("removes just the confirmed connection, reconciles sync schedules and refuses reuse", async () => {
+  const ws = fx.workspaceId;
+  const endpoint = `/workspaces/${ws}/gsc`;
+  await db.update(workspaces).set({ gscMode: "live_oauth", gscRefreshTokenEnc: "fixture",
+    gscPropertyUrl: "sc-domain:example.org" }).where(eq(workspaces.id, ws));
+  const schedules = await engine.syncSchedules();
+  expect(schedules.scheduled.some(s => s.queue === QUEUES.gscSync && s.key === ws)).toBe(true);
+  const before = await json<{ connectionVersion: number }>(await req(endpoint + "/status"));
+  const send = (connectionVersion: number, confirmed = true) =>
+    req(endpoint + "/disconnect", { method: "POST", body: { connectionVersion, confirmed } });
+  await json(await send(before.connectionVersion, false), 400);
+  await json(await send(before.connectionVersion + 1), 409);
+  expect(await json(await send(before.connectionVersion))).toMatchObject({
+    status: { mode: "live_oauth", connected: false, propertyUrl: null }, schedulePending: false,
+  });
+  await json(await send(before.connectionVersion), 409);
+  const after = await json(await req(`/workspaces/${ws}/schedule`));
+  expect(after).toMatchObject({ gscSync: { enabled: false, cron: null }, engine: { inSync: true } });
+  await json(await req(endpoint + "/sync", { method: "POST" }), 409);
+  await json(await req(endpoint + "/mode", { method: "POST", body: { mode: "fixture_replay" } }));
 });
 
 describe("refresh → review → publish → rollback", () => {
@@ -321,7 +343,7 @@ describe("refresh → review → publish → rollback", () => {
     expect(banned.items.some((b) => b.fromRule?.id === ruleId && /rankings start to decay/i.test(b.pattern))).toBe(true);
   });
 
-  it("bulk-approve refuses the judge-rejected hunk unless override; edit replaces the text", async () => {
+  it("bulk-approve requires individual review and exact sign-off on saved edits", async () => {
     const refused = await json<{ approved: string[]; refused: { hunkId: string; reasons: string[] }[] }>(
       await req(`/runs/${runId}/bulk-approve`, { method: "POST", body: {} }),
     );
@@ -330,11 +352,7 @@ describe("refresh → review → publish → rollback", () => {
     const detail = await json<{ approval: { bulkApprovableHunkIds: string[] } }>(await req(`/runs/${runId}`));
     expect(detail.approval.bulkApprovableHunkIds).toEqual([]); // badge and bulk action agree
 
-    const over = await json<{ approved: string[]; overridden: { hunkId: string }[] }>(
-      await req(`/runs/${runId}/bulk-approve`, { method: "POST", body: { hunkIds: [hunkIds[1]], override: true } }),
-    );
-    expect(over.approved).toEqual([hunkIds[1]]);
-    expect(over.overridden.map((o) => o.hunkId)).toEqual([hunkIds[1]]);
+    await json(await req(`/runs/${runId}/bulk-approve`, { method: "POST", body: { hunkIds: [hunkIds[1]], override: true } }), 400);
 
     const edited = await json<{ hunk: { reviewStatus: string; editedText: string } }>(
       await req(`/runs/${runId}/hunks/${hunkIds[1]}/review`, {
@@ -343,6 +361,23 @@ describe("refresh → review → publish → rollback", () => {
       }),
     );
     expect(edited.hunk.reviewStatus).toBe("edited");
+    const before = await json<{ approved: number; diff: string; previewToken: string }>(await req(`/runs/${runId}/preview`));
+    expect(before.approved).toBe(1);
+    expect(before.diff).not.toContain(edited.hunk.editedText);
+    expect(before).toMatchObject({ pending: 1, rejected: 1, unfinished: [{ id: hunkIds[1], status: "edited", text: edited.hunk.editedText }] });
+    const publish = (body: object) => req(`/runs/${runId}/publish`, { method: "POST", body });
+    await json(await publish({ previewToken: before.previewToken }), 409);
+    await json(await publish({ leaveOutUnfinished: true }), 409);
+    const change = (editedText: string) => req(`/runs/${runId}/hunks/${hunkIds[1]}/review`, {
+      method: "POST", body: { action: "edit", editedText },
+    });
+    await json(await change("Many marketing teams still rely on manual content audits."));
+    // Identical approved diff, but the unsent text in a second tab has changed.
+    await json(await publish({ leaveOutUnfinished: true, previewToken: before.previewToken }), 409);
+    await json(await change(edited.hunk.editedText));
+    await json(await req(`/runs/${runId}/hunks/${hunkIds[1]}/review`, {
+      method: "POST", body: { action: "approve", editedText: edited.hunk.editedText },
+    }));
   });
 
   it("preview → publish (202) → duplicate requests never create a second publication → published", async () => {

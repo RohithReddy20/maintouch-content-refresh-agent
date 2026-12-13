@@ -29,6 +29,7 @@ import {
   evalRuns,
   gscMetrics,
   llmCostLedger,
+  offerReviews,
   pages,
   pageVersions,
   refreshHunks,
@@ -209,6 +210,10 @@ export async function createClone(sourceId: string, opts: CloneOptions = {}): Pr
       srcPages.map((p) => ({ ...p, id: ids.need(p.id, "page"), workspaceId: cloneId })),
       50,
     );
+    const reviews = await tx.select().from(offerReviews).where(inArray(offerReviews.pageId, srcPages.map(p => p.id)));
+    counts.offer_reviews = await insertAll(tx, offerReviews, reviews.map(review => ({
+      ...review, id: randomUUID(), pageId: ids.need(review.pageId, "reviewed page"),
+    })));
     const pageIdByUrl = new Map(srcPages.map((p) => [p.url, ids.need(p.id, "page")]));
 
     // Brand profiles (all versions) + their facts
@@ -485,6 +490,7 @@ const viaWs = (table: string) => `select ${rowsHash("t")} as v from ${table} t w
 const SNAPSHOT_SQL: Record<string, string> = {
   workspaces: `select ${rowsHash("t")} as v from workspaces t where t.id = $1`,
   pages: viaWs("pages"),
+  offer_reviews: `select ${rowsHash("t")} as v from offer_reviews t join pages p on p.id = t.page_id where p.workspace_id = $1`,
   page_versions: `select ${rowsHash("t")} as v from page_versions t join pages p on p.id = t.page_id where p.workspace_id = $1`,
   brand_profiles: viaWs("brand_profiles"),
   brand_facts: viaWs("brand_facts"),

@@ -5,7 +5,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { AppDeps } from "./api/deps.js";
-import { toErrorBody } from "./api/errors.js";
+import { ApiError, toErrorBody } from "./api/errors.js";
 import { brandRoutes } from "./routes/brand.js";
 import { evalRoutes } from "./routes/evals.js";
 import { eventRoutes } from "./routes/events.js";
@@ -26,16 +26,27 @@ export const CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
 export function createApp(deps: AppDeps): Hono {
   const log = deps.log ?? console.log;
   const app = new Hono();
+  const appUrl = deps.appBaseUrl ?? process.env.APP_BASE_URL;
+  const allowedOrigins = [...CORS_ORIGINS, ...(appUrl ? [new URL(appUrl).origin] : [])];
 
   app.use(
     "*",
     cors({
-      origin: CORS_ORIGINS,
+      origin: allowedOrigins,
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Last-Event-ID"],
       maxAge: 600,
     }),
   );
+
+  // CORS alone only hides responses. Reject cross-site browser writes before they spend budget or mutate data.
+  app.use("*", async (c, next) => {
+    const origin = c.req.header("Origin");
+    if (origin && !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !allowedOrigins.includes(origin)) {
+      throw new ApiError(403, "origin_not_allowed", "This browser origin is not allowed to change this local workspace.");
+    }
+    await next();
+  });
 
   app.use("*", async (c, next) => {
     const t0 = performance.now();

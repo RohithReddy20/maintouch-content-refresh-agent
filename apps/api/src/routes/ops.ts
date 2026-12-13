@@ -207,7 +207,7 @@ export function opsRoutes(deps: AppDeps): Hono {
     ]);
     const weekly = status?.schedules.find((s) => s.queue === QUEUES.weekly && s.key === ws) ?? null;
     const gscSync = status?.schedules.find((s) => s.queue === QUEUES.gscSync && s.key === ws) ?? null;
-    const wantGscSync = workspace.gscMode === "live_oauth";
+    const wantGscSync = workspace.gscMode === "live_oauth" && !!workspace.gscRefreshTokenEnc && !!workspace.gscPropertyUrl;
     return c.json({
       workspaceId: ws,
       timezone: "UTC",

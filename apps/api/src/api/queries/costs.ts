@@ -10,7 +10,7 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { aeoProbeRuns, aeoPrompts, llmCostLedger, pages, refreshRuns } from "../../db/schema.js";
 import { usd } from "../serialize.js";
-import { requireWorkspace } from "./workspaces.js";
+import { getCallLimit } from "../../llm/call-limit.js";
 
 export const COST_GROUPS = ["purpose", "page", "prompt", "run"] as const;
 export type CostGroupBy = (typeof COST_GROUPS)[number];
@@ -46,7 +46,7 @@ function finish(r: AggRow) {
     estimatedUsd: usd(r.estimatedUsd),
     reportedUsd: usd(r.reportedUsd),
     /** Any part of the cost is an estimate (e.g. codex CLI probes). */
-    costIsEstimate: r.estimatedCalls > 0 && r.estimatedUsd > 0,
+    costIsEstimate: r.estimatedCalls > 0,
     allEstimated: r.calls > 0 && r.estimatedCalls === r.calls,
     estimatedCalls: r.estimatedCalls,
     inputTokens: r.inputTokens,
@@ -63,7 +63,7 @@ function finish(r: AggRow) {
 }
 
 export async function getCosts(db: Db, workspaceId: string, opts: { groupBy: CostGroupBy; since?: Date }) {
-  await requireWorkspace(db, workspaceId);
+  const callLimit = await getCallLimit(db, workspaceId);
   const conds: SQL[] = [eq(L.workspaceId, workspaceId)];
   if (opts.since) conds.push(sql`${L.createdAt} >= ${opts.since.toISOString()}`);
   const where = and(...conds);
@@ -138,6 +138,7 @@ export async function getCosts(db: Db, workspaceId: string, opts: { groupBy: Cos
   // Attributed groups by cost desc; the unattributed (null key) bucket last.
   groups.sort((a, b) => (a.key === null ? 1 : 0) - (b.key === null ? 1 : 0) || b.costUsd - a.costUsd || a.label.localeCompare(b.label));
   return {
+    callLimit,
     groupBy: opts.groupBy,
     since: opts.since ? opts.since.toISOString() : null,
     totals: totalsRow ? finish(totalsRow) : null,

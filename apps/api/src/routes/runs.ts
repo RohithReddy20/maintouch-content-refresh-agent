@@ -6,6 +6,8 @@ import { getRunDetail, getRunPublications, getRunSteps, listRuns } from "../api/
 import { csvEnum, pagination, parseParams, parseQuery, RunParams, uuid, WsParams } from "../api/validate.js";
 
 const RunsQuery = z.object({
+  ids: z.string().max(8000).transform((value) => value.split(",").map((id) => id.trim()))
+    .pipe(z.array(uuid).min(1).max(200)).optional(),
   state: csvEnum(RUN_STATES).optional(),
   trigger: z.enum(["m1_eval", "manual", "schedule"]).optional(),
   pageId: uuid.optional(),

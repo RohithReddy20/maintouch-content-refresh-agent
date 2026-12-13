@@ -1,8 +1,9 @@
 /** AEO matrix, dry-run priorities, cost ledger breakdowns and cooldowns. */
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
-import { refreshRuns } from "../db/schema.js";
+import { aeoProbeRuns, refreshRuns } from "../db/schema.js";
 import { AEO_PROMPT_TEXT } from "../refresh/test-fixtures.js";
 import { cleanupApiFixture, json, seedApiFixture, testApp, type SeededApiFixture } from "./test-helpers.js";
 
@@ -38,6 +39,7 @@ describe("GET /workspaces/:ws/aeo", () => {
     expect(body.dimensions).toEqual({ prompts: 1, engineSlots: 2, samplesPerSlot: 3 });
     expect(body.summary.overall).toMatchObject({ runs: 6, mentions: 1 });
     expect(body.summary.topCompetitors).toEqual([{ name: "Rivalytics", runs: 6 }]);
+    expect(body.summary).toMatchObject({ competitorOverlap: [{ name: "Rivalytics", together: 1, withoutBrand: 5 }] });
     expect(body.summary.cost.costIsEstimate).toBe(true);
     const [row] = body.matrix;
     expect(row?.text).toBe(AEO_PROMPT_TEXT);
@@ -75,12 +77,26 @@ describe("GET /workspaces/:ws/priorities", () => {
     }>(await app.request(`/api/workspaces/${fx.workspaceId}/priorities?limit=2`));
     expect(await count()).toBe(before);
     expect(body).toMatchObject({ dryRun: true, gscMode: "fixture_replay", gscModeLabel: "Fixture Replay", aeoBatchId: fx.aeoBatchId });
-    expect(body.ranked).toHaveLength(4); // blog pages only
+    expect(body.ranked).toHaveLength(4); // the fixture has four editorial pages
     const target = body.ranked.find((r) => r.pageId === fx.targetPageId)!;
     expect(target.breakdown.exclusionReasons).toEqual([`active_run:awaiting_approval:${fx.runId}`]);
     const decay = body.ranked.find((r) => r.pageId === fx.contentDecayPageId)!;
     expect(decay.breakdown.exclusionReasons.some((r) => r.startsWith("cooldown_until:"))).toBe(true);
     expect(body.selected.every((s) => s.pageId !== fx.targetPageId && s.pageId !== fx.contentDecayPageId)).toBe(true);
+  });
+
+  it("uses the same successful AEO evidence as a refresh when the newest check entirely failed", async () => {
+    const [sample] = await db.select().from(aeoProbeRuns).where(eq(aeoProbeRuns.batchId, fx.aeoBatchId)).limit(1);
+    const failedId = randomUUID();
+    await db.insert(aeoProbeRuns).values({ ...sample!, id: randomUUID(), batchId: failedId, createdAt: new Date(),
+      status: "error", error: "engine offline", answer: "", brandMentioned: false, brandCited: false });
+    try {
+      const url = `/api/workspaces/${fx.workspaceId}/priorities?limit=1`;
+      expect(await json(await app.request(url))).toMatchObject({ aeoBatchId: fx.aeoBatchId, aeoPromptsUsed: 1 });
+      expect(await json(await app.request(`${url}&batchId=${failedId}`))).toMatchObject({ aeoBatchId: failedId, aeoPromptsUsed: 0 });
+    } finally {
+      await db.delete(aeoProbeRuns).where(eq(aeoProbeRuns.batchId, failedId));
+    }
   });
 
   it("memoizes the ranking until any input changes (or fresh=true)", async () => {

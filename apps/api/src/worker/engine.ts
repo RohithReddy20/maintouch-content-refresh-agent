@@ -14,14 +14,20 @@
  * - Weekly scheduler: one pg-boss schedule per opted-in workspace (key = workspaceId) driven by
  *   `workspaces.schedule_enabled / schedule_cron`; each tick starts up to `schedule_max_runs` runs.
  */
+import { DailyCallLimitError, getCallLimit } from "../llm/call-limit.js";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { fromDrizzle, PgBoss, type JobWithMetadata, type Schedule, type WorkOptions } from "pg-boss";
 import type { RunState } from "@maintouch/shared";
 import { DEFAULT_DATABASE_URL, type Db } from "../db/client.js";
-import { cmsPublications, refreshRuns, workspaces, type CmsAdapterType } from "../db/schema.js";
+import { cmsPublications, pages, refreshRuns, workspaces, type CmsAdapterType } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 import { PoliteFetcher, type PoliteFetcherOptions } from "../crawler/fetcher.js";
-import type { LlmProvider } from "../llm/types.js";
+import { createAnswerEngines } from "../llm/index.js";
+import { DbLedgerSink } from "../llm/ledger.js";
+import type { AnswerEngine, LlmProvider } from "../llm/types.js";
+import { resolveGitHubTarget } from "../cms/github-target.js";
+import { runAeoProbeJob } from "../aeo/jobs.js";
+import { loadActiveProfile } from "../refresh/context.js";
 import { prioritizeCandidates } from "../prioritize/prioritize.js";
 import { REFRESH_STEPS, type PipelineDeps, type PublishRunFn, type RefreshStepFn } from "../refresh/pipeline.js";
 import {
@@ -39,10 +45,12 @@ import {
   StaleRunStateError,
   transition,
   type DbExecutor,
+  type CreateRefreshRunInput,
   type RefreshRunRow,
   type RefreshStepName,
 } from "../refresh/state-machine.js";
 import { recrawlUrl, runCrawlJob, validateCrawlUrls, type CrawlJobResult } from "./crawl.js";
+import { initializeWorkspace } from "../onboarding/service.js";
 import { latestAeoBatchId, pagePriority } from "./priority.js";
 import {
   ALL_QUEUES,
@@ -53,6 +61,7 @@ import {
   RESUME_CRON,
   RESUME_SCHEDULE_KEY,
   type AdvanceJobData,
+  type AeoProbeJobData,
   type CrawlJobData,
   type GscSyncJobData,
   type JobRetryPolicy,
@@ -65,6 +74,7 @@ import {
 /* ------------------------------------------------------------------ */
 
 export interface PublishPreconditionsResult {
+  unfinished?: import("../publish/service.js").PublishPreconditions["unfinished"];
   ok: boolean;
   problems: string[];
   revisionHash: string | null;
@@ -81,6 +91,8 @@ async function publishService() {
 export interface EngineOptions {
   db: Db;
   llm: LlmProvider;
+  /** Optional injected answer engines. Production uses the same configured provider and cost ledger as the CLI. */
+  answerEngines?: AnswerEngine[];
   /** Default DATABASE_URL (then the local maintouch DB). */
   connectionString?: string;
   /** pg-boss schema, default PGBOSS_SCHEMA ?? "pgboss". Tests use an isolated `pgboss_test_<random>`. */
@@ -94,7 +106,7 @@ export interface EngineOptions {
   /** Publish gate (default: publishPreconditions from src/publish/service.ts). */
   publishPreconditions?: PublishPreconditionsFn;
   /** Handler for the gsc-sync queue (C's syncLiveGsc), injected to keep the modules decoupled. */
-  gscSync?: (db: Db, workspaceId: string) => Promise<unknown>;
+  gscSync?: (db: Db, workspaceId: string, expectedVersion: number) => Promise<unknown>;
   /**
    * Restrict resume sweeps and schedule reconciliation to these workspaces (default: all). Tests set it so an
    * engine never touches runs or schedules that belong to other workspaces (e.g. the seeded demo workspace).
@@ -118,7 +130,7 @@ export interface EngineOptions {
 export interface WeeklyTickResult {
   workspaceId: string;
   at: string;
-  /** Blog pages the prioritizer ranked. */
+  /** Editorial pages the prioritizer ranked. */
   candidates: number;
   started: { runId: string; pageId: string; url: string }[];
   skipped: { pageId: string; url: string; reasons: string[] }[];
@@ -225,6 +237,7 @@ export class WorkflowEngine {
   readonly schema: string;
   private readonly db: Db;
   private readonly llm: LlmProvider;
+  private answerEngines?: AnswerEngine[];
   private readonly connectionString: string;
   private readonly runWorkers: boolean;
   private readonly steps: Record<RefreshStepName, RefreshStepFn>;
@@ -334,10 +347,26 @@ export class WorkflowEngine {
       { includeMetadata: true, localConcurrency: 1, pollingIntervalSeconds },
       async (jobs) => {
         const out: unknown[] = [];
-        for (const job of jobs) out.push(await this.onCrawl(job));
+        for (const job of jobs) {
+          if (job.data.initialize) {
+            const fetcher = new PoliteFetcher(this.opts.crawlFetcherOptions);
+            out.push(await initializeWorkspace(this.db, this.llm, job.data.workspaceId, { sourceIds: job.data.sourceIds, fetcher, log: this.log }));
+          } else {
+            out.push(await this.onCrawl(job));
+          }
+        }
         return out.length === 1 ? out[0] : out;
       },
     );
+    await boss.work<AeoProbeJobData>(QUEUES.aeoProbe, { pollingIntervalSeconds }, async ([job]) => {
+      if (!job) return;
+      try {
+        return await runAeoProbeJob(this.db, this.llm, this.probeEngines(), job.data, this.log);
+      } catch (err) {
+        if (err instanceof DailyCallLimitError) return { message: err.message };
+        throw err;
+      }
+    });
     await boss.work<WeeklyJobData, unknown, WithMetadata>(QUEUES.weekly, { includeMetadata: true, pollingIntervalSeconds }, async (jobs) => {
       const out: unknown[] = [];
       for (const job of jobs) out.push(await this.onWeekly(job));
@@ -350,7 +379,7 @@ export class WorkflowEngine {
         const out: unknown[] = [];
         for (const job of jobs) {
           try {
-            out.push(await gscSync(this.db, job.data.workspaceId));
+            out.push(await gscSync(this.db, job.data.workspaceId, job.data.connectionVersion ?? 0));
           } catch (err) {
             await this.emitJob(job.data.workspaceId, QUEUES.gscSync, job.id, "failed", errorText(err));
             throw err;
@@ -393,13 +422,8 @@ export class WorkflowEngine {
     if (overrideCooldown && trigger !== "manual") {
       throw new NonRetryableError("cooldown override is only allowed on manually triggered runs");
     }
-    let priority: Awaited<ReturnType<typeof pagePriority>> = null;
-    try {
-      priority = await pagePriority(this.db, input.workspaceId, input.pageId, { now: this.opts.pipelineDeps?.now, overrideCooldown });
-    } catch (err) {
-      this.log(`priority breakdown unavailable for page ${input.pageId}: ${errorText(err)}`);
-    }
-    const runId = await createRefreshRun(this.db, {
+    const priority = await pagePriority(this.db, input.workspaceId, input.pageId, { now: this.opts.pipelineDeps?.now, overrideCooldown });
+    return this.createQueuedRun({
       workspaceId: input.workspaceId,
       pageId: input.pageId,
       trigger,
@@ -407,8 +431,16 @@ export class WorkflowEngine {
       priorityBreakdown: priority?.breakdown ?? null,
       cooldownOverride: overrideCooldown,
     });
-    const jobId = await this.enqueueAdvance(runId);
-    return { runId, jobId };
+  }
+
+  /** Atomically publish the new run and its first job so a lost enqueue cannot leave a surprise run for a later sweep. */
+  private async createQueuedRun(input: CreateRefreshRunInput) {
+    return this.db.transaction(async (tx) => {
+      const runId = await createRefreshRun(tx, input);
+      const jobId = await this.enqueueAdvance(runId, { db: fromDrizzle(tx, sql) });
+      if (!jobId) throw new Error("Could not queue the new refresh run");
+      return { runId, jobId };
+    });
   }
 
   /**
@@ -418,7 +450,7 @@ export class WorkflowEngine {
    * publication (`alreadyPublished: true`); a run still publishing just has its advance job ensured.
    * Throws PublishRequestError (404 unknown run, 409 wrong state, 422 failed preconditions).
    */
-  async requestPublish(runId: string, opts: { adapterType?: CmsAdapterType } = {}): Promise<RequestPublishResult> {
+  async requestPublish(runId: string, opts: { adapterType?: CmsAdapterType; previewToken?: string; resolvedBranch?: string; leaveOutUnfinished?: boolean } = {}): Promise<RequestPublishResult> {
     this.requireBoss();
     return this.db.transaction(async (tx) => {
       const [run] = await tx.select().from(refreshRuns).where(eq(refreshRuns.id, runId)).for("update");
@@ -449,6 +481,11 @@ export class WorkflowEngine {
         throw new PublishRequestError(409, `refresh run ${runId} is "${run.state}"; only awaiting_approval runs can be published`);
       }
 
+      // Serialize current rules and fact decisions with the last check and queue transition.
+      const [ws] = await tx.select({ cmsAdapter: workspaces.cmsAdapter, githubTarget: workspaces.githubTarget, webhookUrl: workspaces.webhookUrl })
+        .from(workspaces).where(eq(workspaces.id, run.workspaceId)).for("share");
+      if (!ws) throw new PublishRequestError(404, `workspace ${run.workspaceId} not found`);
+      await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, run.pageId)).for("share");
       const pre = await this.publishPreconditions(tx, runId);
       if (!pre.ok || !pre.revisionHash) {
         throw new PublishRequestError(
@@ -457,15 +494,41 @@ export class WorkflowEngine {
           pre.problems,
         );
       }
-      const [ws] = await tx.select({ cmsAdapter: workspaces.cmsAdapter }).from(workspaces).where(eq(workspaces.id, run.workspaceId));
-      if (!ws) throw new PublishRequestError(404, `workspace ${run.workspaceId} not found`);
+      if (pre.pending && (!opts.leaveOutUnfinished || !opts.previewToken || pre.unfinished?.length !== pre.pending)) {
+        throw new PublishRequestError(409, "Review the unfinished edits or confirm in the preview that you want to leave them out.");
+      }
       const adapterType = opts.adapterType ?? ws.cmsAdapter;
+      const service = await publishService();
+      const idempotencyKey = service.idempotencyKeyFor(runId, pre.revisionHash, adapterType);
+      if (opts.previewToken && opts.previewToken !== service.previewToken(idempotencyKey, ws, adapterType, opts.resolvedBranch, pre.unfinished)) {
+        throw new PublishRequestError(409, "The destination or edits changed. Reopen the preview before publishing.");
+      }
+      const omittedHunkIds = pre.unfinished?.map(edit => edit.id) ?? [];
+      if (adapterType === "github_pr") {
+        const target = resolveGitHubTarget(ws.githubTarget);
+        if (target.mode === "remote" && !target.baseBranch && opts.previewToken && opts.resolvedBranch) {
+          target.baseBranch = opts.resolvedBranch;
+        }
+        if (target.mode === "remote" && !process.env.GITHUB_TOKEN?.trim() && !this.opts.publishRun && !this.opts.pipelineDeps?.publishRun) {
+          throw new PublishRequestError(422, "Configure the server GITHUB_TOKEN before publishing to this workspace's GitHub repository.");
+        }
+        // Freeze the reviewer-approved destination before the worker can observe new workspace settings.
+        await tx.insert(cmsPublications).values({
+          refreshRunId: runId, pageId: run.pageId, adapterType, idempotencyKey, revisionHash: pre.revisionHash,
+          status: "pending", payload: { githubTarget: target, omittedHunkIds },
+        }).onConflictDoNothing({ target: cmsPublications.idempotencyKey });
+      } else {
+        await tx.insert(cmsPublications).values({
+          refreshRunId: runId, pageId: run.pageId, adapterType, idempotencyKey, revisionHash: pre.revisionHash,
+          status: "pending", payload: { webhookBinding: service.webhookBinding(ws), omittedHunkIds },
+        }).onConflictDoNothing({ target: cmsPublications.idempotencyKey });
+      }
       await transition(tx, runId, "awaiting_approval", "publishing", { publishAdapter: adapterType });
       const jobId = await this.enqueueAdvance(runId, { db: bossDb });
       return {
         runId,
         jobId,
-        idempotencyKey: (await publishService()).idempotencyKeyFor(runId, pre.revisionHash, adapterType),
+        idempotencyKey,
         state: "publishing" as const,
         alreadyPublished: false,
       };
@@ -476,25 +539,56 @@ export class WorkflowEngine {
   async enqueueCrawl(workspaceId: string, opts: { urls?: string[] } = {}): Promise<string | null> {
     const boss = this.requireBoss();
     const urls = opts.urls?.length ? await validateCrawlUrls(this.db, workspaceId, opts.urls) : undefined;
-    if (!urls) {
-      // One waiting full crawl per site is enough.
-      const waiting = await boss.findJobs<CrawlJobData>(QUEUES.crawl, { key: workspaceId, queued: true });
-      const full = waiting.find((j) => !j.data.urls?.length);
-      if (full) return full.id;
-    } else {
-      const [ws] = await this.db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId));
+    return this.db.transaction(async (tx) => {
+      const [ws] = await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
       if (!ws) throw new NonRetryableError(`workspace ${workspaceId} not found`);
-    }
-    const data: CrawlJobData = urls ? { workspaceId, urls } : { workspaceId };
-    const jobId = await boss.send(QUEUES.crawl, data, { singletonKey: workspaceId });
-    if (jobId) await this.emitJob(workspaceId, QUEUES.crawl, jobId, "queued");
-    return jobId;
+      const db = fromDrizzle(tx, sql);
+      if (!urls) {
+        // A setup retry can skip the crawl entirely when it resumes brand extraction.
+        const queued = await boss.findJobs<CrawlJobData>(QUEUES.crawl, { key: workspaceId, queued: true, db });
+        const full = queued.find((j) => !j.data.initialize && !j.data.urls?.length);
+        if (full) return full.id;
+      }
+      const data: CrawlJobData = urls ? { workspaceId, urls } : { workspaceId };
+      const jobId = await boss.send(QUEUES.crawl, data, { singletonKey: workspaceId, db });
+      if (jobId) await emitEvent(tx, { type: "job", workspaceId, queue: QUEUES.crawl, jobId, status: "queued" });
+      return jobId;
+    });
+  }
+
+  /** The caller holds the workspace row lock and enqueues in the same transaction as workspace creation. */
+  async enqueueOnboarding(workspaceId: string, tx: DbExecutor, sourceIds?: string[]): Promise<string> {
+    const id = await this.requireBoss().send(QUEUES.crawl, { workspaceId, initialize: true, sourceIds } satisfies CrawlJobData, {
+      // Retrying an extraction can duplicate model usage. Let the operator decide.
+      ...(sourceIds ? { retryLimit: 0 } : {}),
+      singletonKey: workspaceId,
+      db: fromDrizzle(tx, sql),
+    });
+    if (!id) throw new Error("Could not queue website setup");
+    return id;
+  }
+
+  probeEngines(): AnswerEngine[] {
+    this.answerEngines ??= this.opts.answerEngines ?? createAnswerEngines({ ledger: new DbLedgerSink(this.db) });
+    return this.answerEngines;
+  }
+
+  async enqueueAeoProbe(data: AeoProbeJobData, tx: DbExecutor): Promise<string> {
+    const id = await this.requireBoss().send(QUEUES.aeoProbe, data, {
+      singletonKey: data.workspaceId, db: fromDrizzle(tx, sql),
+    });
+    if (!id) throw new Error("Could not queue visibility check");
+    return id;
   }
 
   /** Queue a live GSC sync for a workspace (handled only by an engine constructed with `gscSync`). */
   async enqueueGscSync(workspaceId: string): Promise<string | null> {
     const boss = this.requireBoss();
-    const jobId = await boss.send(QUEUES.gscSync, { workspaceId } satisfies GscSyncJobData, { singletonKey: workspaceId });
+    const [site] = await this.db.select({ connectionVersion: workspaces.gscConnectionVersion }).from(workspaces)
+      .where(eq(workspaces.id, workspaceId));
+    if (!site) throw new NonRetryableError("Website unavailable.");
+    const jobId = await boss.send(QUEUES.gscSync, { workspaceId, connectionVersion: site.connectionVersion } satisfies GscSyncJobData,
+      { singletonKey: `${workspaceId}:${site.connectionVersion}` });
     if (jobId) await this.emitJob(workspaceId, QUEUES.gscSync, jobId, "queued");
     return jobId;
   }
@@ -515,34 +609,38 @@ export class WorkflowEngine {
       .where(eq(workspaces.id, workspaceId));
     if (!ws) throw new NonRetryableError(`workspace ${workspaceId} not found`);
     const result: WeeklyTickResult = { workspaceId, at: now.toISOString(), candidates: 0, started: [], skipped: [], warnings: [] };
-    const batchId = await latestAeoBatchId(this.db, workspaceId);
-    if (!batchId) {
-      result.warnings.push("no AEO probe batch for this workspace yet; nothing to prioritize");
+    if (!await loadActiveProfile(this.db, workspaceId)) {
+      result.warnings.push("Finish website setup before running a scheduled refresh.");
       return result;
     }
+    const batchId = await latestAeoBatchId(this.db, workspaceId);
     const ranking = await prioritizeCandidates(this.db, workspaceId, { batchId, limit: Math.max(0, ws.scheduleMaxRuns), now });
     result.candidates = ranking.ranked.length;
     result.warnings.push(...ranking.warnings);
     for (const r of ranking.ranked) {
       if (r.breakdown.excluded) result.skipped.push({ pageId: r.pageId, url: r.url, reasons: [...r.breakdown.exclusionReasons] });
     }
+    const { limit, used } = await getCallLimit(this.db, workspaceId);
     for (const sel of ranking.selected) {
+      if (limit !== null && used + result.started.length >= limit) {
+        result.skipped.push({ pageId: sel.pageId, url: sel.url, reasons: ["daily_call_limit"] });
+        continue;
+      }
       let runId: string;
       try {
-        runId = await createRefreshRun(this.db, {
+        ({ runId } = await this.createQueuedRun({
           workspaceId,
           pageId: sel.pageId,
           trigger: "schedule",
           priorityScore: sel.score,
           priorityBreakdown: sel.breakdown,
-        });
+        }));
       } catch (err) {
         if (!(err instanceof RunLockError)) throw err;
         result.skipped.push({ pageId: sel.pageId, url: sel.url, reasons: [`run_lock:${err.message}`] });
         continue;
       }
       result.started.push({ runId, pageId: sel.pageId, url: sel.url });
-      await this.enqueueAdvance(runId);
     }
     this.log(`weekly tick ${workspaceId.slice(0, 8)}: started ${result.started.length}, skipped ${result.skipped.length}`);
     return result;
@@ -562,12 +660,15 @@ export class WorkflowEngine {
         scheduleEnabled: workspaces.scheduleEnabled,
         scheduleCron: workspaces.scheduleCron,
         gscMode: workspaces.gscMode,
+        gscVersion: workspaces.gscConnectionVersion,
+        syncReady: sql<boolean>`${workspaces.gscRefreshTokenEnc} is not null and ${workspaces.gscPropertyUrl} is not null`,
       })
       .from(workspaces)
       .where(scope ? (scope.length ? inArray(workspaces.id, scope) : sql`false`) : undefined);
+    const versions = new Map(rows.map(r => [r.id, r.gscVersion]));
     const wanted: Record<string, Map<string, string>> = {
       [QUEUES.weekly]: new Map(rows.filter((r) => r.scheduleEnabled).map((r) => [r.id, r.scheduleCron])),
-      [QUEUES.gscSync]: new Map(rows.filter((r) => r.gscMode === "live_oauth").map((r) => [r.id, GSC_SYNC_CRON])),
+      [QUEUES.gscSync]: new Map(rows.filter((r) => r.gscMode === "live_oauth" && r.syncReady).map((r) => [r.id, GSC_SYNC_CRON])),
     };
     const inScope = (key: string) => !scope || scope.includes(key);
     const res: ScheduleSyncResult = { scheduled: [], unscheduled: [], errors: [] };
@@ -575,12 +676,14 @@ export class WorkflowEngine {
       const existing = new Map((await boss.getSchedules(queue)).map((s) => [s.key, s]));
       for (const [key, cron] of wanted[queue] ?? new Map<string, string>()) {
         const prev = existing.get(key);
-        if (prev && prev.cron === cron && (prev.timezone ?? "UTC") === "UTC") continue;
+        const version = queue === QUEUES.gscSync ? versions.get(key) : undefined;
+        const previousVersion = (prev?.data as GscSyncJobData | null)?.connectionVersion;
+        if (prev && prev.cron === cron && (prev.timezone ?? "UTC") === "UTC" && previousVersion === version) continue;
         try {
-          await boss.schedule(queue, cron, { workspaceId: key }, {
+          await boss.schedule(queue, cron, { workspaceId: key, ...(version !== undefined ? { connectionVersion: version } : {}) }, {
             key,
             tz: "UTC",
-            singletonKey: key,
+            singletonKey: version === undefined ? key : `${key}:${version}`,
             ...(queue === QUEUES.weekly ? { missed: "once" as const } : {}),
           });
           res.scheduled.push({ queue, key, cron });
