@@ -16,6 +16,7 @@
  *      `pre_publish` (n+1) and `publish` (n+2) page_versions snapshots, `pages.last_published_at` (cooldown),
  *      `run.revisionHash`, the `publishing → published` transition and the `publication` event (sent on commit).
  */
+import { retiredCitations, RETIRED_MESSAGE } from "../feedback/facts.js";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   applyHunks,
@@ -28,11 +29,16 @@ import {
   type RefreshHunk,
 } from "@maintouch/shared";
 import { contentPathFor } from "../cms/document.js";
+import { publishedGitHubTarget, resolveGitHubTarget, type ResolvedGitHubTarget } from "../cms/github-target.js";
+import { defaultWebhookUrl } from "../cms/webhook.js";
+import { CmsPermanentError } from "../cms/types.js";
+import { GitHubPrAdapter } from "../cms/github.js";
 import { createCmsAdapter } from "../cms/index.js";
 import type { CmsAdapterOptions, CmsPage, PreviewResult, PublishRequest, PublishResult } from "../cms/types.js";
 import { cmsPublications, pages, pageVersions, refreshHunks, refreshRuns, runSteps, workspaces, type CmsAdapterType } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
-import { invariantContextFor, loadRefreshContext, type PageRow, type RefreshContext } from "../refresh/context.js";
+import { withGuardrails } from "../feedback/context.js";
+import { invariantContextFor, loadActiveProfile, loadRefreshContext, type PageRow, type RefreshContext } from "../refresh/context.js";
 import { errorText, NonRetryableError, transition, type DbExecutor, type RefreshRunRow } from "../refresh/state-machine.js";
 
 export type PublicationRow = typeof cmsPublications.$inferSelect;
@@ -81,11 +87,11 @@ function toHunk(r: HunkRow, proposedText: string): RefreshHunk {
 function effectiveFromRows(rows: HunkRow[]): EffectiveHunks & { ordinals: number[] } {
   const out: EffectiveHunks & { ordinals: number[] } = { hunks: [], hunkIds: [], ordinals: [], pending: 0, rejected: 0 };
   for (const r of rows) {
-    if (r.reviewStatus === "approved" || r.reviewStatus === "edited") {
-      out.hunks.push(toHunk(r, r.reviewStatus === "edited" && r.editedText !== null ? r.editedText : r.proposedText));
+    if (r.reviewStatus === "approved") {
+      out.hunks.push(toHunk(r, r.editedText ?? r.proposedText));
       out.hunkIds.push(r.id);
       out.ordinals.push(r.ordinal);
-    } else if (r.reviewStatus === "pending") out.pending++;
+    } else if (r.reviewStatus === "pending" || r.reviewStatus === "edited") out.pending++;
     else out.rejected++;
   }
   return out;
@@ -95,13 +101,22 @@ async function loadHunks(db: DbExecutor, runId: string): Promise<HunkRow[]> {
   return db.select().from(refreshHunks).where(eq(refreshHunks.refreshRunId, runId)).orderBy(refreshHunks.ordinal);
 }
 
-/** Approved hunks + edited hunks (editedText replaces proposedText), in ordinal order. */
+/** Approved hunks including signed-off edits (editedText replaces proposedText), in ordinal order. */
 export async function effectiveHunks(db: DbExecutor, runId: string): Promise<EffectiveHunks> {
   const { ordinals: _ordinals, ...rest } = effectiveFromRows(await loadHunks(db, runId));
   return rest;
 }
 
+interface UnfinishedEdit {
+  id: string;
+  position: number;
+  heading: string;
+  status: "pending" | "edited";
+  text: string;
+}
+
 interface Prepared {
+  unfinished: UnfinishedEdit[];
   ctx: RefreshContext;
   effective: EffectiveHunks & { ordinals: number[] };
   problems: string[];
@@ -122,16 +137,28 @@ async function getRunOr404(db: DbExecutor, runId: string): Promise<RefreshRunRow
 
 async function prepare(db: DbExecutor, runId: string): Promise<Prepared> {
   await getRunOr404(db, runId);
-  const ctx = await loadRefreshContext(db, runId);
+  const base = await loadRefreshContext(db, runId);
+  const current = await loadActiveProfile(db, base.run.workspaceId);
+  const ctx = withGuardrails(base, current, "union");
   const { run, page } = ctx;
-  const effective = effectiveFromRows(await loadHunks(db, runId));
+  const rows = await loadHunks(db, runId);
+  const effective = effectiveFromRows(rows);
+  const unfinished: UnfinishedEdit[] = [];
+  rows.forEach((r, i) => {
+    if (r.reviewStatus !== "pending" && r.reviewStatus !== "edited") return;
+    unfinished.push({
+      id: r.id, position: i + 1, heading: r.sectionHeading, status: r.reviewStatus, text: r.editedText ?? r.proposedText,
+    });
+  });
   const problems: string[] = [];
   const warnings: string[] = [];
 
   if (run.state !== "awaiting_approval" && run.state !== "publishing") {
     problems.push(`run is "${run.state}" — only awaiting_approval runs (or publishing, on resume) can be published`);
   }
-  if (effective.hunks.length === 0) problems.push("no approved or edited hunks to publish");
+  const blocked = await retiredCitations(db, runId, current?.retiredFactIds ?? []);
+  if (effective.hunkIds.some(id => blocked.has(id))) problems.push(RETIRED_MESSAGE);
+  if (effective.hunks.length === 0) problems.push("no approved hunks to publish");
   if (!run.baseContentHash) {
     problems.push("run has no base snapshot hash (it never completed its crawl step)");
   } else if (run.baseContentHash !== page.contentHash) {
@@ -167,6 +194,7 @@ async function prepare(db: DbExecutor, runId: string): Promise<Prepared> {
   return {
     ctx,
     effective,
+    unfinished,
     problems,
     warnings,
     revisionHash,
@@ -179,6 +207,7 @@ async function prepare(db: DbExecutor, runId: string): Promise<Prepared> {
 }
 
 export interface PublishPreconditions {
+  unfinished: UnfinishedEdit[];
   ok: boolean;
   problems: string[];
   /** Non-blocking findings (page-level invariant issues no hunk introduced). */
@@ -190,12 +219,13 @@ export interface PublishPreconditions {
 }
 
 /**
- * Run awaiting_approval (or publishing, for resume); ≥1 approved/edited hunk; the 6 invariants re-checked on the
+ * Run awaiting_approval (or publishing, for resume); ≥1 approved hunk; the 6 invariants re-checked on the
  * effective set (every hunk must pass); page.contentHash === run.baseContentHash; all hunks apply cleanly.
  */
 export async function publishPreconditions(db: DbExecutor, runId: string): Promise<PublishPreconditions> {
   const p = await prepare(db, runId);
   return {
+    unfinished: p.unfinished,
     ok: p.problems.length === 0,
     problems: p.problems,
     warnings: p.warnings,
@@ -245,6 +275,12 @@ async function buildRequest(db: DbExecutor, p: Prepared, idempotencyKey: string)
   };
 }
 
+/** A persisted target wins over process defaults and later workspace settings. Tests can still inject transport and credentials. */
+function atTarget(opts: CmsAdapterOptions | undefined, target: ResolvedGitHubTarget | null): CmsAdapterOptions | undefined {
+  return target ? { ...opts, github: { ...opts?.github, mode: target.mode, repo: target.repo ?? "",
+    baseBranch: target.baseBranch ?? "", contentDir: target.contentDir } } : opts;
+}
+
 export interface AdapterSelection {
   adapterFactory?: typeof createCmsAdapter;
   adapterOptions?: CmsAdapterOptions;
@@ -254,7 +290,52 @@ export interface AdapterSelection {
 /* Preview                                                             */
 /* ------------------------------------------------------------------ */
 
+/** Explicit read-only comparison before the first approval. The caller cannot specify a URL or repository. */
+export async function compareRunSource(db: DbExecutor, runId: string) {
+  const run = await getRunOr404(db, runId);
+  if (run.state !== "awaiting_approval") throw new PublishError("Only drafts awaiting approval can be checked.", 409);
+  const [site] = await db.select().from(workspaces).where(eq(workspaces.id, run.workspaceId));
+  const [page] = await db.select().from(pages).where(and(eq(pages.id, run.pageId), eq(pages.workspaceId, run.workspaceId)));
+  if (!site || !page) throw new PublishError("The source page is unavailable.", 404);
+  if (!run.baseContentHash || run.baseContentHash !== page.contentHash) {
+    throw new PublishError("The saved page no longer matches this draft. Start a fresh review.", 409);
+  }
+  try {
+    const adapter = new GitHubPrAdapter(db, site);
+    const result = await adapter.compareSource(page.path, renderSectionsMarkdown(page.h1, page.sections));
+    return { ...result, checkedAt: new Date().toISOString() };
+  } catch (err) {
+    if (err instanceof CmsPermanentError) throw new PublishError(err.message, 409);
+    throw err;
+  }
+}
+
+type Destination = Pick<RefreshContext["workspace"], "webhookUrl" | "githubTarget">;
+
+/** Bind a displayed preview to the exact revision and deployment settings. Do not put webhook secrets in a token. */
+export function previewToken(key: string, site: Destination, adapter: CmsAdapterType, branch?: string, unfinished: UnfinishedEdit[] = []) {
+  const target = adapter === "github_pr" ? resolveGitHubTarget(site.githubTarget) : defaultWebhookUrl(site);
+  return sha256Hex(JSON.stringify([key, target, branch ?? null, unfinished]));
+}
+
+export function webhookBinding(site: Pick<Destination, "webhookUrl">, options?: CmsAdapterOptions) {
+  return sha256Hex(options?.webhook?.url ?? defaultWebhookUrl(site));
+}
+
+function requireOriginalWebhook(payload: unknown, site: Destination, options?: CmsAdapterOptions) {
+  const record = payload as { webhookBinding?: string; details?: { url?: string } } | null;
+  const saved = record?.webhookBinding ?? (record?.details?.url && sha256Hex(record.details.url));
+  if (!saved || saved !== webhookBinding(site, options)) {
+    throw new PublishError(saved
+      ? "The webhook destination changed. Restore the original receiver before retrying or rolling back."
+      : "This older publication has no verified webhook destination. Inspect the delivery history before retrying.", 409);
+  }
+}
+
 export type RunPreview = PreviewResult & {
+  unfinished: UnfinishedEdit[];
+  rejected: number;
+  previewToken: string;
   revisionHash: string;
   idempotencyKey: string;
   ok: boolean;
@@ -272,13 +353,21 @@ export async function previewRun(
   opts: AdapterSelection = {},
 ): Promise<RunPreview> {
   const p = await prepare(db, runId);
-  if (!p.revisionHash) throw new PublishError("no approved or edited hunks to preview", 422, { problems: p.problems });
+  if (!p.revisionHash) throw new PublishError("no approved hunks to preview", 422, { problems: p.problems });
   const type = adapterType ?? p.ctx.run.publishAdapter ?? p.ctx.workspace.cmsAdapter;
   const key = idempotencyKeyFor(runId, p.revisionHash, type);
-  const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, p.ctx.workspace, type, opts.adapterOptions);
-  const preview = await adapter.preview(await buildRequest(db, p, key));
+  const pending = type === "github_pr" ? await publicationByKey(db, key) : null;
+  const target = pending ? publishedGitHubTarget(pending.payload) : null;
+  const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, p.ctx.workspace, type, atTarget(opts.adapterOptions, target));
+  const preview = await adapter.preview(await buildRequest(db, p, key)).catch(err => {
+    if (err instanceof CmsPermanentError) throw new PublishError(err.message, 409);
+    throw err;
+  });
   return {
     ...preview,
+    unfinished: p.unfinished,
+    rejected: p.effective.rejected,
+    previewToken: previewToken(key, p.ctx.workspace, type, preview.resolvedBranch, p.unfinished),
     revisionHash: p.revisionHash,
     idempotencyKey: key,
     ok: p.problems.length === 0,
@@ -390,13 +479,19 @@ export async function publishRun(db: DbExecutor, runId: string, opts: PublishRun
     throw new PublishError(`publish preconditions failed: ${p.problems.join("; ")}`, 422, { problems: p.problems });
   }
   const key = idempotencyKeyFor(runId, p.revisionHash, adapterType);
-  const req = await buildRequest(db, p, key);
+  const request = await buildRequest(db, p, key);
+  const alreadyQueued = adapterType === "github_pr" ? await publicationByKey(db, key) : null;
+  const currentTarget = adapterType === "github_pr"
+    ? publishedGitHubTarget(alreadyQueued?.payload) ?? resolveGitHubTarget(p.ctx.workspace.githubTarget, opts.adapterOptions?.github)
+    : null;
   const basePayload = {
     revisionHash: p.revisionHash,
     hunkIds: p.effective.hunkIds,
-    page: req.page,
+    omittedHunkIds: p.unfinished.map(edit => edit.id),
+    page: request.page,
     contentPath: p.contentPath,
-    summary: req.summary,
+    summary: request.summary,
+    ...(currentTarget ? { githubTarget: currentTarget } : { webhookBinding: webhookBinding(p.ctx.workspace, opts.adapterOptions) }),
   };
 
   await db
@@ -436,12 +531,22 @@ export async function publishRun(db: DbExecutor, runId: string, opts: PublishRun
       return { kind: "superseded", message };
     }
 
-    const [workspace] = await tx.select().from(workspaces).where(eq(workspaces.id, locked.workspaceId));
+    // Rule acceptance takes FOR UPDATE. KEY SHARE still lets the webhook adapter initialize its secret.
+    const [workspace] = await tx.select().from(workspaces).where(eq(workspaces.id, locked.workspaceId)).for("key share");
     if (!workspace) throw new PublishError(`workspace ${locked.workspaceId} not found`, 404);
     // The adapter gets the root executor, not `tx`: its own logs (webhook deliveries) must survive a rollback here.
-    const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, workspace, adapterType, opts.adapterOptions);
+    const target = adapterType === "github_pr" ? publishedGitHubTarget(pub.payload) ?? currentTarget : null;
+    const contentPath = target ? contentPathFor(request.page.path, target.contentDir) : p.contentPath;
+    const req = { ...request, diff: unifiedDiff(request.before, request.after, contentPath) };
     let res: PublishResult;
     try {
+      // A rule may have changed while the job waited for the run lock. Hold the profile stable through the write.
+      if (adapterType === "webhook") requireOriginalWebhook(pub.payload, workspace, opts.adapterOptions);
+      const latest = await prepare(tx, runId);
+      if (latest.problems.length || latest.revisionHash !== p.revisionHash) {
+        throw new PublishError(`publish preconditions failed: ${latest.problems.join("; ") || "revision changed"}`, 422, { problems: latest.problems });
+      }
+      const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, workspace, adapterType, atTarget(opts.adapterOptions, target));
       res = await adapter.publish(req);
     } catch (error) {
       await tx
@@ -460,7 +565,7 @@ export async function publishRun(db: DbExecutor, runId: string, opts: PublishRun
         status: "published",
         externalRef: res.externalRef,
         diff,
-        payload: { ...basePayload, mode: res.mode, details: withoutDiff(res.details) },
+        payload: { ...basePayload, ...(target ? { githubTarget: target } : {}), contentPath, mode: res.mode, details: withoutDiff(res.details) },
         error: null,
         publishedAt: now,
       })
@@ -561,9 +666,11 @@ export async function rollbackPublication(db: DbExecutor, publicationId: string,
       throw new PublishError(`publication ${publicationId} has no pre_publish/publish snapshots to roll back to`, 409);
     }
 
-    const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, workspace, pub.adapterType, opts.adapterOptions);
     let res;
     try {
+      if (pub.adapterType === "webhook") requireOriginalWebhook(pub.payload, workspace, opts.adapterOptions);
+      const target = pub.adapterType === "github_pr" ? publishedGitHubTarget(pub.payload) : null;
+      const adapter = (opts.adapterFactory ?? createCmsAdapter)(db, workspace, pub.adapterType, atTarget(opts.adapterOptions, target));
       res = await adapter.rollback({
         workspaceId: run.workspaceId,
         runId: run.id,
@@ -595,6 +702,14 @@ export async function rollbackPublication(db: DbExecutor, publicationId: string,
       refreshRunId: run.id,
       cmsPublicationId: pub.id,
     });
+    // A local revert or a closed, unmerged PR is definitive. A revert PR or webhook receipt is not.
+    if (pub.publishedAt && (res.details.revertSha || res.details.action === "closed_unmerged_pr")) {
+      const [previous] = await tx.select({ at: cmsPublications.publishedAt }).from(cmsPublications)
+        .where(and(eq(cmsPublications.pageId, page.id), eq(cmsPublications.status, "published")))
+        .orderBy(desc(cmsPublications.publishedAt)).limit(1);
+      await tx.update(pages).set({ lastPublishedAt: previous?.at ?? null })
+        .where(and(eq(pages.id, page.id), eq(pages.lastPublishedAt, pub.publishedAt)));
+    }
     await emitEvent(tx, { type: "rollback", workspaceId: run.workspaceId, runId: run.id, publicationId: pub.id, status: "rolled_back", adapterType: pub.adapterType });
     return { kind: "rolled_back", pub: updated!, version: version ?? null };
   });

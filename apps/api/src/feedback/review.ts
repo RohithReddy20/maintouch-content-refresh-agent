@@ -5,8 +5,9 @@
  *
  * Gate policy: bulk approval uses the shared eligibility gate in ./eligibility.ts (also behind the Approval Inbox
  * badge): all invariants passing in a LIVE re-check (run's pinned profile PLUS the current profile's guardrails),
- * 0 ungrounded claims, and a judge verdict that exists and is not "reject".
+ * no unresolved claims and an explicit judge acceptance.
  */
+import { RETIRED_MESSAGE } from "./facts.js";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   checkInvariants,
@@ -17,7 +18,7 @@ import {
   type RefreshHunk,
   type RejectionReason,
 } from "@maintouch/shared";
-import { pages, refreshHunks, refreshRuns } from "../db/schema.js";
+import { pages, refreshHunks, refreshRuns, workspaces } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 import { invariantContextFor } from "../refresh/context.js";
 import { hunkFromRow } from "../refresh/pipeline.js";
@@ -28,7 +29,7 @@ import {
   type HunkRow,
   type ReviewContext,
 } from "./context.js";
-import { approvalEligibility } from "./eligibility.js";
+import { approvalEligibility, hasStaleSnapshot, STALE_MESSAGE } from "./eligibility.js";
 import { ReviewError } from "./errors.js";
 import { recordRejection, type EvalCaseRow } from "./regression.js";
 import type { ProposedRuleRow } from "./rules.js";
@@ -54,7 +55,7 @@ export interface ReviewHunkInput {
   runId: string;
   hunkId: string;
   action: ReviewAction;
-  /** Required for "edit": replaces the hunk's proposedText. */
+  /** Required to save an edit and again to sign off on that exact text. */
   editedText?: string;
   /** Required for "reject". */
   reason?: RejectionReason;
@@ -140,7 +141,7 @@ export function checkEditedHunk(
 /* ------------------------------------------------------------------ */
 
 /**
- * approve: status approved (clears any edit / rejection).
+ * approve: retain signed-off wording and clear prior rejection.
  * edit: editedText must pass every invariant for this hunk in page context, else ReviewError 422 (details:
  *   { invariantReport, failedChecks }); ungrounded new numbers come back as `warnings` (saved anyway).
  * reject: reason required (400); writes rejection + proposed rule + regression eval case in one transaction.
@@ -164,40 +165,35 @@ export async function reviewHunk(db: DbExecutor, input: ReviewHunkInput): Promis
     .where(and(eq(refreshHunks.id, input.hunkId), eq(refreshHunks.refreshRunId, input.runId)));
   if (!row) throw new ReviewError(404, `hunk ${input.hunkId} not found in run ${input.runId}`);
 
-  if (input.action === "approve") {
+  if (input.action === "approve" || input.action === "edit") {
     return db.transaction(async (tx) => {
       await lockAwaitingRun(tx, run.id);
-      const [hunk] = await tx
-        .update(refreshHunks)
-        .set({ reviewStatus: "approved", editedText: null, rejectionReason: null, rejectionNote: null })
-        .where(eq(refreshHunks.id, row.id))
-        .returning();
+      // Rule acceptance locks the workspace before switching active profiles.
+      await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, run.workspaceId)).for("share");
+      await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, run.pageId)).for("share");
+      const rc = await loadReviewContext(tx, run.id);
+      if (hasStaleSnapshot(rc.ctx)) throw new ReviewError(409, STALE_MESSAGE);
+      if (rc.retiredHunks.has(row.id)) throw new ReviewError(409, RETIRED_MESSAGE);
+      const current = rc.hunkRows.find((h) => h.id === row.id);
+      if (!current) throw new ReviewError(404, `hunk ${row.id} disappeared`);
+      const saving = input.action === "edit";
+      if (!saving && (input.editedText ?? null) !== current.editedText) {
+        throw new ReviewError(409, "Review the latest saved text before signing off.");
+      }
+      const editedText = saving ? input.editedText! : current.editedText;
+      const check = checkEditedHunk(rc, { ...hunkFromRow(current), proposedText: editedText ?? current.proposedText });
+      if (!check.passed) {
+        const failedChecks = check.report.checks.filter((c) => !c.passed && c.offendingHunks.includes(0)).map((c) => c.id);
+        throw new ReviewError(422, `text breaks deterministic invariant(s): ${failedChecks.join(", ")}`, {
+          invariantReport: check.report, failedChecks, warnings: check.warnings,
+        });
+      }
+      // "edited" is unsigned, including legacy rows. Only an explicit approval can ship the saved text.
+      const [hunk] = await tx.update(refreshHunks)
+        .set({ reviewStatus: saving ? "edited" : "approved", editedText, rejectionReason: null, rejectionNote: null })
+        .where(eq(refreshHunks.id, row.id)).returning();
       if (!hunk) throw new ReviewError(404, `hunk ${row.id} disappeared`);
-      await emitEvent(tx, { type: "hunk.reviewed", workspaceId: run.workspaceId, runId: run.id, hunkId: hunk.id, status: hunk.reviewStatus });
-      return { hunk };
-    });
-  }
-
-  if (input.action === "edit") {
-    const editedText = input.editedText!;
-    const rc = await loadReviewContext(db, run.id);
-    const check = checkEditedHunk(rc, { ...hunkFromRow(row), proposedText: editedText });
-    if (!check.passed) {
-      const failedChecks = check.report.checks.filter((c) => !c.passed && c.offendingHunks.includes(0)).map((c) => c.id);
-      throw new ReviewError(422, `edited text breaks deterministic invariant(s): ${failedChecks.join(", ")}`, {
-        invariantReport: check.report,
-        failedChecks,
-        warnings: check.warnings,
-      });
-    }
-    return db.transaction(async (tx) => {
-      await lockAwaitingRun(tx, run.id);
-      const [hunk] = await tx
-        .update(refreshHunks)
-        .set({ reviewStatus: "edited", editedText, rejectionReason: null, rejectionNote: null })
-        .where(eq(refreshHunks.id, row.id))
-        .returning();
-      if (!hunk) throw new ReviewError(404, `hunk ${row.id} disappeared`);
+      if (saving) await tx.update(refreshRuns).set({ autoApprovable: false }).where(eq(refreshRuns.id, run.id));
       await emitEvent(tx, { type: "hunk.reviewed", workspaceId: run.workspaceId, runId: run.id, hunkId: hunk.id, status: hunk.reviewStatus });
       return { hunk, invariantReport: check.report, warnings: check.warnings };
     });
@@ -245,79 +241,66 @@ export async function reviewHunk(db: DbExecutor, input: ReviewHunkInput): Promis
 export interface BulkApproveResult {
   approved: string[];
   refused: { hunkId: string; reasons: string[] }[];
-  /** Hunks approved only because override === true, with the gate reasons that were overridden. */
+  /** Retained for older clients. Overrides require individual review. */
   overridden: { hunkId: string; reasons: string[] }[];
 }
 
-/**
- * Approves pending hunks (all pending by default, or `hunkIds`). Refuses — per hunk, with the reasons from
- * `approvalEligibility` — hunks that are not clean-approvable (invariant failure, ungrounded claim, judge "reject"
- * verdict, or no judge verdict), unless override === true. Hunks that are not pending (or not in the run) are always
- * refused. Errors: 404 unknown run, 409 run not awaiting_approval.
- */
+/** Only clean, pending edits may be bulk approved. Evaluate under the same locks as individual approvals. */
 export async function bulkApprove(
   db: DbExecutor,
   runId: string,
   opts: { hunkIds?: string[]; override?: boolean } = {},
 ): Promise<BulkApproveResult> {
-  const run = await loadRunOrThrow(db, runId);
-  const rc = await loadReviewContext(db, runId);
-  const byId = new Map(rc.hunkRows.map((h) => [h.id, h]));
-
-  // Same gate as the inbox badge: live re-check of the shipping set with the union guardrails, claims, judge verdict.
-  const eligibility = approvalEligibility(rc);
-
-  const targets = opts.hunkIds ?? rc.hunkRows.filter((h) => h.reviewStatus === "pending").map((h) => h.id);
-  const refused: BulkApproveResult["refused"] = [];
-  const overridden: BulkApproveResult["overridden"] = [];
-  const toApprove: string[] = [];
-  for (const hunkId of [...new Set(targets)]) {
-    const row = byId.get(hunkId);
-    if (!row) {
-      refused.push({ hunkId, reasons: [`hunk is not part of run ${runId}`] });
-      continue;
+  if (opts.override) throw new ReviewError(400, "Review blocked edits individually.");
+  return db.transaction(async (tx) => {
+    const run = await lockAwaitingRun(tx, runId);
+    await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, run.workspaceId)).for("share");
+    await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, run.pageId)).for("share");
+    const rc = await loadReviewContext(tx, runId);
+    const eligibility = approvalEligibility(rc);
+    const targets = opts.hunkIds ? new Set(opts.hunkIds) : null;
+    const refused: BulkApproveResult["refused"] = [];
+    const approved: string[] = [];
+    for (const row of rc.hunkRows) {
+      if (targets ? !targets.delete(row.id) : row.reviewStatus !== "pending") continue;
+      const reasons = row.reviewStatus === "pending"
+        ? eligibility.get(row.id)!.reasons
+        : [`hunk is already ${row.reviewStatus}`];
+      if (reasons.length) refused.push({ hunkId: row.id, reasons });
+      else approved.push(row.id);
     }
-    if (row.reviewStatus !== "pending") {
-      refused.push({ hunkId, reasons: [`hunk is already ${row.reviewStatus}`] });
-      continue;
+    for (const hunkId of targets ?? []) refused.push({ hunkId, reasons: [`hunk is not part of run ${runId}`] });
+    if (approved.length) {
+      await tx.update(refreshHunks)
+        .set({ reviewStatus: "approved", rejectionReason: null, rejectionNote: null })
+        .where(inArray(refreshHunks.id, approved));
+      for (const hunkId of approved) {
+        await emitEvent(tx, { type: "hunk.reviewed", workspaceId: run.workspaceId, runId, hunkId, status: "approved" });
+      }
     }
-    const { reasons } = eligibility.get(row.id)!;
-    if (reasons.length && opts.override !== true) {
-      refused.push({ hunkId, reasons });
-      continue;
-    }
-    if (reasons.length) overridden.push({ hunkId, reasons });
-    toApprove.push(hunkId);
-  }
-
-  const approved = toApprove.length
-    ? await db.transaction(async (tx) => {
-        await lockAwaitingRun(tx, run.id);
-        const rows = await tx
-          .update(refreshHunks)
-          .set({ reviewStatus: "approved", editedText: null, rejectionReason: null, rejectionNote: null })
-          .where(and(inArray(refreshHunks.id, toApprove), eq(refreshHunks.refreshRunId, run.id), eq(refreshHunks.reviewStatus, "pending")))
-          .returning({ id: refreshHunks.id });
-        for (const r of rows) {
-          await emitEvent(tx, { type: "hunk.reviewed", workspaceId: run.workspaceId, runId: run.id, hunkId: r.id, status: "approved" });
-        }
-        return rows.map((r) => r.id);
-      })
-    : [];
-  const approvedSet = new Set(approved);
-  for (const id of toApprove) {
-    if (!approvedSet.has(id)) refused.push({ hunkId: id, reasons: ["hunk was reviewed concurrently; no longer pending"] });
-  }
-  const order = new Map(rc.hunkRows.map((h, i) => [h.id, i]));
-  const byOrdinal = (a: string, b: string) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9);
-  return {
-    approved: approved.sort(byOrdinal),
-    refused: refused.sort((a, b) => byOrdinal(a.hunkId, b.hunkId)),
-    overridden: overridden.filter((o) => approvedSet.has(o.hunkId)).sort((a, b) => byOrdinal(a.hunkId, b.hunkId)),
-  };
+    return { approved, refused, overridden: [] };
+  });
 }
 
 /* ------------------------------------------------------------------ */
+/* Close an obsolete review without teaching a rejection rule. */
+export async function closeStaleDraft(db: DbExecutor, runId: string, expectedPageHash: string) {
+  return db.transaction(async tx => {
+    const run = await lockAwaitingRun(tx, runId);
+    const [page] = await tx.select({ hash: pages.contentHash }).from(pages)
+      .where(and(eq(pages.workspaceId, run.workspaceId), eq(pages.id, run.pageId))).for("share");
+    if (!page || page.hash !== expectedPageHash) throw new ReviewError(409, "The saved page changed again. Reload the review.");
+    if (run.baseContentHash && run.baseContentHash === page.hash) {
+      throw new ReviewError(409, "The draft still matches the saved page. Review its edits individually.");
+    }
+    const reviewNote = run.baseContentHash
+      ? "Closed because the saved page changed after drafting."
+      : "Closed because the original page snapshot was unavailable.";
+    await transition(tx, runId, "awaiting_approval", "rejected", { reviewNote, reviewedAt: new Date(), autoApprovable: false });
+    return { runId, state: "rejected" as const, reviewNote };
+  });
+}
+
 /* rejectRun                                                           */
 /* ------------------------------------------------------------------ */
 

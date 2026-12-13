@@ -199,7 +199,7 @@ describe("publishRun + rollbackPublication — GitHub local mirror", () => {
       hunks: [
         { hunk: draft[0]!, reviewStatus: "approved" },
         { hunk: draft[1]!, reviewStatus: "rejected" },
-        { hunk: draft[2]!, reviewStatus: "edited", editedText: EDITED },
+        { hunk: draft[2]!, reviewStatus: "approved", editedText: EDITED },
       ],
     }));
     [pageBefore] = (await db.select().from(pages).where(eq(pages.id, fx.targetPageId))) as [typeof pages.$inferSelect];
@@ -209,7 +209,7 @@ describe("publishRun + rollbackPublication — GitHub local mirror", () => {
     after = renderSectionsMarkdown(pageBefore.h1, applyHunks(pageBefore.sections, effective).sections);
   });
 
-  it("effectiveHunks = approved + edited (editedText wins), in ordinal order", async () => {
+  it("effectiveHunks = approved including signed-off edits (editedText wins), in ordinal order", async () => {
     const eff = await effectiveHunks(db, runId);
     expect(eff.hunkIds).toEqual([hunkIds[0], hunkIds[2]]);
     expect(eff.hunks.map((h) => h.proposedText)).toEqual([cannedDraft(fx.site, fx.factId).hunks[0]!.proposedText, EDITED]);
@@ -222,6 +222,7 @@ describe("publishRun + rollbackPublication — GitHub local mirror", () => {
       problems: [],
       warnings: [],
       revisionHash: expectedRev,
+      unfinished: [],
       approved: 2,
       pending: 0,
       rejected: 1,
@@ -301,6 +302,8 @@ describe("publishRun + rollbackPublication — GitHub local mirror", () => {
 
     const [pub] = await db.select().from(cmsPublications).where(eq(cmsPublications.id, publicationId));
     expect(pub).toMatchObject({ status: "rolled_back", rollbackRef: out.rollbackRef });
+    const [reverted] = await db.select({ last: pages.lastPublishedAt }).from(pages).where(eq(pages.id, pub!.pageId));
+    expect(reverted!.last).toBeNull();
     expect(pub!.rolledBackAt).toBeInstanceOf(Date);
     expect(pub!.payload).toMatchObject({ rollback: { mergeSha: pub!.externalRef, restoredMatchesPrePublish: true } });
 
@@ -356,7 +359,7 @@ describe("publishPreconditions refusals", () => {
   it("no approved hunks", async () => {
     const { pre } = await check({ workspaceId: fx.workspaceId, pageId: extraPageId, hunks: [{ hunk: SECOND, reviewStatus: "pending" }, { hunk: VALID, reviewStatus: "rejected" }] });
     expect(pre).toMatchObject({ ok: false, approved: 0, pending: 1, rejected: 1, revisionHash: null });
-    expect(pre.problems).toContain("no approved or edited hunks to publish");
+    expect(pre.problems).toContain("no approved hunks to publish");
   });
 
   it("stale snapshot (page.contentHash changed since drafting) — and publishRun refuses with 422 without calling the adapter", async () => {
@@ -385,7 +388,7 @@ describe("publishPreconditions refusals", () => {
       pageId: extraPageId,
       hunks: [
         { hunk: SECOND, reviewStatus: "approved" },
-        { hunk: VALID, reviewStatus: "edited", editedText: "Start with striking-distance pages — refreshing them is a guaranteed #1 ranking." },
+        { hunk: VALID, reviewStatus: "approved", editedText: "Start with striking-distance pages — refreshing them is a guaranteed #1 ranking." },
       ],
     });
     expect(pre.ok).toBe(false);

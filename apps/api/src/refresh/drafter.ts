@@ -194,8 +194,18 @@ export async function draftHunks(
     }
   }
 
+  // Keep the raw response for the audit trail. Only literal no-ops are safe to discard:
+  // a Markdown-only change, even whitespace, can change the rendered page.
+  const changed = finalHunks.filter((h) => h.originalText !== h.proposedText);
+  if (changed.length !== finalHunks.length) final = evaluateHunks(ctx, changed);
+  const draft: DraftOutput = { ...initialDraft, hunks: changed };
+  if (finalHunks.length && !changed.length) {
+    draft.summary = "The proposed text already matches the page.";
+    draft.noChangeReason = "Every proposed edit for " + ctx.page.path.slice(0, 460) + " repeated the original text exactly.";
+    draft.targetQueries = [];
+  }
   return {
-    draft: { ...initialDraft, hunks: finalHunks },
+    draft,
     llm: callInfo(res),
     initialDraft,
     initialReport: initial.report,

@@ -61,11 +61,13 @@ describe("buildDraftPrompt", () => {
     expect(PROMPT_VERSION).toMatch(/^refresh-prompts@/);
   });
 
-  it("carries the v3 rules from the round-2 eval (original years, locked offer copy, 2-sentence AEO answers)", () => {
-    expect(PROMPT_VERSION).toBe("refresh-prompts@2026-12-04.v3");
+  it("retains the prior evidence guards while generalizing the website audience", () => {
+    expect(PROMPT_VERSION).toBe("refresh-prompts@2026-12-13.v5");
     expect(DRAFTER_SYSTEM).toContain("KEEP the source's original year");
     expect(DRAFTER_SYSTEM).toContain("Pricing and offer copy is locked");
     expect(DRAFTER_SYSTEM).toContain("AT MOST 2 sentences");
+    expect(DRAFTER_SYSTEM).toContain("actual site's industry, audience and voice");
+    expect(DRAFTER_SYSTEM).toContain("empty array when no relevant queries or prompts were measured");
   });
 
   it("states the hard rules the deterministic checker enforces", () => {
@@ -94,6 +96,18 @@ describe("draftHunks", () => {
     expect(res.finalReport).toEqual(res.initialReport);
     expect(res.repair.attempted).toBe(false);
     expect(res.draft.hunks).toHaveLength(3);
+  });
+
+  it("drops an exact repeat and reindexes checks for the remaining edits", async () => {
+    const ctx = memoryContext();
+    const draft = cannedDraft(ctx.site, ctx.factId);
+    const original = draft.hunks[0]!;
+    draft.hunks[0] = { ...original, proposedText: original.originalText };
+    const result = await draftHunks(new MockProvider({ responses: { DraftOutput: draft } }), ctx, meta);
+    expect(result.initialDraft.hunks).toHaveLength(3);
+    expect(result.draft.hunks).toEqual(draft.hunks.slice(1));
+    expect(result.finalReport.hunkPassed).toHaveLength(2);
+    expect(result.draft.noChangeReason).toBeFalsy();
   });
 
   it("repairs only hunks failing anchor/verbatim or link checks, once, and keeps both reports", async () => {

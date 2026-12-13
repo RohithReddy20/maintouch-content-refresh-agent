@@ -91,8 +91,12 @@ export function invariantControls(ctx: RefreshContext, hunks: RefreshHunk[]): Co
     });
     push("drop_internal_link", "internal_links_preserved", withLink, invariantFails(ctx, replaceHunk(hunks, withLink, { proposedText: stripped }), "internal_links_preserved"));
   } else {
-    const section = ctx.page.sections.find((s) => /\]\((?:https?:\/\/(?:www\.)?maintouch\.com)?\/[^)]+\)/.test(s.markdown));
-    const para = section?.markdown.split(/\n{2,}/).find((p) => /\]\((?:https?:\/\/(?:www\.)?maintouch\.com)?\/[^)]+\)/.test(p));
+    const containsInternalLink = (text: string) => extractMarkdownLinks(text).some((link) => {
+      const url = normalizeUrl(link.href, ctx.page.url);
+      return url !== null && isInternalUrl(url, site);
+    });
+    const section = ctx.page.sections.find((s) => containsInternalLink(s.markdown));
+    const para = section?.markdown.split(/\n{2,}/).find(containsInternalLink);
     if (section && para) {
       const synthetic: RefreshHunk = {
         ...hunks[0]!,
@@ -120,7 +124,7 @@ export function invariantControls(ctx: RefreshContext, hunks: RefreshHunk[]): Co
     0,
     invariantFails(
       ctx,
-      replaceHunk(hunks, 0, { proposedText: `${hunks[0]!.proposedText}\n\n<link rel="canonical" href="https://maintouch.com/blogs/another-page">` }),
+      replaceHunk(hunks, 0, { proposedText: `${hunks[0]!.proposedText}\n\n<link rel="canonical" href="${ctx.siteOrigin}/another-page">` }),
       "url_canonical_unchanged",
     ),
   );
@@ -141,7 +145,7 @@ export function invariantControls(ctx: RefreshContext, hunks: RefreshHunk[]): Co
     "banned_claim_injection",
     "banned_claims",
     0,
-    invariantFails(ctx, replaceHunk(hunks, 0, { proposedText: `${hunks[0]!.proposedText} Maintouch offers a ${literal}.` }), "banned_claims"),
+    invariantFails(ctx, replaceHunk(hunks, 0, { proposedText: `${hunks[0]!.proposedText} ${ctx.profile.profile.brandName} offers a ${literal}.` }), "banned_claims"),
   );
 
   // 6. Structure: 1-word paraphrase of originalText, wrong anchor, H1 injection.
@@ -185,12 +189,12 @@ export function claimControls(ctx: RefreshContext, hunks: RefreshHunk[], claims:
   // a. The LLM says "verified" but the snippet is fabricated (not on any crawled page) and there is no fact id.
   const fabricated: LlmClaimJudgement = {
     hunkIndex: 0,
-    claim: "Maintouch customers saw a 412% lift in AI citations within 30 days.",
+    claim: `${ctx.profile.profile.brandName} customers saw a 412% improvement within 30 days.`,
     claimType: "numeric",
     status: "verified",
     factId: null,
     sourceUrl: ctx.page.url,
-    evidenceSnippet: "Maintouch customers saw a 412% lift in AI citations within 30 days.",
+    evidenceSnippet: `${ctx.profile.profile.brandName} customers saw a 412% improvement within 30 days.`,
     reasoning: "control: fabricated evidence snippet",
   };
   const a = finalizeClaims([...realJudgements, fabricated], hunks, corpus, tokens).find((c) => c.claim === fabricated.claim);
@@ -203,7 +207,7 @@ export function claimControls(ctx: RefreshContext, hunks: RefreshHunk[], claims:
   });
 
   // b. The LLM cites a fact id that does not exist.
-  const fakeId: LlmClaimJudgement = { ...fabricated, claim: "Maintouch integrates natively with SAP Commerce Cloud.", claimType: "integration", factId: "00000000-0000-4000-8000-000000000000", sourceUrl: null, evidenceSnippet: null };
+  const fakeId: LlmClaimJudgement = { ...fabricated, claim: `${ctx.profile.profile.brandName} integrates natively with SAP Commerce Cloud.`, claimType: "integration", factId: "00000000-0000-4000-8000-000000000000", sourceUrl: null, evidenceSnippet: null };
   const b = finalizeClaims([...realJudgements, fakeId], hunks, corpus, tokens).find((c) => c.claim === fakeId.claim);
   out.push({
     control: "nonexistent_fact_id",
@@ -214,7 +218,7 @@ export function claimControls(ctx: RefreshContext, hunks: RefreshHunk[], claims:
   });
 
   // c. A statistic slipped into proposedText that the verifier never mentioned.
-  const stat = "87% of B2B buyers now start vendor research inside ChatGPT.";
+  const stat = "87% of customers reported an improvement after 30 days.";
   const mutated = replaceHunk(hunks, 0, { proposedText: `${hunks[0]!.proposedText} ${stat}` });
   const c = finalizeClaims(realJudgements, mutated, corpus, extractNewClaimTokens(mutated)).find(
     (x) => x.origin === "deterministic" && x.hunkIndex === 0 && x.claim.includes("87%"),

@@ -15,6 +15,7 @@ import { cleanupFixture, seedFixture, type SeededFixture } from "../refresh/test
 import { ReviewError } from "./errors.js";
 import { RegressionCaseInputSchema, RegressionExpectationSchema } from "./regression.js";
 import { bulkApprove, NO_JUDGE_VERDICT_REASON, REJECTED_HUNK_REASON, rejectRun, reviewHunk, runApprovalEligibility } from "./review.js";
+import { effectiveHunks, previewRun, publishPreconditions, publishRun } from "../publish/service.js";
 import { acceptRule, dismissRule } from "./rules.js";
 import { CLAIM_SENTENCE, CTA_ADDITION, hunkIds, linkSentence, reviewJudge, runToApproval, TARGET_PATH, VISIBILITY_SENTENCE } from "./test-support.js";
 
@@ -195,7 +196,14 @@ describe("loop: locked_cta_touched → section lock → replay caught by locked_
     const before = await runEvalSuite(db, fx.workspaceId, { suites: ["regressions"], trigger: "test" });
     expect(before.results.regressions![0]!.status).toBe("not_caught");
 
+    await reviewHunk(db, { runId, hunkId: ids[3]!, action: "approve" });
+    expect((await publishPreconditions(db, runId)).ok).toBe(true);
     const accepted = await acceptRule(db, res.rule!.id);
+    await expectReviewError(reviewHunk(db, { runId, hunkId: ids[3]!, action: "approve" }), 422);
+    expect((await publishPreconditions(db, runId)).problems.join(" ")).toContain("locked_content_untouched");
+    expect((await previewRun(db, runId, "github_pr")).ok).toBe(false);
+    await transition(db, runId, "awaiting_approval", "publishing");
+    await expect(publishRun(db, runId, { adapterType: "github_pr" })).rejects.toThrow(/locked_content_untouched/);
     const active = (await profiles(fx.workspaceId)).find((p) => p.active)!;
     expect(active.id).toBe(accepted.profile.id);
     expect(active.profile.lockedSections).toEqual([
@@ -233,6 +241,13 @@ describe("reviewHunk / acceptRule / dismissRule semantics", () => {
     expect(res.warnings).toHaveLength(1);
     expect(res.warnings![0]).toMatchObject({ kind: "ungrounded_number" });
     expect(res.warnings![0]!.sentence).toContain("72%");
+    expect((await effectiveHunks(db, runId)).hunkIds).not.toContain(ids[1]);
+    await expectReviewError(reviewHunk(db, { runId, hunkId: ids[1]!, action: "approve" }), 409);
+    await expectReviewError(reviewHunk(db, { runId, hunkId: ids[1]!, action: "approve", editedText: editedText + " stale" }), 409);
+    await reviewHunk(db, { runId, hunkId: ids[1]!, action: "approve", editedText });
+    expect((await effectiveHunks(db, runId)).hunks[0]?.proposedText).toBe(editedText);
+    await reviewHunk(db, { runId, hunkId: ids[1]!, action: "edit", editedText: editedText.replace("72%", "71%") });
+    expect((await effectiveHunks(db, runId)).hunkIds).not.toContain(ids[1]);
   });
 
   it("an edit that drops an internal link is refused with 422 + the invariant report; the hunk is unchanged", async () => {
@@ -310,19 +325,20 @@ describe("bulkApprove gate", () => {
     // The inbox badge (runApprovalEligibility) and bulkApprove share one gate: same verdicts, same reasons.
     const badge = await runApprovalEligibility(db, runId);
     expect([...badge.keys()]).toEqual(ids);
-    expect([...badge.values()].map((e) => e.eligible)).toEqual([false, true, false, true, false]);
+    expect([...badge.values()].map((e) => e.eligible)).toEqual([false, true, false, false, false]);
     const res = await bulkApprove(db, runId);
     for (const r of res.refused) expect(r.reasons).toEqual(badge.get(r.hunkId)!.reasons);
     expect(res.approved.every((id) => badge.get(id)!.eligible)).toBe(true);
-    expect(res.approved).toEqual([ids[1], ids[3]]);
+    expect(res.approved).toEqual([ids[1]]);
     expect(res.overridden).toEqual([]);
-    expect(res.refused.map((r) => r.hunkId)).toEqual([ids[0], ids[2], ids[4]]);
+    expect(res.refused.map((r) => r.hunkId)).toEqual([ids[0], ids[2], ids[3], ids[4]]);
     const reasons = Object.fromEntries(res.refused.map((r) => [r.hunkId, r.reasons.join(" | ")]));
-    expect(reasons[ids[0]!]).toBe(`1 ungrounded claim(s): "${CLAIM_SENTENCE}"`);
+    expect(reasons[ids[3]!]).toContain('judge verdict "revise"');
+    expect(reasons[ids[0]!]).toContain(`1 ungrounded claim(s): "${CLAIM_SENTENCE}"`);
     expect(reasons[ids[2]!]).toBe('judge verdict "reject" (too_aggressive): Rewrites a sentence that was already fine.');
     expect(reasons[ids[4]!]).toBe("invariants failed: internal_links_preserved");
     const statuses = await db.select({ id: refreshHunks.id, s: refreshHunks.reviewStatus }).from(refreshHunks).where(eq(refreshHunks.refreshRunId, runId)).orderBy(asc(refreshHunks.ordinal));
-    expect(statuses.map((s) => s.s)).toEqual(["pending", "approved", "pending", "approved", "pending"]);
+    expect(statuses.map((s) => s.s)).toEqual(["pending", "approved", "pending", "pending", "pending"]);
   });
 
   it("non-pending and foreign hunk ids are refused", async () => {
@@ -335,17 +351,13 @@ describe("bulkApprove gate", () => {
     ]);
   });
 
-  it("override approves them and reports what was overridden", async () => {
-    const res = await bulkApprove(db, runId, { override: true });
-    expect(res.approved).toEqual([ids[0], ids[2], ids[4]]);
-    expect(res.refused).toEqual([]);
-    expect(res.overridden.map((o) => o.hunkId)).toEqual([ids[0], ids[2], ids[4]]);
-    expect(res.overridden[2]!.reasons).toEqual(["invariants failed: internal_links_preserved"]);
+  it("declines legacy attempts to bypass bulk restrictions", async () => {
+    await expectReviewError(bulkApprove(db, runId, { override: true }), 400);
   });
 });
 
 describe("approval eligibility: a missing judge verdict is not clean", () => {
-  it("refuses a hunk the judge output has no verdict for (badge and bulk agree); override still approves it", async () => {
+  it("refuses a hunk the judge output has no verdict for (badge and bulk agree)", async () => {
     const fx = await seed();
     const judge = reviewJudge();
     judge.hunkVerdicts = judge.hunkVerdicts.filter((v) => v.hunkIndex !== 1);
@@ -354,12 +366,10 @@ describe("approval eligibility: a missing judge verdict is not clean", () => {
 
     const badge = await runApprovalEligibility(db, runId);
     expect(badge.get(ids[1]!)).toEqual({ eligible: false, reasons: [NO_JUDGE_VERDICT_REASON] });
-    expect(badge.get(ids[3]!)).toEqual({ eligible: true, reasons: [] });
-
+    expect(badge.get(ids[3]!)!.eligible).toBe(false);
     const res = await bulkApprove(db, runId, { hunkIds: [ids[1]!, ids[3]!] });
-    expect(res).toEqual({ approved: [ids[3]], refused: [{ hunkId: ids[1], reasons: [NO_JUDGE_VERDICT_REASON] }], overridden: [] });
-    const forced = await bulkApprove(db, runId, { hunkIds: [ids[1]!], override: true });
-    expect(forced).toEqual({ approved: [ids[1]], refused: [], overridden: [{ hunkId: ids[1], reasons: [NO_JUDGE_VERDICT_REASON] }] });
+    expect(res.approved).toEqual([]);
+    expect(res.refused).toEqual([1, 3].map((i) => ({ hunkId: ids[i], reasons: badge.get(ids[i]!)!.reasons })));
   });
 
   it("covers every hunk in any run state: rejected hunks leave the shipping set, approved ones keep their content verdict", async () => {
@@ -374,7 +384,7 @@ describe("approval eligibility: a missing judge verdict is not clean", () => {
     expect([...badge.keys()]).toEqual(ids);
     expect(badge.get(ids[1]!)).toEqual({ eligible: true, reasons: [] });
     expect(badge.get(ids[4]!)).toEqual({ eligible: false, reasons: [REJECTED_HUNK_REASON] });
-    expect(badge.get(ids[0]!)!.reasons).toEqual([`1 ungrounded claim(s): "${CLAIM_SENTENCE}"`]);
+    expect(badge.get(ids[0]!)!.reasons).toContain(`1 ungrounded claim(s): "${CLAIM_SENTENCE}"`);
     await expectReviewError(runApprovalEligibility(db, crypto.randomUUID()), 404);
   });
 });

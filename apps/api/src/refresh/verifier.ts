@@ -69,7 +69,7 @@ export async function verifyClaims(
 
   // The prompt shows facts as "[fact:<id>]"; accept the id with or without that prefix (formatting, not evidence).
   const judgements = res.data.claims.map((c) => ({ ...c, factId: c.factId?.replace(/^\s*fact:\s*/i, "").trim() || null }));
-  const claims = finalizeClaims(judgements, hunks, { facts: ctx.facts, pageTextByUrl, selfUrl: ctx.page.url }, tokens);
+  const claims = finalizeClaims(judgements, hunks, { facts: ctx.facts, retiredFactIds: ctx.profile.retiredFactIds, pageTextByUrl, selfUrl: ctx.page.url }, tokens);
   return {
     claims,
     llm: callInfo(res),

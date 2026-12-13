@@ -5,16 +5,19 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RUBRIC_DIMENSIONS } from "@maintouch/shared";
+import { DraftOutputSchema, RUBRIC_DIMENSIONS } from "@maintouch/shared";
 import { closeDb, getDb } from "../db/client.js";
 import {
+  brandProfiles,
   claimVerifications,
+  cmsPublications,
   evalCases,
   evalRuns,
   llmCostLedger,
   pages,
   refreshHunks,
   runSteps,
+  workspaces,
 } from "../db/schema.js";
 import { buildGoldenSet, writeGoldenSet } from "../evals/golden.js";
 import { computeM1Metrics } from "../evals/metrics.js";
@@ -28,7 +31,12 @@ import type {
   LlmUsage,
   ModelTier,
 } from "../llm/types.js";
-import { executeRefreshRun } from "./pipeline.js";
+import { pagePriority } from "../worker/priority.js";
+import { getRunDetail } from "../api/queries/runs.js";
+import { getCooldowns } from "../api/queries/signals.js";
+import { disconnectGsc } from "../gsc/status.js";
+import { changeFact } from "../feedback/facts.js";
+import { startRun, crawlStep, prioritizeStep, draftStep, verifyClaimsStep, evaluateStep, executeRefreshRun } from "./pipeline.js";
 import { PROMPT_VERSION, RUBRIC_VERSION } from "./prompts.js";
 import { createRefreshRun, getRun } from "./state-machine.js";
 import {
@@ -112,6 +120,77 @@ function happyLlm(): FakeLlm {
     throw new Error(`unexpected purpose ${purpose}`);
   }, ledger);
 }
+
+it("does not send prior live ranking queries or saved GSC signals to a model after disconnect", async () => {
+  const site = await seedFixture(db);
+  try {
+    await db.update(workspaces).set({ gscMode: "live_oauth", gscRefreshTokenEnc: "fixture" })
+      .where(eq(workspaces.id, site.workspaceId));
+    const privateQuery = "only in the original search snapshot";
+    const runId = await createRefreshRun(db, { workspaceId: site.workspaceId, pageId: site.targetPageId, trigger: "manual",
+      priorityBreakdown: { ...site.priority, gscSource: "live_oauth", strikingQueries: [{ query: privateQuery, position: 9, impressions: 100 }] },
+    });
+    await disconnectGsc(db, site.workspaceId, 0);
+    const draft = cannedDraft(site.site, site.factId);
+    draft.hunks[2]!.evidenceSignals = [`gsc:striking '${privateQuery}'`];
+    const llm = new FakeLlm(purpose => {
+      if (purpose === "draft_hunks") return draft;
+      if (purpose === "verify_claims") return cannedClaims(site.site, site.factId);
+      return cannedJudge(3);
+    }, ledger);
+    const result = await executeRefreshRun(db, llm, runId, { now: NOW, stepOptions: { baseDelayMs: 1 } });
+    expect(result.state).toBe("awaiting_approval");
+    expect(llm.calls).toHaveLength(3);
+    expect(JSON.stringify(llm.calls)).not.toContain(privateQuery);
+    const history = await getRunDetail(db, runId);
+    expect(history.priority.breakdown?.strikingQueries[0]?.query).toBe(privateQuery);
+    expect(history.hunks[2]?.evidenceSignals.join(" ")).toContain(privateQuery);
+  } finally {
+    await cleanupFixture(db, site.workspaceId);
+  }
+});
+
+describe("fact decisions between refresh steps", () => {
+  it.each(["before drafting", "before verification", "before judging"])("honors a retirement %s on a pinned run", async when => {
+    const site = await seedFixture(db);
+    try {
+      const runId = await createRefreshRun(db, {
+        workspaceId: site.workspaceId, pageId: site.targetPageId, trigger: "manual",
+      });
+      const llm = new FakeLlm(purpose => {
+        if (purpose === "draft_hunks") return cannedDraft(site.site, site.factId);
+        if (purpose === "verify_claims") return cannedClaims(site.site, site.factId);
+        return cannedJudge(3);
+      }, ledger);
+      const deps = { now: NOW, stepOptions: { baseDelayMs: 1 } };
+      for (const step of [startRun, crawlStep, prioritizeStep]) await step(db, llm, runId, deps);
+      const [source] = await db.select({ hash: pages.contentHash }).from(pages).where(eq(pages.id, site.platformPageId));
+      const retire = () => changeFact(db, site.workspaceId, {
+        profileId: site.profileId, factId: site.factId, sourceHash: source!.hash, retired: true, reason: "Remove outdated proof",
+      });
+      if (when === "before drafting") await retire();
+      await draftStep(db, llm, runId, deps);
+      if (when === "before verification") await retire();
+      await verifyClaimsStep(db, llm, runId, deps);
+      if (when === "before judging") await retire();
+      await evaluateStep(db, llm, runId, deps);
+      const firstExcluded = when === "before drafting" ? 0 : when === "before verification" ? 1 : 2;
+      expect(llm.calls).toHaveLength(3);
+      llm.calls.forEach((call, index) => {
+        expect(call.cachedContext?.includes(site.factId)).toBe(index < firstExcluded);
+      });
+      const detail = await getRunDetail(db, runId);
+      expect(detail.run.autoApprovable).toBe(false);
+      expect(detail.hunks[0]?.approvalEligibility.retiredFact).toBe(true);
+      expect(detail.hunks[0]?.claims.find(c => c.factId === site.factId)).toMatchObject({ status: "needs_review" });
+      const [saved] = await db.select().from(claimVerifications)
+        .where(and(eq(claimVerifications.refreshRunId, runId), eq(claimVerifications.factId, site.factId)));
+      expect(saved?.status).toBe(when === "before judging" ? "verified" : "needs_review");
+    } finally {
+      await cleanupFixture(db, site.workspaceId);
+    }
+  });
+});
 
 describe("executeRefreshRun (happy path)", () => {
   let runId: string;
@@ -352,5 +431,108 @@ describe("executeRefreshRun (failure paths)", () => {
     const crawl = await db.select().from(runSteps).where(eq(runSteps.refreshRunId, runId2));
     const out = crawl.find((s) => s.step === "crawling")!.output as { recrawled: boolean };
     expect(out.recrawled).toBe(true);
+  });
+});
+
+
+describe("no-change assessments", () => {
+  const reason = "The guide already explains the search metrics with current, sourced definitions.";
+  const draft = { summary: "The guide is up to date.", noChangeReason: reason, targetQueries: [], hunks: [] };
+
+  it("requires an explicit reason and rejects edit targets on an unchanged page", () => {
+    expect(DraftOutputSchema.safeParse(draft).success).toBe(true);
+    expect(DraftOutputSchema.safeParse({ ...draft, noChangeReason: null }).success).toBe(false);
+    expect(DraftOutputSchema.safeParse({ ...draft, noChangeReason: "   " }).success).toBe(false);
+    expect(DraftOutputSchema.safeParse({ ...draft, targetQueries: ["new targets"] }).success).toBe(false);
+    expect(DraftOutputSchema.safeParse({ ...cannedDraft(fx.site, fx.factId), noChangeReason: reason }).success).toBe(false);
+  });
+
+  it("keeps an offer finding accessible during a no-edit cooldown, scoped to the assessed page", async () => {
+    const site = await seedFixture(db, { lastCrawledAt: new Date() });
+    const { workspaceId, targetPageId: pageId } = site;
+    const model = new FakeLlm(() => draft, ledger);
+    try {
+      await db.update(pages).set({ markdown: "Acme Pro comes with a 5-day free trial." }).where(eq(pages.id, site.pricingPageId));
+      await db.update(pages).set({ markdown: "Acme offers a 14-day free trial on every plan." }).where(eq(pages.id, pageId));
+      const other = await createRefreshRun(db, { workspaceId, pageId: site.contentDecayPageId, trigger: "manual" });
+      expect(await executeRefreshRun(db, model, other)).toMatchObject({ state: "no_changes" });
+      expect((await getRunDetail(db, other)).offerReview).toBeNull();
+      const runId = await createRefreshRun(db, { workspaceId, pageId, trigger: "manual" });
+      expect(await executeRefreshRun(db, model, runId)).toMatchObject({ state: "no_changes" });
+      const detail = await getRunDetail(db, runId);
+      expect(detail.page.cooldown.inCooldown).toBe(true);
+      expect(detail.offerReview).toEqual({ decision: "unreviewed", offers: ["14 days"] });
+      expect(model.calls.map((c) => c.purpose)).toEqual(["draft_hunks", "draft_hunks"]);
+    } finally {
+      await cleanupFixture(db, workspaceId);
+    }
+  });
+
+  it("ends an all-identical proposal without paying for a verifier or judge", async () => {
+    const isolated = await seedFixture(db, { lastCrawledAt: new Date() });
+    const { workspaceId, targetPageId: pageId } = isolated;
+    const repeated = cannedDraft(isolated.site, isolated.factId);
+    repeated.hunks = repeated.hunks.map((h) => ({ ...h, proposedText: h.originalText }));
+    const model = new FakeLlm(() => repeated, ledger);
+    try {
+      const runId = await createRefreshRun(db, { workspaceId, pageId, trigger: "manual" });
+      expect(await executeRefreshRun(db, model, runId)).toEqual({ state: "no_changes", error: null });
+      expect(model.calls.map((c) => c.purpose)).toEqual(["draft_hunks"]);
+      const detail = await getRunDetail(db, runId);
+      expect(detail.run.noChangeReason).toContain("repeated the original text");
+      expect(detail.hunks).toEqual([]);
+    } finally {
+      await cleanupFixture(db, workspaceId);
+    }
+  });
+
+  it("completes after drafting, keeps the reason and spend, and cools down only that snapshot", async () => {
+    const isolated = await seedFixture(db, { lastCrawledAt: new Date() });
+    const { workspaceId, targetPageId: pageId } = isolated;
+    const input = { workspaceId, pageId, trigger: "manual" as const };
+    const model = new FakeLlm(() => draft, ledger);
+    try {
+      const runId = await createRefreshRun(db, input);
+      expect(await executeRefreshRun(db, model, runId)).toEqual({ state: "no_changes", error: null });
+      expect(await executeRefreshRun(db, model, runId)).toEqual({ state: "no_changes", error: null });
+      expect(model.calls.map((c) => c.purpose)).toEqual(["draft_hunks"]);
+      const detail = await getRunDetail(db, runId);
+      expect(detail.run).toMatchObject({ noChangeReason: reason, revisionHash: null, autoApprovable: null, totalCostUsd: 0.012 });
+      expect(detail.page).toMatchObject({ cooldown: { inCooldown: true, lastPublishedAt: null, lastNoChangeAt: expect.any(String) } });
+      expect(detail.run.completedAt).toBeTruthy();
+      expect(detail.hunks).toEqual([]);
+      expect(detail.eval).toBeNull();
+      expect(await db.select().from(cmsPublications).where(eq(cmsPublications.refreshRunId, runId))).toEqual([]);
+      const steps = await db.select().from(runSteps).where(eq(runSteps.refreshRunId, runId)).orderBy(asc(runSteps.startedAt));
+      expect(steps.map((s) => s.step)).toEqual(["crawling", "prioritizing", "drafting"]);
+      expect(steps[2]).toMatchObject({ status: "succeeded", output: { noChangeReason: reason, hunkCount: 0 } });
+      expect((await getCooldowns(db, workspaceId)).items).toEqual([expect.objectContaining({ pageId, lastPublishedAt: null, inCooldown: true })]);
+      expect((await pagePriority(db, workspaceId, pageId))?.breakdown.excluded).toBe(true);
+      expect((await pagePriority(db, workspaceId, pageId, { overrideCooldown: true }))?.breakdown.excluded).toBe(false);
+
+      const blocked = await createRefreshRun(db, input);
+      expect(await executeRefreshRun(db, model, blocked)).toMatchObject({ state: "failed", error: expect.stringContaining("cooldown") });
+      expect(model.calls).toHaveLength(1);
+      const override = await createRefreshRun(db, { ...input, cooldownOverride: true });
+      expect(await executeRefreshRun(db, model, override)).toEqual({ state: "no_changes", error: null });
+      expect(model.calls).toHaveLength(2);
+
+      const [active] = await db.select().from(brandProfiles).where(eq(brandProfiles.workspaceId, workspaceId));
+      await db.update(brandProfiles).set({ active: false }).where(eq(brandProfiles.id, active!.id));
+      await db.insert(brandProfiles).values({
+        workspaceId, active: true, version: active!.version + 1, profile: active!.profile, factsProfileId: active!.id,
+        sourcePageUrls: active!.sourcePageUrls, extractionModel: active!.extractionModel,
+      });
+      expect((await getCooldowns(db, workspaceId)).items).toEqual([]);
+      expect((await pagePriority(db, workspaceId, pageId))?.breakdown.excluded).toBe(false);
+      const reassessed = await createRefreshRun(db, input);
+      expect(await executeRefreshRun(db, model, reassessed)).toEqual({ state: "no_changes", error: null });
+      expect((await getCooldowns(db, workspaceId)).items).toHaveLength(1);
+      await db.update(pages).set({ contentHash: "updated-after-assessment" }).where(eq(pages.id, pageId));
+      expect((await pagePriority(db, workspaceId, pageId))?.breakdown.excluded).toBe(false);
+      expect((await getCooldowns(db, workspaceId)).items).toEqual([]);
+    } finally {
+      await cleanupFixture(db, workspaceId);
+    }
   });
 });

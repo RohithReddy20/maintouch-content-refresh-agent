@@ -217,8 +217,8 @@ const errText = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.me
 /* Suites                                                              */
 /* ------------------------------------------------------------------ */
 
-/** Approved or edited hunks are the ones that ship (or shipped): they must satisfy every current guardrail. */
-const ships = (reviewStatus: string) => reviewStatus === "approved" || reviewStatus === "edited";
+/** Approved hunks are the ones that ship (or shipped): they must satisfy every current guardrail. */
+const ships = (reviewStatus: string) => reviewStatus === "approved";
 
 async function invariantsSuite(db: Db, contexts: CurrentContexts, runIds: string[]): Promise<{ summary: SuiteSummary; results: InvariantRunResult[] }> {
   const results: InvariantRunResult[] = [];
@@ -226,7 +226,7 @@ async function invariantsSuite(db: Db, contexts: CurrentContexts, runIds: string
     try {
       const ctx = await contexts.get(runId);
       const rows = await db.select().from(refreshHunks).where(eq(refreshHunks.refreshRunId, runId)).orderBy(asc(refreshHunks.ordinal));
-      // A published run shipped exactly its approved/edited hunks; an open run may still ship any non-rejected hunk.
+      // A published run shipped exactly its approved hunks; an open run may still ship any non-rejected hunk.
       const checked = rows.filter((r) => (ctx.run.state === "published" ? ships(r.reviewStatus) : r.reviewStatus !== "rejected"));
       const report = checkInvariants(invariantContextFor(ctx, checked.map(effectiveHunk)));
       const hunkResults: InvariantHunkResult[] = checked.map((r, i) => {
@@ -570,7 +570,19 @@ export async function runEvalSuite(db: Db, workspaceId: string, opts: RunEvalSui
     }
   }
 
-  const passed = Object.values(summary).every((s) => s.skipped !== undefined || s.passed);
+  // An empty array passes Array.every(). Mark missing coverage explicitly, preserving real errors.
+  const counts = {
+    invariants: "hunks", regressions: "cases", golden: "cases", negative_controls: "attempts", judge: "judged",
+  } as const;
+  for (const suite of suites) {
+    const s = summary[suite];
+    if (s && !s.skipped && !s.error && !s.errors && s[counts[suite]] === 0) {
+      s.skipped = "No cases evaluated";
+      s.passed = false;
+    }
+  }
+  const executed = Object.values(summary).filter((s) => s.skipped === undefined);
+  const passed = executed.length > 0 && executed.every((s) => s.passed);
   const durationMs = Date.now() - started;
   const [row] = await db
     .insert(evalSuiteRuns)

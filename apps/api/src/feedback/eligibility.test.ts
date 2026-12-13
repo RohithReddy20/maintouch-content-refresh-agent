@@ -27,15 +27,13 @@ const verdict = (v: HunkVerdict["verdict"], reasonCode: HunkVerdict["reasonCode"
 });
 
 describe("hunkEligibility (pure gate core)", () => {
-  it("is eligible only with passing invariants, no ungrounded claim and a non-reject judge verdict", () => {
+  it("is eligible only with passing invariants, no unresolved claim and an acceptance", () => {
     expect(hunkEligibility({ invariantFailures: [], claims: [claim("verified")], verdict: verdict("accept") })).toEqual({
       eligible: true,
       reasons: [],
     });
-    // needs_review claims and "revise" verdicts do not block (decision 2 bans only ungrounded + reject).
-    expect(hunkEligibility({ invariantFailures: [], claims: [claim("needs_review")], verdict: verdict("revise", "too_aggressive") }).eligible).toBe(
-      true,
-    );
+    expect(hunkEligibility({ invariantFailures: [], claims: [claim("needs_review")], verdict: verdict("accept") }).eligible).toBe(false);
+    expect(hunkEligibility({ invariantFailures: [], claims: [], verdict: verdict("revise", "too_aggressive") }).eligible).toBe(false);
   });
 
   it("a missing judge verdict is not clean (positive evidence required)", () => {

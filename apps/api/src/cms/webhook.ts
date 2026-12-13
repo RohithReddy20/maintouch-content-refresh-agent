@@ -205,12 +205,19 @@ export class WebhookCmsAdapter implements CmsAdapter {
    * is returned without re-sending (the receiver also dedupes, for deliveries whose ack was lost in transit).
    */
   async deliver(payload: WebhookPayload): Promise<DeliveryOutcome> {
+    // A lost acknowledgement or rollback cannot be redirected by editing settings.
+    const [prior] = await this.db.select({ url: webhookDeliveries.url }).from(webhookDeliveries)
+      .where(and(eq(webhookDeliveries.direction, "outbound"), eq(webhookDeliveries.workspaceId, payload.workspaceId),
+        eq(webhookDeliveries.idempotencyKey, payload.idempotencyKey)))
+      .orderBy(desc(webhookDeliveries.createdAt)).limit(1);
+    if (prior && prior.url !== this.url) throw new CmsPermanentError("Restore the original webhook destination before retrying this delivery.");
     const [priorOk] = await this.db
       .select()
       .from(webhookDeliveries)
       .where(
         and(
           eq(webhookDeliveries.direction, "outbound"),
+          eq(webhookDeliveries.workspaceId, payload.workspaceId), eq(webhookDeliveries.url, this.url),
           eq(webhookDeliveries.idempotencyKey, payload.idempotencyKey),
           eq(webhookDeliveries.event, payload.event),
           gte(webhookDeliveries.statusCode, 200),
@@ -249,6 +256,7 @@ export class WebhookCmsAdapter implements CmsAdapter {
       try {
         const res = await this.fetchImpl(this.url, {
           method: "POST",
+          redirect: "error",
           headers: {
             "Content-Type": "application/json",
             "User-Agent": "maintouch-webhook/1",

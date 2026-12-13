@@ -112,7 +112,7 @@ describe("GitHubPrAdapter — local git mirror", () => {
     const branchMsg = await originGit(mirrorRoot, ws.id, ["show", "-s", "--format=%B", branchSha]);
     expect(branchMsg).toContain(`Maintouch-Run-Id: ${req.runId}`);
     expect(branchMsg).toContain(`Maintouch-Idempotency-Key: ${req.idempotencyKey}`);
-    expect(await originGit(mirrorRoot, ws.id, ["show", "-s", "--format=%an <%ae>", mergeSha])).toContain("Maintouch Agent <agent@maintouch.local>");
+    expect(await originGit(mirrorRoot, ws.id, ["show", "-s", "--format=%an <%ae>", mergeSha])).toContain("Content Editor <editor@localhost>");
 
     // One Markdown file per crawled page (6 fixture pages) + README.
     const files = (await originGit(mirrorRoot, ws.id, ["ls-tree", "-r", "--name-only", "refs/heads/main"])).trim().split("\n");
@@ -526,7 +526,7 @@ describe("GitHubPrAdapter — remote mode (GitHub REST v3 wire protocol)", () =>
     expect(blob!.body).toEqual({ content: renderContentFile(target, req.after), encoding: "utf-8" });
     const baseCommit = gh.commits.get(gh.refs.get("main")!)!;
     expect(tree!.body).toMatchObject({ base_tree: baseCommit.tree, tree: [{ path: filePath, mode: "100644", type: "blob" }] });
-    expect(commit!.body).toMatchObject({ parents: [baseCommit.sha], author: { name: "Maintouch Agent", email: "agent@maintouch.local" } });
+    expect(commit!.body).toMatchObject({ parents: [baseCommit.sha], author: { name: "Content Editor", email: "editor@localhost" } });
     expect((commit!.body as { message: string }).message).toContain(`Maintouch-Idempotency-Key: ${req.idempotencyKey}`);
     expect(ref!.body).toMatchObject({ ref: `refs/heads/${branch}` });
     expect(pull!.body).toMatchObject({ head: branch, base: "main", maintainer_can_modify: false });
@@ -588,8 +588,16 @@ describe("GitHubPrAdapter — remote mode (GitHub REST v3 wire protocol)", () =>
   it("rollback of a PR that was never merged closes it", async () => {
     const otherPage = { ...target, path: "/blogs/another-guide", url: `${fx.site.siteUrl}/blogs/another-guide` };
     const r2 = requestFor(otherPage, cannedDraft(fx.site, fx.factId).hunks);
+    const writes = gh.writes().length;
+    await expect(adapter.preview(r2)).rejects.toThrow("cannot create a new file");
+    await expect(adapter.publish(r2)).rejects.toThrow("cannot create a new file");
+    expect(gh.writes()).toHaveLength(writes);
+    const main = gh.refs.get("main")!;
+    const tree = new Map(gh.trees.get(gh.commits.get(main)!.tree));
+    tree.set(contentPathFor(otherPage.path), gh.putBlob(renderContentFile(otherPage, r2.before)));
+    gh.refs.set("main", gh.putCommit({ message: "Add second article", parents: [main], tree: gh.putTree(tree), author: null }));
     const pub = await adapter.publish(r2);
-    expect(pub.details).toMatchObject({ baseMatched: null, previousBlobSha: null }); // file did not exist on base
+    expect(pub.details).toMatchObject({ baseMatched: true });
     const rb = await adapter.rollback({
       workspaceId: ws.id,
       runId: r2.runId,
@@ -603,6 +611,45 @@ describe("GitHubPrAdapter — remote mode (GitHub REST v3 wire protocol)", () =>
     const last = gh.writes().at(-1)!;
     expect(last).toMatchObject({ method: "PATCH", path: `/repos/${REPO}/pulls/3`, body: { state: "closed" } });
     expect(gh.pulls[2]!.state).toBe("closed");
+  });
+
+  it("preserves CMS front matter and refuses to overwrite conflicting remote edits when publishing or rolling back", async () => {
+    const r = requestFor(target, cannedDraft(fx.site, fx.factId).hunks);
+    const filePath = contentPathFor(target.path, "handbook/docs");
+    const prefix = "---\r\nlayout: guide\r\ndraft: false\r\n---\r\n\r\n";
+    const company = new FakeGitHub("publisher/documentation", TOKEN, { [filePath]: prefix + r.before.replace(/\n/g, "\r\n") + "\r\n" });
+    await company.start();
+    try {
+      const scoped = new GitHubPrAdapter(db, { ...ws, githubTarget: { mode: "remote", repo: company.repo, contentDir: "handbook/docs" } }, { token: TOKEN, apiUrl: company.apiUrl });
+      await expect(scoped.preview({ ...r, before: "out of date" })).rejects.toBeInstanceOf(CmsConflictError);
+      const comparison = await scoped.compareSource(r.page.path, r.before);
+      expect(comparison).toEqual({ status: "matched", repo: company.repo, branch: "main", filePath, baseSha: company.refs.get("main") });
+      expect((await scoped.compareSource(r.page.path, r.before + "changed")).status).toBe("different");
+      expect((await scoped.compareSource("/missing", r.before)).status).toBe("missing");
+      expect(company.requests.every(request => request.method === "GET")).toBe(true);
+      const preview = await scoped.preview(r);
+      expect(preview.target).toBe(`${company.repo}:main:${filePath}`);
+      expect(preview.resolvedBranch).toBe("main");
+      await expect(scoped.publish({ ...r, before: r.before + "stale body" })).rejects.toBeInstanceOf(CmsConflictError);
+      expect(company.writes()).toHaveLength(0);
+      const publication = await scoped.publish(r);
+      expect(publication.details.diff).toBe(preview.diff);
+      company.merge(1);
+      expect(company.fileAt("main", filePath)).toBe(prefix + r.after.replace(/\n/g, "\r\n") + "\r\n");
+      const main = company.refs.get("main")!;
+      const mergedTree = new Map(company.trees.get(company.commits.get(main)!.tree));
+      mergedTree.set(filePath, company.putBlob("A newer, independently edited guide."));
+      company.refs.set("main", company.putCommit({ message: "Independent revision", parents: [main], tree: company.putTree(mergedTree), author: null }));
+      const writes = company.writes().length;
+      await expect(scoped.rollback({
+        workspaceId: ws.id, runId: r.runId, idempotencyKey: r.idempotencyKey, page: r.page,
+        publication: { id: crypto.randomUUID(), externalRef: publication.externalRef, payload: { details: publication.details } },
+        before: r.before, after: r.after,
+      })).rejects.toBeInstanceOf(CmsConflictError);
+      expect(company.writes()).toHaveLength(writes);
+    } finally {
+      await company.stop();
+    }
   });
 
   it("healthCheck reports push access; a bad token is a permanent (non-retryable) failure", async () => {

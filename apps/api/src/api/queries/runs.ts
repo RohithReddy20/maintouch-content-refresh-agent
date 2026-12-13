@@ -6,12 +6,13 @@
  * a 10-line copy of `hunkFromRow`, and the new-link audit is read back from the drafting step's persisted output
  * (`linkAudit`, produced by `auditNewLinks`) instead of recomputing it over every crawled page.
  */
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from "drizzle-orm";
 import pLimit from "p-limit";
 import {
   applyHunks,
   InvariantReportSchema,
   renderSectionsMarkdown,
+  summarizeClaims,
   unifiedDiff,
   type CannibalizationConflict,
   type ClaimStatus,
@@ -22,6 +23,7 @@ import {
   type RefreshHunk,
   type RunState,
 } from "@maintouch/shared";
+import { findOfferCopyContradictions } from "../../health/site-findings.js";
 import type { Db } from "../../db/client.js";
 import {
   brandFacts,
@@ -36,6 +38,7 @@ import {
   runSteps,
   workspaces,
 } from "../../db/schema.js";
+import { lastNoChangeAt } from "../../refresh/cooldown.js";
 import { notFound } from "../errors.js";
 import { GATE_POLICY, liveEligibility, reviewWarnings, type ApprovalEligibility, type JudgeVerdict } from "../gate.js";
 import { cooldownStatus, iso, usd, windowTotal } from "../serialize.js";
@@ -52,7 +55,7 @@ function hunkOf(r: HunkRow, useEdited = false): RefreshHunk {
     anchor: r.anchor,
     changeType: r.changeType,
     originalText: r.originalText,
-    proposedText: useEdited && r.reviewStatus === "edited" && r.editedText ? r.editedText : r.proposedText,
+    proposedText: useEdited && r.editedText !== null ? r.editedText : r.proposedText,
     rationale: r.rationale,
     evidenceSignals: r.evidenceSignals,
     citedUrls: r.citedUrls,
@@ -70,6 +73,7 @@ function verdictFor(judge: JudgeOutput | null | undefined, hunkIndex: number) {
 /* ------------------------------------------------------------------ */
 
 export interface RunListQuery {
+  ids?: string[];
   state?: RunState[];
   trigger?: RunTrigger;
   pageId?: string;
@@ -80,6 +84,7 @@ export interface RunListQuery {
 export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
   await requireWorkspace(db, workspaceId);
   const conds: SQL[] = [eq(refreshRuns.workspaceId, workspaceId)];
+  if (q.ids) conds.push(inArray(refreshRuns.id, q.ids));
   if (q.state?.length) conds.push(inArray(refreshRuns.state, q.state));
   if (q.trigger) conds.push(eq(refreshRuns.trigger, q.trigger));
   if (q.pageId) conds.push(eq(refreshRuns.pageId, q.pageId));
@@ -95,6 +100,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
       totalCostUsd: refreshRuns.totalCostUsd,
       error: refreshRuns.error,
       reviewNote: refreshRuns.reviewNote,
+      noChangeReason: refreshRuns.noChangeReason,
       reviewedAt: refreshRuns.reviewedAt,
       startedAt: refreshRuns.startedAt,
       completedAt: refreshRuns.completedAt,
@@ -114,7 +120,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
     .offset(q.offset);
 
   const ids = rows.map((r) => r.id);
-  const [hunks, claims, evals, costs] = ids.length
+  const [hunks, claims, evals, costs, deliveries] = ids.length
     ? await Promise.all([
         db
           .select({
@@ -122,6 +128,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
             runId: refreshHunks.refreshRunId,
             ordinal: refreshHunks.ordinal,
             reviewStatus: refreshHunks.reviewStatus,
+            editedText: refreshHunks.editedText,
             invariantsPassed: refreshHunks.invariantsPassed,
             invariantViolations: refreshHunks.invariantViolations,
           })
@@ -154,15 +161,26 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
           .from(llmCostLedger)
           .where(inArray(llmCostLedger.refreshRunId, ids))
           .groupBy(llmCostLedger.refreshRunId),
+        db.selectDistinctOn([cmsPublications.refreshRunId], {
+          runId: cmsPublications.refreshRunId,
+          status: cmsPublications.status,
+          adapterType: cmsPublications.adapterType,
+          mode: sql<string | null>`${cmsPublications.payload}->>'mode'`,
+          action: sql<string | null>`${cmsPublications.payload}->'rollback'->>'action'`,
+        }).from(cmsPublications).where(inArray(cmsPublications.refreshRunId, ids))
+          .orderBy(cmsPublications.refreshRunId, desc(cmsPublications.createdAt)),
       ])
-    : [[], [], [], []];
+    : [[], [], [], [], []];
+
+  const lastDelivery = new Map(deliveries.map(({ runId, status, adapterType, mode, action }) =>
+    [runId, { status, adapterType, payload: { mode, rollback: { action } } }] as const));
 
   const hunksByRun = new Map<string, typeof hunks>();
   for (const h of hunks) hunksByRun.set(h.runId, [...(hunksByRun.get(h.runId) ?? []), h]);
-  const claimsByHunk = new Map<string, ClaimStatus[]>();
   const claimsByRun = new Map<string, Record<ClaimStatus, number>>();
+  const editedIds = new Set(hunks.filter((h) => h.editedText !== null).map((h) => h.id));
   for (const c of claims) {
-    claimsByHunk.set(c.hunkId, [...(claimsByHunk.get(c.hunkId) ?? []), c.status]);
+    if (editedIds.has(c.hunkId)) continue;
     const s = claimsByRun.get(c.runId) ?? emptyClaimSummary();
     s[c.status]++;
     claimsByRun.set(c.runId, s);
@@ -180,7 +198,8 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
         .map((r) =>
           limit(async () => {
             const runHunkIds = (hunksByRun.get(r.id) ?? []).map((h) => h.id);
-            const { byHunkId } = await liveEligibility(db, r.id, runHunkIds);
+            const { byHunkId, checkedClaims } = await liveEligibility(db, r.id, runHunkIds);
+            if (checkedClaims) claimsByRun.set(r.id, summarizeClaims([...checkedClaims.values()].flat()));
             return [r.id, runHunkIds.filter((id) => byHunkId.get(id)?.eligible === true).length] as const;
           }),
         ),
@@ -189,7 +208,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
 
   const items = rows.map(({ total: _t, pageId, pageUrl, pagePath, pageTitle, ...r }) => {
     const runHunks = hunksByRun.get(r.id) ?? [];
-    const ev = evalByRun.get(r.id);
+    const ev = runHunks.some((h) => editedIds.has(h.id)) ? null : evalByRun.get(r.id);
     const byStatus = { pending: 0, approved: 0, rejected: 0, edited: 0 };
     let judgeRejects = 0;
     runHunks.forEach((h, idx) => {
@@ -199,6 +218,8 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
     const cost = costByRun.get(r.id);
     return {
       ...r,
+      delivery: lastDelivery.get(r.id) ?? null,
+      autoApprovable: r.state === "awaiting_approval" && eligibleByRun.get(r.id) !== runHunks.length ? false : r.autoApprovable,
       reviewedAt: iso(r.reviewedAt),
       startedAt: iso(r.startedAt),
       completedAt: iso(r.completedAt),
@@ -285,11 +306,25 @@ function sectionDiff(path: string, sections: PageSection[], hunk: RefreshHunk) {
   };
 }
 
+// A no-edit assessment describes the draft, not the status of offers already on the page.
+async function currentOfferReview(db: Db, workspaceId: string, pageId: string) {
+  try {
+    const finding = await findOfferCopyContradictions(db, workspaceId, { pageId });
+    const row = finding?.reviews?.find(r => r.pageId === pageId);
+    if (!row) return null;
+    const decision = row.latest?.current ? row.latest.decision : "unreviewed" as const;
+    return { decision, offers: [...new Set(row.excerpts.map(item => item.offer))] };
+  } catch {
+    // Report an unavailable check without hiding a completed run.
+    return { decision: "unavailable" as const, offers: [] };
+  }
+}
+
 export async function getRunDetail(db: Db, runId: string) {
   const [run] = await db.select().from(refreshRuns).where(eq(refreshRuns.id, runId));
   if (!run) throw notFound("refresh run", runId);
   const [[page], [ws]] = await Promise.all([
-    db.select().from(pages).where(eq(pages.id, run.pageId)),
+    db.select({ ...getTableColumns(pages), lastNoChangeAt }).from(pages).where(and(eq(pages.id, run.pageId), eq(pages.workspaceId, run.workspaceId))),
     db.select({ cooldownDays: workspaces.cooldownDays }).from(workspaces).where(eq(workspaces.id, run.workspaceId)),
   ]);
   if (!page) throw notFound("page", run.pageId);
@@ -305,6 +340,7 @@ export async function getRunDetail(db: Db, runId: string) {
         status: claimVerifications.status,
         factId: claimVerifications.factId,
         sourceUrl: claimVerifications.sourceUrl,
+        sourceCrawledAt: pages.lastCrawledAt,
         evidenceSnippet: claimVerifications.evidenceSnippet,
         evidenceVerbatim: claimVerifications.evidenceVerbatim,
         downgradedFrom: claimVerifications.downgradedFrom,
@@ -318,7 +354,9 @@ export async function getRunDetail(db: Db, runId: string) {
         factVerifiedVerbatim: brandFacts.verifiedVerbatim,
       })
       .from(claimVerifications)
-      .leftJoin(brandFacts, eq(brandFacts.id, claimVerifications.factId))
+      .leftJoin(brandFacts, and(eq(brandFacts.id, claimVerifications.factId), eq(brandFacts.workspaceId, run.workspaceId)))
+      .leftJoin(pages, and(eq(pages.workspaceId, run.workspaceId), eq(pages.url,
+        sql<string>`coalesce(${claimVerifications.sourceUrl}, ${brandFacts.sourceUrl})`)))
       .where(eq(claimVerifications.refreshRunId, runId))
       .orderBy(asc(claimVerifications.createdAt), asc(claimVerifications.id)),
     db.select().from(evalRuns).where(eq(evalRuns.refreshRunId, runId)).orderBy(desc(evalRuns.createdAt)).limit(1),
@@ -365,14 +403,24 @@ export async function getRunDetail(db: Db, runId: string) {
   const gate = await liveEligibility(db, runId, hunkRows.map((h) => h.id));
 
   const hunks = hunkRows.map((r, idx) => {
-    const claims = claimsByHunk.get(r.id) ?? [];
+    const stored = claimsByHunk.get(r.id) ?? [];
+    // Both queries use the same stable order. Additional warnings exist only during live review.
+    const checked = gate.checkedClaims?.get(r.id);
+    const claims = r.editedText !== null ? [] : checked ? checked.map((claim, index) => ({
+      sourceCrawledAt: null, factSourceUrl: null, factEvidenceSnippet: null, factCategory: null, factStatement: null, factVerifiedVerbatim: null,
+      ...stored[index],
+      ...claim,
+      id: stored[index]?.id ?? r.id + "-check-" + index,
+      verifierModel: stored[index]?.verifierModel ?? "deterministic",
+    })) : stored;
     const claimSummary = emptyClaimSummary();
     for (const c of claims) claimSummary[c.status]++;
-    const verdict = verdictFor(judge, idx);
+    const verdict = r.editedText !== null ? null : verdictFor(judge, idx);
     const effective = hunkOf(r, true);
     const shared = gate.byHunkId.get(r.id) ?? { eligible: false, reasons: ["eligibility unavailable: hunk missing from the gate result"] };
     const eligibility: ApprovalEligibility = {
       eligible: shared.eligible,
+      ...(shared.retiredFact ? { retiredFact: true } : {}),
       reasons: shared.reasons,
       warnings: reviewWarnings(claims.map((c) => c.status), verdict?.verdict ?? null),
     };
@@ -404,7 +452,8 @@ export async function getRunDetail(db: Db, runId: string) {
         status: c.status,
         factId: c.factId,
         sourceUrl: c.sourceUrl ?? c.factSourceUrl,
-        evidenceSnippet: c.evidenceSnippet ?? c.factEvidenceSnippet,
+        sourceCrawledAt: iso(c.sourceCrawledAt),
+        evidenceSnippet: c.evidenceSnippet ?? (shared.retiredFact ? null : c.factEvidenceSnippet),
         evidenceVerbatim: c.evidenceVerbatim,
         downgradedFrom: c.downgradedFrom,
         origin: c.origin,
@@ -432,19 +481,22 @@ export async function getRunDetail(db: Db, runId: string) {
     };
   });
 
-  // Whole-page diff over every non-rejected hunk (edited hunks use the reviewer's text).
-  const included = hunkRows.filter((r) => r.reviewStatus !== "rejected");
+  // The draft diff includes unsigned edits. Reconstruct a delivery from approved wording only.
+  const deliveryStarted = run.state === "publishing" || run.state === "published";
+  const included = hunkRows.filter(r => deliveryStarted ? r.reviewStatus === "approved" : r.reviewStatus !== "rejected");
   const applied = applyHunks(page.sections, included.map((r) => hunkOf(r, true)));
   const before = renderSectionsMarkdown(page.h1, page.sections);
   const after = renderSectionsMarkdown(page.h1, applied.sections);
   const claimSummary = emptyClaimSummary();
-  for (const c of claimRows) claimSummary[c.status]++;
+  for (const h of hunks) for (const c of h.claims) claimSummary[c.status]++;
 
   const ledgerTotal = ledger.reduce((s, r) => s + r.costUsd, 0);
   const eligibleIds = hunks.filter((h) => h.approvalEligibility.eligible).map((h) => h.id);
   const bulkApprovable = hunks.filter((h) => h.approvalEligibility.eligible && h.reviewStatus === "pending").map((h) => h.id);
 
   return {
+    offerReview: run.state === "no_changes" && page.pageType === "blog"
+      ? await currentOfferReview(db, run.workspaceId, page.id) : null,
     run: {
       id: run.id,
       workspaceId: run.workspaceId,
@@ -456,10 +508,11 @@ export async function getRunDetail(db: Db, runId: string) {
       revisionHash: run.revisionHash,
       llmProvider: run.llmProvider,
       draftModel: run.draftModel,
-      autoApprovable: run.autoApprovable,
+      autoApprovable: run.state === "awaiting_approval" && hunks.some((h) => !h.approvalEligibility.eligible) ? false : run.autoApprovable,
       cooldownOverride: run.cooldownOverride,
       publishAdapter: run.publishAdapter,
       reviewNote: run.reviewNote,
+      noChangeReason: run.noChangeReason,
       reviewedAt: iso(run.reviewedAt),
       totalCostUsd: run.totalCostUsd,
       error: run.error,
@@ -480,7 +533,7 @@ export async function getRunDetail(db: Db, runId: string) {
       snapshotChangedSinceRun: run.baseContentHash !== null && run.baseContentHash !== page.contentHash,
       locked: page.locked,
       lastCrawledAt: iso(page.lastCrawledAt),
-      cooldown: cooldownStatus(page.lastPublishedAt, ws?.cooldownDays ?? 28),
+      cooldown: cooldownStatus(page.lastPublishedAt, ws?.cooldownDays ?? 28, new Date(), page.lastNoChangeAt),
     },
     priority: { score: run.priorityScore, breakdown: run.priorityBreakdown },
     draft,
@@ -492,7 +545,7 @@ export async function getRunDetail(db: Db, runId: string) {
       applyErrors: applied.errors.map((e) => ({ ...e, hunkId: included[e.hunkIndex]?.id ?? null })),
     },
     claimSummary,
-    eval: ev
+    eval: ev && !hunkRows.some((h) => h.editedText !== null)
       ? {
           id: ev.id,
           judgeModel: ev.judgeModel,

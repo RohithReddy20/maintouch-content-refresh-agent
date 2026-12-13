@@ -23,16 +23,17 @@ import type { WorkspaceRow } from "../refresh/context.js";
 import type { DbExecutor } from "../refresh/state-machine.js";
 import {
   contentPathFor,
-  DEFAULT_CONTENT_DIR,
   firstLine,
   hunkSummaryLines,
   refreshBranchName,
   renderContentFile,
+  replaceContentBody,
   revertBranchName,
   stripFrontMatter,
   trailers,
 } from "./document.js";
-import { gitOut, runGit, type GitTarget } from "./git.js";
+import { resolveGitHubTarget } from "./github-target.js";
+import { contentAuthor, gitOut, runGit, type GitTarget } from "./git.js";
 import {
   CmsConflictError,
   CmsError,
@@ -63,22 +64,19 @@ function publishedDetails(payload: unknown): Record<string, unknown> {
 export class GitHubPrAdapter implements CmsAdapter {
   readonly type = "github_pr" as const;
   readonly mode: "local" | "remote";
-  private readonly impl: CmsAdapter;
+  private readonly impl: LocalMirror | RemoteGitHub;
 
   constructor(db: DbExecutor, workspace: WorkspaceRow, opts: GitHubPrAdapterOptions = {}) {
     const token = opts.token ?? process.env.GITHUB_TOKEN ?? "";
-    const repo = opts.repo ?? process.env.GITHUB_REPO ?? "";
-    this.mode = opts.mode ?? (token && repo ? "remote" : "local");
-    const contentDir = opts.contentDir ?? process.env.GITHUB_CONTENT_DIR ?? DEFAULT_CONTENT_DIR;
-    if (this.mode === "remote") {
-      if (!token || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
-        throw new CmsPermanentError("GitHubPrAdapter remote mode needs GITHUB_TOKEN and GITHUB_REPO=owner/name");
-      }
+    const target = resolveGitHubTarget(workspace.githubTarget, opts);
+    const { contentDir } = target;
+    this.mode = target.mode;
+    if (target.mode === "remote") {
       this.impl = new RemoteGitHub({
         token,
-        repo,
+        repo: target.repo,
         apiUrl: (opts.apiUrl ?? process.env.GITHUB_API_URL ?? "https://api.github.com").replace(/\/+$/, ""),
-        baseBranch: opts.baseBranch ?? process.env.GITHUB_BASE_BRANCH ?? null,
+        baseBranch: target.baseBranch,
         contentDir,
         fetchImpl: opts.fetch ?? fetch,
         timeoutMs: opts.timeoutMs ?? 30_000,
@@ -86,6 +84,11 @@ export class GitHubPrAdapter implements CmsAdapter {
     } else {
       this.impl = new LocalMirror(db, workspace, path.resolve(opts.mirrorRoot ?? DEFAULT_MIRROR_ROOT), contentDir);
     }
+  }
+
+  async compareSource(pagePath: string, before: string) {
+    if (!(this.impl instanceof RemoteGitHub)) throw new CmsPermanentError("This website uses a local mirror.");
+    return this.impl.compareSource(pagePath, before);
   }
 
   preview(req: PublishRequest): Promise<PreviewResult> {
@@ -201,7 +204,7 @@ class LocalMirror implements CmsAdapter {
       }
       await this.writeFile(
         "README.md",
-        `# Content mirror\n\nManaged by Maintouch for ${this.workspace.siteUrl}. One Markdown file per crawled page under ` +
+        `# Content mirror\n\nContent for ${this.workspace.siteUrl}. One Markdown file per crawled page under ` +
           `\`${this.contentDir}/\`. Refreshes land as \`refresh/*\` branches merged into \`main\` with \`--no-ff\`; ` +
           "rollbacks are `git revert -m 1` commits.\n",
       );
@@ -286,7 +289,7 @@ class LocalMirror implements CmsAdapter {
       adapterType: "github_pr",
       mode: "local",
       target: `${this.paths.origin} main:${filePath}`,
-      diff: unifiedDiff(baseFile, renderContentFile(req.page, req.after), filePath),
+      diff: unifiedDiff(baseFile, current === null ? renderContentFile(req.page, req.after) : replaceContentBody(current, req.after), filePath),
       after: req.after,
     };
   }
@@ -311,7 +314,7 @@ class LocalMirror implements CmsAdapter {
         await runGit(["commit", "--quiet", "--cleanup=whitespace", "-m", `Add ${filePath} from crawl snapshot\n\n${req.page.url}`], this.C);
         await runGit(["push", "--quiet", "origin", "refs/heads/main:refs/heads/main"], this.C);
         addedSnapshot = true;
-      } else if (stripFrontMatter(current) !== req.before) {
+      } else if (stripFrontMatter(current).replace(/\r\n/g, "\n") !== req.before.replace(/\r\n/g, "\n")) {
         throw new CmsConflictError(
           `${filePath} on main no longer matches the page snapshot this run was drafted against (an earlier publish ` +
             "is still live or the file was edited) — roll that back or recrawl before publishing",
@@ -320,7 +323,7 @@ class LocalMirror implements CmsAdapter {
       }
 
       await runGit(["checkout", "--quiet", "-B", branch, "refs/heads/main"], this.C);
-      await this.writeFile(filePath, renderContentFile(req.page, req.after));
+      await this.writeFile(filePath, current === null ? renderContentFile(req.page, req.after) : replaceContentBody(current, req.after));
       await runGit(["add", "--", filePath], this.C);
       const staged = await runGit(["diff", "--cached", "--quiet"], this.C, { allowExitCodes: [1] });
       if (staged.exitCode === 0) {
@@ -424,7 +427,7 @@ class LocalMirror implements CmsAdapter {
   }
 
   async healthCheck(): Promise<CmsHealth> {
-    const details: Record<string, unknown> = { mirrorPath: this.paths.base, repoPath: this.paths.origin, checkoutPath: this.paths.checkout };
+    const details: Record<string, unknown> = { baseBranch: "main", contentDir: this.contentDir, mirrorPath: this.paths.base, repoPath: this.paths.origin, checkoutPath: this.paths.checkout };
     try {
       details.gitVersion = await gitOut(["--version"], { cwd: process.cwd() });
       const seeded = await this.originHasMain();
@@ -503,6 +506,7 @@ class RemoteGitHub implements CmsAdapter {
   }
 
   private async request<T>(method: string, route: string, body?: unknown, opts: { allow404?: boolean } = {}): Promise<T | null> {
+    if (!this.cfg.token.trim()) throw new CmsPermanentError("Configure the server GITHUB_TOKEN to use this repository.");
     const url = `${this.cfg.apiUrl}/repos/${this.cfg.repo}${route}`;
     let res: Response;
     try {
@@ -588,7 +592,7 @@ class RemoteGitHub implements CmsAdapter {
       tree: [{ path: input.filePath, mode: "100644", type: "blob", sha: blobSha }],
     });
     const now = new Date().toISOString();
-    const identity = { name: "Maintouch Agent", email: "agent@maintouch.local", date: now };
+    const identity = { ...contentAuthor(), date: now };
     const commit = await this.must<GhCommit>("POST", "/git/commits", {
       message: input.message,
       tree: tree.sha,
@@ -600,15 +604,44 @@ class RemoteGitHub implements CmsAdapter {
     return { commitSha: commit.sha, reusedBranch: false };
   }
 
+  /** Read only the configured Markdown file at one fixed commit. Never guess a nearby URL or create a file. */
+  private async readSource(filePath: string, base: string, before: string) {
+    const ref = await this.must<GhRef>("GET", `/git/ref/heads/${encPath(base)}`);
+    const baseSha = ref.object.sha;
+    const file = await this.fileAt(filePath, baseSha);
+    if (!file) return { status: "missing" as const, baseSha };
+    if (file.content === undefined || file.encoding !== "base64") throw new CmsConflictError(`Cannot read ${filePath} on ${base}.`);
+    const original = Buffer.from(file.content, "base64").toString("utf8");
+    if (stripFrontMatter(original).replace(/\r\n/g, "\n") !== before.replace(/\r\n/g, "\n")) {
+      return { status: "different" as const, baseSha };
+    }
+    return { status: "matched" as const, baseSha, file, original };
+  }
+
+  async compareSource(pagePath: string, before: string) {
+    const filePath = contentPathFor(pagePath, this.cfg.contentDir);
+    const branch = await this.baseBranch();
+    const { status, baseSha } = await this.readSource(filePath, branch, before);
+    return { status, baseSha, filePath, branch, repo: this.cfg.repo };
+  }
+
+  private async checkedSource(req: PublishRequest, filePath: string, base: string) {
+    const source = await this.readSource(filePath, base, req.before);
+    if (source.status === "missing") throw new CmsConflictError(`No file at ${filePath} on ${base}. Check the branch and content directory. Refreshing a page cannot create a new file.`);
+    if (source.status === "different") {
+      throw new CmsConflictError(`${filePath} on ${base} does not match the saved page. Check the source path, formatting and page version before publishing.`);
+    }
+    const { baseSha, file, original } = source;
+    const content = replaceContentBody(original, req.after);
+    return { baseSha, file, content, diff: unifiedDiff(original, content, filePath) };
+  }
+
   async preview(req: PublishRequest): Promise<PreviewResult> {
     const filePath = contentPathFor(req.page.path, this.cfg.contentDir);
-    return {
-      adapterType: "github_pr",
-      mode: "remote",
-      target: `${this.cfg.repo}:${this.cfg.baseBranch ?? "<default branch>"}:${filePath}`,
-      diff: unifiedDiff(renderContentFile(req.page, req.before), renderContentFile(req.page, req.after), filePath),
-      after: req.after,
-    };
+    const base = await this.baseBranch();
+    const { diff } = await this.checkedSource(req, filePath, base);
+    return { adapterType: "github_pr", mode: "remote", target: `${this.cfg.repo}:${base}:${filePath}`,
+      resolvedBranch: base, diff, after: req.after };
   }
 
   async publish(req: PublishRequest): Promise<PublishResult> {
@@ -635,13 +668,7 @@ class RemoteGitHub implements CmsAdapter {
     const existingPr = await this.findPull(branch, req.idempotencyKey);
     if (existingPr) return result(existingPr, { reused: true });
 
-    const baseRef = await this.must<GhRef>("GET", `/git/ref/heads/${encPath(base)}`);
-    const baseSha = baseRef.object.sha;
-    const existingFile = await this.fileAt(filePath, baseSha);
-    const baseMatched =
-      existingFile?.content !== undefined && existingFile.encoding === "base64"
-        ? stripFrontMatter(Buffer.from(existingFile.content, "base64").toString("utf8")) === req.before
-        : null;
+    const { baseSha, file, content, diff } = await this.checkedSource(req, filePath, base);
     const tr = trailers({ runId: req.runId, idempotencyKey: req.idempotencyKey, revisionHash: req.revisionHash, event: "publish" });
     const title = `refresh(${req.page.path}): ${firstLine(req.summary, 60) || `${req.hunks.length} surgical edit(s)`}`;
     const { commitSha, reusedBranch } = await this.commitOnBranch({
@@ -649,11 +676,11 @@ class RemoteGitHub implements CmsAdapter {
       parentSha: baseSha,
       filePath,
       blobSha: null,
-      content: renderContentFile(req.page, req.after),
+      content,
       message: `${title}\n\n${hunkSummaryLines(req.hunks).join("\n")}\n\n${tr}`,
       idempotencyKey: req.idempotencyKey,
     });
-    const diffBlock = req.diff.length > MAX_PR_BODY - 4000 ? `${req.diff.slice(0, MAX_PR_BODY - 4000)}\n… (diff truncated)` : req.diff;
+    const diffBlock = diff.length > MAX_PR_BODY - 4000 ? `${diff.slice(0, MAX_PR_BODY - 4000)}\n… (diff truncated)` : diff;
     const body =
       `${req.summary.trim()}\n\n**Page:** ${req.page.url}\n\n${hunkSummaryLines(req.hunks).join("\n")}\n\n` +
       `\`\`\`diff\n${diffBlock}\n\`\`\`\n\n<!--\n${tr}\n-->\n`;
@@ -661,8 +688,9 @@ class RemoteGitHub implements CmsAdapter {
     return result({ ...pr, head: { ref: branch, sha: commitSha }, base: { ref: base, sha: baseSha } }, {
       reused: false,
       reusedBranch,
-      baseMatched,
-      previousBlobSha: existingFile?.sha ?? null,
+      baseMatched: true,
+      previousBlobSha: file.sha,
+      diff,
     });
   }
 
@@ -691,6 +719,12 @@ class RemoteGitHub implements CmsAdapter {
     const publishBaseSha = typeof details.baseSha === "string" ? details.baseSha : pr.base.sha;
     const previous = await this.fileAt(filePath, publishBaseSha);
     const head = await this.must<GhRef>("GET", `/git/ref/heads/${encPath(base)}`);
+    const current = await this.fileAt(filePath, head.object.sha);
+    const publishedCommit = typeof details.commitSha === "string" ? details.commitSha : pr.head.sha;
+    const published = await this.fileAt(filePath, publishedCommit);
+    if (!current || !published || current.sha !== published.sha) {
+      throw new CmsConflictError(`${filePath} has changed since this pull request was merged. Resolve those changes before rolling back.`);
+    }
     const tr = trailers({ runId: req.runId, idempotencyKey: req.idempotencyKey, event: "rollback" });
     const title = `Revert "${pr.title}"`;
     const { commitSha } = await this.commitOnBranch({
@@ -713,7 +747,7 @@ class RemoteGitHub implements CmsAdapter {
   }
 
   async healthCheck(): Promise<CmsHealth> {
-    const details: Record<string, unknown> = { repo: this.cfg.repo, apiUrl: this.cfg.apiUrl };
+    const details: Record<string, unknown> = { repo: this.cfg.repo, apiUrl: this.cfg.apiUrl, baseBranch: this.cfg.baseBranch, contentDir: this.cfg.contentDir };
     try {
       const repo = await this.must<GhRepo>("GET", "");
       details.defaultBranch = repo.default_branch;

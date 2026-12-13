@@ -2,21 +2,22 @@
  * Single source of truth for "is this hunk clean-approvable?" — used by bulkApprove AND by the Approval Inbox badge
  * (run detail), so the two can never disagree.
  *
- * Gate policy (Observer decision 2 + Lead follow-up): a hunk is clean-approvable only with POSITIVE evidence —
- *   - every invariant passes for it in a LIVE re-check of the set that would ship (rejected hunks dropped, edits
- *     applied) against the run's pinned profile PLUS the current active profile's guardrails;
- *   - 0 ungrounded claims;
- *   - a judge verdict exists for it and is not "reject" (a missing verdict is not clean).
- * Eligibility is about content only; bulkApprove additionally requires reviewStatus "pending". `override` (bulkApprove)
- * can still approve an ineligible hunk.
+ * Check current invariants, verified claims and an explicit acceptance. Human edits require individual sign-off.
  */
 import { eq } from "drizzle-orm";
 import { checkInvariants, type ClaimVerification } from "@maintouch/shared";
 import { refreshRuns } from "../db/schema.js";
 import { invariantContextFor } from "../refresh/context.js";
 import type { DbExecutor } from "../refresh/state-machine.js";
+import { RETIRED_MESSAGE } from "./facts.js";
 import { effectiveHunk, loadReviewContext, type HunkVerdict, type ReviewContext } from "./context.js";
 import { ReviewError } from "./errors.js";
+
+export const STALE_MESSAGE = "The saved page has changed or the draft has no original snapshot. Review a fresh draft before approving.";
+
+export function hasStaleSnapshot({ run, page }: ReviewContext["ctx"]) {
+  return run.state === "awaiting_approval" && (!run.baseContentHash || run.baseContentHash !== page.contentHash);
+}
 
 export const NO_JUDGE_VERDICT_REASON = "no judge verdict for this hunk";
 export const REJECTED_HUNK_REASON = "hunk is rejected (not in the set that would ship)";
@@ -31,6 +32,7 @@ export interface HunkGateEvidence {
 }
 
 export interface HunkEligibility {
+  retiredFact?: boolean;
   eligible: boolean;
   /** Why it is not clean-approvable (empty iff eligible), in a stable order: invariants, claims, judge. */
   reasons: string[];
@@ -44,11 +46,13 @@ export function hunkEligibility(evidence: HunkGateEvidence): HunkEligibility {
   if (ungrounded.length) {
     reasons.push(`${ungrounded.length} ungrounded claim(s): ${ungrounded.map((c) => JSON.stringify(c.claim.slice(0, 120))).join("; ")}`);
   }
+  const unresolved = evidence.claims.filter((c) => c.status === "needs_review");
+  if (unresolved.length) reasons.push(`${unresolved.length} claim(s) need review`);
   const v = evidence.verdict;
   if (!v) {
     reasons.push(NO_JUDGE_VERDICT_REASON);
-  } else if (v.verdict === "reject") {
-    reasons.push(`judge verdict "reject"${v.reasonCode ? ` (${v.reasonCode})` : ""}${v.note ? `: ${v.note.slice(0, 200)}` : ""}`);
+  } else if (v.verdict !== "accept") {
+    reasons.push(`judge verdict "${v.verdict}"${v.reasonCode ? ` (${v.reasonCode})` : ""}${v.note ? `: ${v.note.slice(0, 200)}` : ""}`);
   }
   return { eligible: reasons.length === 0, reasons };
 }
@@ -69,7 +73,16 @@ export function approvalEligibility(rc: ReviewContext): Map<string, HunkEligibil
     );
   });
   const out = new Map<string, HunkEligibility>();
+  const stale = hasStaleSnapshot(rc.ctx);
   for (const row of rc.hunkRows) {
+    if (stale && row.reviewStatus !== "rejected") {
+      out.set(row.id, { eligible: false, reasons: [STALE_MESSAGE] });
+      continue;
+    }
+    if (rc.retiredHunks.has(row.id)) {
+      out.set(row.id, { eligible: false, retiredFact: true, reasons: [RETIRED_MESSAGE] });
+      continue;
+    }
     if (row.reviewStatus === "rejected") {
       out.set(row.id, { eligible: false, reasons: [REJECTED_HUNK_REASON] });
       continue;

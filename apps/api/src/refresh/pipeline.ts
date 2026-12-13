@@ -8,7 +8,7 @@
  * `awaiting_approval` (only an explicit publish request moves it on), or ends published / failed. The pg-boss
  * workflow engine (src/worker/engine.ts) runs exactly one of these step functions per job instead.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import {
   blocksAutoApproval,
   checkInvariants,
@@ -39,13 +39,17 @@ import {
 } from "../db/schema.js";
 import type { LlmProvider } from "../llm/types.js";
 import {
+  hasEditableContent,
   invariantContextFor,
   loadActiveProfile,
-  loadRefreshContext,
+  loadStepContext,
   lockedPathsFor,
   otherActiveRuns,
   type RefreshContext,
 } from "./context.js";
+import { checkRetiredClaim, citesRetiredFact } from "./retired.js";
+import { lockForPath } from "../crawler/classify.js";
+import { cooldownStartedAt, lastNoChangeAt } from "./cooldown.js";
 import { draftHunks, type StepMeta } from "./drafter.js";
 import { GATE_MIN_DIMENSION, GATE_MIN_OVERALL, judgeRefresh } from "./judge.js";
 import { PROMPT_VERSION, RUBRIC_VERSION } from "./prompts.js";
@@ -99,8 +103,9 @@ const logOf = (deps: PipelineDeps, runId: string) => (msg: string, data?: Record
 
 type HunkRow = typeof refreshHunks.$inferSelect;
 
-async function loadPage(db: DbExecutor, pageId: string) {
-  const [page] = await db.select().from(pages).where(eq(pages.id, pageId));
+async function loadPage(db: DbExecutor, pageId: string, workspaceId: string) {
+  const [page] = await db.select({ ...getTableColumns(pages), lastNoChangeAt }).from(pages)
+    .where(and(eq(pages.id, pageId), eq(pages.workspaceId, workspaceId)));
   if (!page) throw new NonRetryableError(`page ${pageId} not found`);
   return page;
 }
@@ -121,6 +126,13 @@ export function hunkFromRow(r: HunkRow): RefreshHunk {
     citedUrls: r.citedUrls,
     riskLevel: r.riskLevel,
   };
+}
+
+/** Keep the saved citations for review. Later model steps must not repeat inactive search queries. */
+function hunksForStep(rows: HunkRow[], ctx: RefreshContext): RefreshHunk[] {
+  const hunks = rows.map(hunkFromRow);
+  if (ctx.gsc || (ctx.run.priorityBreakdown?.gscSource ?? ctx.workspace.gscMode) !== "live_oauth") return hunks;
+  return hunks.map(hunk => ({ ...hunk, evidenceSignals: hunk.evidenceSignals.filter(signal => !/^\s*gsc:/i.test(signal)) }));
 }
 
 /** Hunks were drafted against run.baseContentHash; refuse to continue on a different page snapshot. */
@@ -217,7 +229,7 @@ export const crawlStep: RefreshStepFn = async (db, _llm, runId, deps) => {
     "crawling",
     async () => {
       const run = await getRun(db, runId);
-      let page = await loadPage(db, run.pageId);
+      let page = await loadPage(db, run.pageId, run.workspaceId);
       const now = nowOf(deps);
       const ageHours = (now.getTime() - page.lastCrawledAt.getTime()) / HOUR_MS;
       let recrawled = false;
@@ -229,7 +241,7 @@ export const crawlStep: RefreshStepFn = async (db, _llm, runId, deps) => {
         }
         await deps.recrawl(page.url);
         recrawled = true;
-        page = await loadPage(db, run.pageId);
+        page = await loadPage(db, run.pageId, run.workspaceId);
         const after = (nowOf(deps).getTime() - page.lastCrawledAt.getTime()) / HOUR_MS;
         if (after > maxAge) throw new Error(`page snapshot still ${after.toFixed(1)}h old after recrawl of ${page.url}`);
       }
@@ -270,7 +282,7 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
     "prioritizing",
     async () => {
       const run = await getRun(db, runId);
-      const page = await loadPage(db, run.pageId);
+      const page = await loadPage(db, run.pageId, run.workspaceId);
       const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, run.workspaceId));
       if (!workspace) throw new NonRetryableError(`workspace ${run.workspaceId} not found`);
       const profile = await loadActiveProfile(db, run.workspaceId, run.brandProfileId);
@@ -278,16 +290,20 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
 
       const violations: string[] = [];
       const lockedPaths = lockedPathsFor(profile?.profile ?? null);
+      if (!hasEditableContent(page, profile?.profile ?? null)) violations.push("page has no editable content");
+      const automatic = lockForPath(page.path);
+      if (automatic.locked && !page.locked) violations.push(automatic.lockReason ?? "page is locked");
       if (page.locked) violations.push(`page is locked (${page.lockReason ?? "no reason recorded"})`);
       if (lockedPaths.includes(page.path)) violations.push(`page path ${page.path} is a locked path`);
 
       const daysSincePublish = page.lastPublishedAt ? (now.getTime() - page.lastPublishedAt.getTime()) / DAY_MS : null;
-      const cooldownActive = daysSincePublish !== null && daysSincePublish < workspace.cooldownDays;
+      const since = cooldownStartedAt(page.lastPublishedAt, page.lastNoChangeAt);
+      const cooldownActive = since !== null && now.getTime() - since.getTime() < workspace.cooldownDays * DAY_MS;
       const cooldownOverridden = cooldownActive && run.cooldownOverride;
       if (cooldownActive && !cooldownOverridden) {
-        violations.push(
-          `cooldown: last published ${daysSincePublish!.toFixed(1)} days ago (< ${workspace.cooldownDays}-day cooldown)`,
-        );
+        const activity = since === page.lastPublishedAt ? "published" : "assessed as needing no changes";
+        const days = (now.getTime() - since!.getTime()) / DAY_MS;
+        violations.push(`cooldown: last ${activity} ${days.toFixed(1)} days ago (< ${workspace.cooldownDays}-day cooldown)`);
       }
 
       const others = await otherActiveRuns(db, page.id, runId);
@@ -321,6 +337,7 @@ export const prioritizeStep: RefreshStepFn = async (db, _llm, runId, deps) => {
             lockedPath: lockedPaths.includes(page.path),
             cooldownDays: workspace.cooldownDays,
             daysSincePublish,
+            lastNoChangeAt: page.lastNoChangeAt?.toISOString() ?? null,
             cooldownActive,
             cooldownOverride: run.cooldownOverride,
             runLockHeld: others.length === 0,
@@ -342,13 +359,15 @@ export const draftStep: RefreshStepFn = async (db, llm, runId, deps) => {
     runId,
     "drafting",
     async ({ runStepId }) => {
-      const ctx = await loadRefreshContext(db, runId);
+      const ctx = await loadStepContext(db, runId);
       assertBaseSnapshot(ctx);
       const meta: StepMeta = { workspaceId: ctx.run.workspaceId, refreshRunId: runId, runStepId };
       const result = await draftHunks(llm, ctx, meta, { now: nowOf(deps) });
       const hunks = result.draft.hunks;
       const report = result.finalReport;
       const targetQueries = result.draft.targetQueries;
+      const noChangeReason = result.draft.noChangeReason ?? null;
+      const costUsd = await stepCost(db, runStepId, [result.llm.usage.costUsd, result.repair.llm?.usage.costUsd ?? 0]);
 
       // Per-hunk conflicts come only from headings that hunk introduces; target-query conflicts are a
       // run-level signal (round-1 eval showed attaching them to every hunk inflated conflict counts 24/24).
@@ -371,12 +390,15 @@ export const draftStep: RefreshStepFn = async (db, llm, runId, deps) => {
 
       await db.transaction(async (tx) => {
         await tx.delete(refreshHunks).where(eq(refreshHunks.refreshRunId, runId));
-        await tx.insert(refreshHunks).values(rows);
-        await transition(tx, runId, "drafting", "verifying_claims", {
-          revisionHash: revHash,
-          draftModel: result.llm.model,
-          llmProvider: llm.name,
-        });
+        const model = { draftModel: result.llm.model, llmProvider: llm.name };
+        if (noChangeReason && !rows.length) {
+          await transition(tx, runId, "drafting", "no_changes", {
+            ...model, noChangeReason, totalCostUsd: await runTotalCost(tx, runId, costUsd),
+          });
+        } else {
+          await tx.insert(refreshHunks).values(rows);
+          await transition(tx, runId, "drafting", "verifying_claims", { ...model, revisionHash: revHash });
+        }
       });
 
       const conflicts = cannibalization.flat();
@@ -387,6 +409,7 @@ export const draftStep: RefreshStepFn = async (db, llm, runId, deps) => {
         output: {
           promptVersion: PROMPT_VERSION,
           summary: result.draft.summary,
+          noChangeReason,
           targetQueries,
           hunkCount: hunks.length,
           initialHunkCount: result.initialDraft.hunks.length,
@@ -405,15 +428,15 @@ export const draftStep: RefreshStepFn = async (db, llm, runId, deps) => {
             targetQueryConflicts,
           },
           linkAudit,
-          revisionHash: revHash,
+          revisionHash: noChangeReason ? null : revHash,
           llm: { draft: result.llm, repair: result.repair.llm },
         },
-        costUsd: await stepCost(db, runStepId, [result.llm.usage.costUsd, result.repair.llm?.usage.costUsd ?? 0]),
+        costUsd,
       };
     },
     deps.stepOptions,
   );
-  logOf(deps, runId)("drafted", {
+  logOf(deps, runId)(output.noChangeReason ? "no edit proposed" : "drafted", {
     hunks: output.hunkCount,
     initialPassed: output.initialInvariantReport.passed,
     finalPassed: output.finalInvariantReport.passed,
@@ -428,11 +451,11 @@ export const verifyClaimsStep: RefreshStepFn = async (db, llm, runId, deps) => {
     runId,
     "verifying_claims",
     async ({ runStepId }) => {
-      const ctx = await loadRefreshContext(db, runId);
+      const ctx = await loadStepContext(db, runId);
       assertBaseSnapshot(ctx);
       const hunkRows = await loadHunkRows(db, runId);
       if (hunkRows.length === 0) throw new NonRetryableError(`run ${runId} has no persisted hunks to verify`);
-      const hunks = hunkRows.map(hunkFromRow);
+      const hunks = hunksForStep(hunkRows, ctx);
       const meta: StepMeta = { workspaceId: ctx.run.workspaceId, refreshRunId: runId, runStepId };
       const result = await verifyClaims(llm, ctx, hunks, meta);
 
@@ -501,18 +524,20 @@ export const evaluateStep: RefreshStepFn = async (db, llm, runId, deps) => {
     runId,
     "evaluating",
     async ({ runStepId }) => {
-      const ctx = await loadRefreshContext(db, runId);
+      const ctx = await loadStepContext(db, runId);
       assertBaseSnapshot(ctx);
       const hunkRows = await loadHunkRows(db, runId);
       if (hunkRows.length === 0) throw new NonRetryableError(`run ${runId} has no persisted hunks to evaluate`);
-      const hunks = hunkRows.map(hunkFromRow);
+      const hunks = hunksForStep(hunkRows, ctx);
       const indexByHunkId = new Map(hunkRows.map((h, i) => [h.id, i]));
       const claimRows = await db.select().from(claimVerifications).where(eq(claimVerifications.refreshRunId, runId));
+      const retired = new Set(ctx.profile.retiredFactIds);
+      const retiredDraft = hunks.some(h => citesRetiredFact(h.evidenceSignals, retired));
       const claims: ClaimVerification[] = claimRows.flatMap((c) => {
         const hunkIndex = indexByHunkId.get(c.hunkId);
         if (hunkIndex === undefined) return [];
         return [
-          {
+          checkRetiredClaim({
             hunkIndex,
             claim: c.claim,
             claimType: c.claimType,
@@ -524,7 +549,7 @@ export const evaluateStep: RefreshStepFn = async (db, llm, runId, deps) => {
             evidenceVerbatim: c.evidenceVerbatim,
             downgradedFrom: c.downgradedFrom,
             origin: c.origin,
-          },
+          }, retired),
         ];
       });
 
@@ -534,11 +559,12 @@ export const evaluateStep: RefreshStepFn = async (db, llm, runId, deps) => {
       const meta: StepMeta = { workspaceId: ctx.run.workspaceId, refreshRunId: runId, runStepId };
       const judged = await judgeRefresh(llm, ctx, hunks, report, claims, meta, {
         cannibalization: hunkRows.map((h) => h.cannibalization),
-        extraChecks: linkAuditNotes(linkAudit),
+        extraChecks: [...linkAuditNotes(linkAudit), ...(retiredDraft ? ["A draft cites a retired fact. Require review."] : [])],
       });
       const ev = judged.eval;
       const claimSummary = summarizeClaims(claims);
-      const autoApprovable = ev.passed && !blocksAutoApproval(claims);
+      const autoApprovable = !retiredDraft && ev.passed && !blocksAutoApproval(claims)
+        && judged.missingVerdicts.length === 0 && ev.judge.hunkVerdicts.every((v) => v.verdict === "accept");
       const judgeCost = await stepCost(db, runStepId, [judged.llm.usage.costUsd]);
 
       const ids = await db.transaction(async (tx) => {

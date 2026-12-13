@@ -397,6 +397,37 @@ export function applyRuleToProfile(profile: BrandProfile, payload: ProposedRuleP
 /* Accept / dismiss                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Caller holds the workspace row lock and supplied the current active version. */
+export async function writeProfileVersion(
+  tx: DbExecutor, prev: typeof brandProfiles.$inferSelect, nextProfile: BrandProfile, changeNote: string,
+  retiredFactIds = prev.retiredFactIds,
+) {
+  const [maxRow] = await tx
+    .select({ max: sql<number>`coalesce(max(${brandProfiles.version}), 0)::int` })
+    .from(brandProfiles)
+    .where(eq(brandProfiles.workspaceId, prev.workspaceId));
+  await tx
+    .update(brandProfiles)
+    .set({ active: false })
+    .where(and(eq(brandProfiles.workspaceId, prev.workspaceId), eq(brandProfiles.active, true)));
+  const [created] = await tx
+    .insert(brandProfiles)
+    .values({
+      workspaceId: prev.workspaceId,
+      version: (maxRow?.max ?? prev.version) + 1,
+      active: true,
+      profile: nextProfile,
+      sourcePageUrls: prev.sourcePageUrls,
+      extractionModel: prev.extractionModel,
+      factsProfileId: factsProfileIdOf(prev),
+      retiredFactIds,
+      changeNote: changeNote.slice(0, 2000),
+    })
+    .returning({ id: brandProfiles.id, version: brandProfiles.version });
+  if (!created) throw new Error("insert into brand_profiles returned no row");
+  return created;
+}
+
 async function lockPendingRule(tx: DbExecutor, ruleId: string): Promise<ProposedRuleRow> {
   // Row lock: a concurrent accept/dismiss of the same rule waits here and then sees the decided status (→ 409).
   const [rule] = await tx.select().from(proposedRules).where(eq(proposedRules.id, ruleId)).for("update");
@@ -434,29 +465,7 @@ export async function acceptRule(
     const nextProfile = applyRuleToProfile(prev.profile, payload.data);
     let applied = { id: prev.id, version: prev.version };
     if (JSON.stringify(nextProfile) !== JSON.stringify(prev.profile)) {
-      const [maxRow] = await tx
-        .select({ max: sql<number>`coalesce(max(${brandProfiles.version}), 0)::int` })
-        .from(brandProfiles)
-        .where(eq(brandProfiles.workspaceId, rule.workspaceId));
-      await tx
-        .update(brandProfiles)
-        .set({ active: false })
-        .where(and(eq(brandProfiles.workspaceId, rule.workspaceId), eq(brandProfiles.active, true)));
-      const [created] = await tx
-        .insert(brandProfiles)
-        .values({
-          workspaceId: rule.workspaceId,
-          version: (maxRow?.max ?? prev.version) + 1,
-          active: true,
-          profile: nextProfile,
-          sourcePageUrls: prev.sourcePageUrls,
-          extractionModel: prev.extractionModel,
-          factsProfileId: factsProfileIdOf(prev),
-          changeNote: `accepted proposed rule ${rule.id} (${rule.reasonCode}): ${rule.ruleText}`.slice(0, 2000),
-        })
-        .returning({ id: brandProfiles.id, version: brandProfiles.version });
-      if (!created) throw new Error("insert into brand_profiles returned no row");
-      applied = created;
+      applied = await writeProfileVersion(tx, prev, nextProfile, `accepted proposed rule ${rule.id} (${rule.reasonCode}): ${rule.ruleText}`);
     }
 
     const [updated] = await tx

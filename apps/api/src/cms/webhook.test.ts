@@ -141,6 +141,10 @@ describe("WebhookCmsAdapter ↔ loopback receiver", () => {
     expect(Object.keys(body).sort()).toEqual(["diff", "event", "idempotencyKey", "markdown", "page", "revisionHash", "runId", "sentAt", "workspaceId"]);
     expect(body).toMatchObject({ event: "publish", markdown: req.after, diff: req.diff, revisionHash: req.revisionHash, page: req.page });
 
+    const moved = new WebhookCmsAdapter(db, ws, {
+      url: "https://changed.example/hook", fetch: async () => { throw new Error("must never send"); }, maxAttempts: 1,
+    });
+    await expect(moved.publish(req)).rejects.toThrow("original webhook destination");
     const outbound = await deliveries(req.idempotencyKey, "outbound");
     expect(outbound.map((d) => [d.attempt, d.statusCode, d.error])).toEqual([[1, 200, null]]);
     const inbound = await deliveries(req.idempotencyKey, "inbound");

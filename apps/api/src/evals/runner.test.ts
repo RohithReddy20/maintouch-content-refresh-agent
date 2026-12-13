@@ -51,12 +51,12 @@ describe("runEvalSuite (all suites)", () => {
     runId = await runToApproval(db, fx, { trigger: "m1_eval" });
     ids = await hunkIds(db, runId);
     const claim = await reviewHunk(db, { runId, hunkId: ids[0]!, action: "reject", reason: "unverified_claim" });
+    // The rule takes effect after approval while the run waits to publish.
+    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve" });
     await acceptRule(db, claim.rule!.id);
     claimCaseId = claim.evalCase!.id;
     const voice = await reviewHunk(db, { runId, hunkId: ids[3]!, action: "reject", reason: "off_brand_voice", note: `never "${CTA_ADDITION.slice(0, 21)}"` });
     voiceCaseId = voice.evalCase!.id;
-    // The reviewer later approves the very hunk the accepted rule bans: the invariants suite must flag it.
-    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve" });
   });
 
   it("runs every suite, persists the result and reports per-suite outcomes", async () => {
@@ -160,6 +160,17 @@ describe("runEvalSuite invariants on a published run", () => {
     expect(after.results.invariants![0]!.hunks[0]).toMatchObject({ hunkId: ids[0], failedChecks: ["banned_claims"] });
     expect(after.summary.invariants).toMatchObject({ passed: false, approvedViolations: 1 });
   });
+});
+
+it("records an empty workspace as untested without a passing suite run", async () => {
+  const fx = await seedFixture(db);
+  fixtures.push(fx);
+  const res = await runEvalSuite(db, fx.workspaceId, { trigger: "test" });
+  expect(res.passed).toBe(false);
+  expect(Object.values(res.summary).every((s) => !!s.skipped)).toBe(true);
+  expect(res.costUsd).toBe(0);
+  const [saved] = await db.select().from(evalSuiteRuns).where(eq(evalSuiteRuns.id, res.id));
+  expect(saved?.passed).toBe(false);
 });
 
 describe("runEvalSuite golden + rejectRun regression on a clean run", () => {
