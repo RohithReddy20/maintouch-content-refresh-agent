@@ -1,0 +1,133 @@
+apps/api/src/gsc/metrics.test.ts
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 26-32
+compose.yaml
+  s_36d0cdaca960ec::t_e56cd3c4a0805c 1-19
+apps/api/src/db/workspace.ts
+  s_36d0cdaca960ec::t_183b5bfd3e95fc 1-2,25-38
+  s_36d0cdaca960ec::t_06d72a8c48a0d5 39
+apps/api/drizzle/0005_crawl_review.sql
+  s_cc3bddea1f9096::t_e848196d436d63 1-3
+apps/api/src/refresh/state-machine.test.ts
+  s_36d0cdaca960ec::t_386e72c0fb0715 266
+apps/api/src/refresh/state-machine.ts
+  s_36d0cdaca960ec::t_386e72c0fb0715 366
+  s_36d0cdaca960ec::t_c83934964cd0f0 18,119-123
+apps/api/drizzle/0006_search_snapshot.sql
+  s_cc3bddea1f9096::t_0c88d07f4f0a0f 1-3
+apps/api/src/cms/git.ts
+  s_36d0cdaca960ec::t_8848e55874b72d 9,14-19,61,68-71
+apps/api/src/gsc/windows.ts
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 1,6-18,40-41
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 2-5,19-39,42-59
+apps/api/src/crawler/coverage.ts
+  s_cc3bddea1f9096::t_ead81ab12f91ca 1-10
+apps/api/src/cms/types.ts
+  s_cc3bddea1f9096::t_b93fee0a84a78f 38
+apps/api/src/db/client.ts
+  s_36d0cdaca960ec::t_e56cd3c4a0805c 5-6
+apps/api/src/refresh/context.ts
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 5,58,327-337,364,367-368
+  s_cc3bddea1f9096::t_b04d1dc3387b7a 158-166
+  s_cc3bddea1f9096::t_11134f489a98d8 142,144-157,167-168
+  s_cc3bddea1f9096::t_c835ba08ea5337 39,105,189-190
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 4,219-220,247-248,284,288,310-313,323
+  s_cc3bddea1f9096::t_598701a1501f91 12,108-111,139-141,143,172,187,217-218,324,373-375,391-394,398,402,415
+apps/api/drizzle/0008_daily_call_limit.sql
+  s_cc3bddea1f9096::t_e8a7cad845411f 1-3
+apps/api/src/refresh/test-fixtures.ts
+  s_cc3bddea1f9096::t_c835ba08ea5337 596
+  s_cc3bddea1f9096::t_89a044fa985f29 572
+  s_cc3bddea1f9096::t_40544db21a2a3b 584
+  s_cc3bddea1f9096::t_b21858edcb5d0a 576
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 581
+  s_cc3bddea1f9096::t_916b622180c65f 552,588
+apps/api/drizzle/0003_no_change_assessment.sql
+  s_36d0cdaca960ec::t_386e72c0fb0715 1-2
+apps/api/src/gsc/metrics.ts
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 1,243
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 88,107,157-159,193,199,210,221,267-268
+apps/api/src/cms/document.ts
+  s_36d0cdaca960ec::t_8848e55874b72d 19
+  s_36d0cdaca960ec::t_c9b9f9402a23a8 34-44,47-61
+apps/api/drizzle/0007_offer_review.sql
+  s_cc3bddea1f9096::t_38e63b19e3ae48 1,8-9
+  s_cc3bddea1f9096::t_a559e2dab015f8 2-7,10-12
+apps/api/src/cms/document.test.ts
+  s_36d0cdaca960ec::t_c9b9f9402a23a8 2,21-42
+  s_36d0cdaca960ec::t_d976dcc682cac5 1,3-20,43-55
+apps/api/drizzle/0009_fact_retirement.sql
+  s_cc3bddea1f9096::t_450f9f07915d93 1
+packages/shared/src/schemas.ts
+  s_cc3bddea1f9096::t_b99791624ebfbf 393
+  s_36d0cdaca960ec::t_386e72c0fb0715 19,24,31,39,295-304
+  s_cc3bddea1f9096::t_1cea4f1aaffd30 456
+  s_cc3bddea1f9096::t_200da510a7227b 452-454
+apps/api/src/events/bus.ts
+  s_cc3bddea1f9096::t_a1fbfa1061bd06 35
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 36
+apps/api/drizzle/0010_gsc_connection_version.sql
+  s_cc3bddea1f9096::t_0be7e59a0d0d6a 1
+apps/api/src/db/schema.ts
+  s_cc3bddea1f9096::t_212cfea83e4ba0 80-82
+  s_36d0cdaca960ec::t_386e72c0fb0715 383-384
+  s_cc3bddea1f9096::t_ead81ab12f91ca 100
+  s_cc3bddea1f9096::t_ca7d471aeae76d 99
+  s_cc3bddea1f9096::t_b21858edcb5d0a 86-87
+  s_cc3bddea1f9096::t_eb4ca9da151e3e 96,290
+  s_cc3bddea1f9096::t_6254fb8e08f2d3 237-245
+  s_cc3bddea1f9096::t_75fe77ffde7ba5 201-202
+  s_cc3bddea1f9096::t_8136e9e7bbf8e1 1,102-103
+apps/api/src/refresh/cooldown.ts
+  s_cc3bddea1f9096::t_c389a1b2f1ee8a 3-11
+  s_cc3bddea1f9096::t_4fab8a9bc8f3f5 1-2,12-17
+apps/api/drizzle/0004_workspace_github_target.sql
+  s_36d0cdaca960ec::t_db6fdfdf4c14d1 1
+apps/api/drizzle/meta/0003_snapshot.json
+  s_36d0cdaca960ec::t_5b553f0b6867c5 1-3180
+apps/api/drizzle/meta/0004_snapshot.json
+  s_36d0cdaca960ec::t_e40f85f861e69b 1-3186
+apps/api/drizzle/meta/0005_snapshot.json
+  s_cc3bddea1f9096::t_0828237abc93f6 1-3198
+apps/api/drizzle/meta/0006_snapshot.json
+  s_cc3bddea1f9096::t_5e1fbbfb39ddb3 1-3210
+apps/api/drizzle/meta/0007_snapshot.json
+  s_cc3bddea1f9096::t_85288bbe711d3e 1-3297
+apps/api/drizzle/meta/0008_snapshot.json
+  s_cc3bddea1f9096::t_eb82cf519d98dc 1-3316
+apps/api/drizzle/meta/0009_snapshot.json
+  s_cc3bddea1f9096::t_ac3d161502db19 1-3323
+apps/api/drizzle/meta/0010_snapshot.json
+  s_cc3bddea1f9096::t_8492178044925d 1-3330
+apps/api/drizzle/meta/_journal.json
+  s_cc3bddea1f9096::t_cffe9c33d1c641 25-80
+apps/api/src/api/queries/pages.ts
+  s_36d0cdaca960ec::t_8b25744b12f7f8 1,6,51,58,76,109,165,204
+apps/api/src/api/serialize.ts
+  s_36d0cdaca960ec::t_4138d710ab2da5 3,20,27-30,33-34
+apps/api/src/cms/github-target.ts
+  s_36d0cdaca960ec::t_b03301fb311ecd 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2ec012fa077980f122bb341f1237bdaf00f10ab",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
