@@ -1,0 +1,120 @@
+apps/web/src/lib/shell/WorkspacePicker.svelte
+  s_cc3bddea1f9096::t_ef7c0823c244f8 8-9,14,29-47,49,63
+apps/web/src/lib/shell/NavRail.svelte
+  s_cc3bddea1f9096::t_16b5488f728e13 68,71
+  s_cc3bddea1f9096::t_63419461ed88db 30-31,36,124
+apps/web/src/lib/api/types/brand.ts
+  s_cc3bddea1f9096::t_1dda5328c7e301 86
+apps/web/src/lib/shell/WebsiteActivity.svelte
+  s_cc3bddea1f9096::t_19b3c8165dc9e7 1-61
+apps/web/src/views/inbox/ProofDiff.svelte
+  s_cc3bddea1f9096::t_b49963cdb0de85 144-145,157,167
+apps/web/src/views/onboarding/ModelReadiness.svelte
+  s_cc3bddea1f9096::t_a9791ca9371e86 6-9,16-17,32-33
+apps/web/src/views/inbox/review-file.test.ts
+  s_cc3bddea1f9096::t_9f5526ea39f246 78-92
+  s_cc3bddea1f9096::t_dc9e479072f0fc 50-51
+  s_cc3bddea1f9096::t_1940c5dc5d2a9f 93-94
+apps/web/src/views/brand/FactStore.svelte
+  s_cc3bddea1f9096::t_1dda5328c7e301 179-181
+apps/web/src/lib/workspace.svelte.ts
+  s_cc3bddea1f9096::t_16b5488f728e13 24
+apps/web/src/views/inbox/ClaimList.svelte
+  s_cc3bddea1f9096::t_1dda5328c7e301 2,5,51-57,59,61,65
+  s_cc3bddea1f9096::t_b49963cdb0de85 194
+  s_cc3bddea1f9096::t_4744cc90abaa89 6,49,66-67,69
+apps/web/src/lib/shell/TopBar.svelte
+  s_cc3bddea1f9096::t_a9791ca9371e86 28
+  s_cc3bddea1f9096::t_16b5488f728e13 36
+apps/web/src/lib/api/types/gsc.ts
+  s_cc3bddea1f9096::t_16b5488f728e13 17
+  s_cc3bddea1f9096::t_5e27bfb4a80ac7 8
+apps/web/src/lib/api/http.ts
+  s_cc3bddea1f9096::t_545a5ce93f0fab 65,73,76
+apps/web/src/App.svelte
+  s_cc3bddea1f9096::t_16b5488f728e13 11-12,64-66,68,74,165-167,186-191
+apps/web/src/views/inbox/ExceptionModal.svelte
+  s_cc3bddea1f9096::t_ce48300a0022f9 18
+  s_cc3bddea1f9096::t_8db4cd5dc63f3c 1-17,19-83
+apps/web/src/views/inbox/HunkCard.svelte
+  s_cc3bddea1f9096::t_fb83b1e919503b 91-92,393,396-398,447,449-450
+  s_cc3bddea1f9096::t_ce48300a0022f9 49,72,84-90,93,98-104,108-124,211-212,220,224,230,237-238,247,251,264,391-392,394-395,399-409,421,516,528,567,633-642
+  s_cc3bddea1f9096::t_3a61a377be2140 5-6,13,69,128,143,167,195-198,363-364,384-388,507,511,628-630,643-645
+  s_cc3bddea1f9096::t_90454ca7a8d95b 144
+  s_cc3bddea1f9096::t_6b6c2519cc7ec0 44,65,163,354-358
+  s_cc3bddea1f9096::t_545a5ce93f0fab 48,71,94-97,105-107,145,271-272,451-453
+  s_cc3bddea1f9096::t_24e8c8e7dd7180 389-390,631
+apps/web/src/lib/api/types/runs.ts
+  s_cc3bddea1f9096::t_ce48300a0022f9 255,419,431
+  s_cc3bddea1f9096::t_1dda5328c7e301 124,211
+  s_cc3bddea1f9096::t_3a61a377be2140 249-253,256-261,421
+  s_cc3bddea1f9096::t_4d8733a2dd75d3 12,212-213
+apps/web/src/views/runs/ManualTriggers.svelte
+  s_cc3bddea1f9096::t_a9791ca9371e86 15,17,51,106,190-195,246,372,410
+  s_cc3bddea1f9096::t_1dda5328c7e301 37-40
+  s_cc3bddea1f9096::t_5e27bfb4a80ac7 197-198
+apps/web/src/lib/workflow.test.ts
+  s_cc3bddea1f9096::t_8f187c3cc7e648 1-33
+apps/web/src/lib/workflow.ts
+  s_cc3bddea1f9096::t_347647ce6e29cd 1-10
+apps/web/src/views/inbox/NewRefresh.svelte
+  s_cc3bddea1f9096::t_a9791ca9371e86 9,22,38,91
+apps/web/src/views/inbox/review-file.ts
+  s_cc3bddea1f9096::t_9f5526ea39f246 52-54,72-75
+  s_cc3bddea1f9096::t_1dda5328c7e301 39-41,65
+  s_cc3bddea1f9096::t_dc9e479072f0fc 76-77
+apps/web/src/lib/api/workspaces.ts
+  s_cc3bddea1f9096::t_16b5488f728e13 10-11,30-31,46,69-70
+  s_cc3bddea1f9096::t_b868427c4479d5 71
+apps/web/src/views/inbox/PublishModal.svelte
+  s_cc3bddea1f9096::t_5e27bfb4a80ac7 127,132-139,267
+apps/web/src/lib/api/types/ops.ts
+  s_cc3bddea1f9096::t_16b5488f728e13 493
+  s_cc3bddea1f9096::t_5e27bfb4a80ac7 447
+apps/web/src/lib/api/events.ts
+  s_cc3bddea1f9096::t_16b5488f728e13 5,33
+apps/web/src/lib/api/runs.ts
+  s_cc3bddea1f9096::t_ce48300a0022f9 84
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_cc3bddea1f9096::t_ce48300a0022f9 146
+  s_cc3bddea1f9096::t_315e5f318ed348 88
+  s_cc3bddea1f9096::t_3a61a377be2140 5,120,143,285,324,388-397,502
+  s_cc3bddea1f9096::t_43d6002aa88e59 741
+  s_cc3bddea1f9096::t_6b6c2519cc7ec0 497
+  s_cc3bddea1f9096::t_545a5ce93f0fab 4,70-83,98,111-112,151,207,225,251,274-280,306,323,331,401,500-501,678
+  s_cc3bddea1f9096::t_1dda5328c7e301 113-114,371-377,440,517,534
+  s_cc3bddea1f9096::t_16b5488f728e13 38,47,437,462,480
+  s_cc3bddea1f9096::t_9ff6bed4526d41 398
+apps/web/src/views/inbox/SavedContext.svelte
+  s_cc3bddea1f9096::t_dbbe0099e46560 1-88
+apps/web/src/views/ArchivedWebsite.svelte
+  s_cc3bddea1f9096::t_43d6002aa88e59 28-30,81-82
+  s_cc3bddea1f9096::t_70239a64bc1088 1-27,31-80,83-94
+apps/web/src/views/aeo/GscSourceControl.svelte
+  s_cc3bddea1f9096::t_5e27bfb4a80ac7 143,186,194-201
+  s_cc3bddea1f9096::t_ef7c0823c244f8 2,125-141,202-210,396
+apps/web/src/views/inbox/PublicationList.svelte
+  s_cc3bddea1f9096::t_16b5488f728e13 14,94
+apps/web/src/views/onboarding/WebsiteForm.svelte
+  s_cc3bddea1f9096::t_a9791ca9371e86 17,42,100,104
+apps/web/src/views/inbox/RejectRunModal.svelte
+  s_cc3bddea1f9096::t_ce48300a0022f9 2,21-22,30,43,89-91,100
+apps/web/src/lib/shell/WebsiteSettings.svelte
+  s_cc3bddea1f9096::t_16b5488f728e13 7,140-146,229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "da60204e33ec2e217e43a4c69958c48f32339a23",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
