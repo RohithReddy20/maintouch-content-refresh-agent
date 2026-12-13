@@ -13,6 +13,11 @@ import { RETIRED_MESSAGE } from "./facts.js";
 import { effectiveHunk, loadReviewContext, type HunkVerdict, type ReviewContext } from "./context.js";
 import { ReviewError } from "./errors.js";
 
+export const SNAPSHOT_FAILED = "The latest page scan failed. Scan the page again before approving or publishing.";
+export function failedPage(page: ReviewContext["ctx"]["page"]) {
+  return !!page.latestFetchFailure || page.httpStatus >= 400;
+}
+
 export const STALE_MESSAGE = "The saved page has changed or the draft has no original snapshot. Review a fresh draft before approving.";
 
 export function hasStaleSnapshot({ run, page }: ReviewContext["ctx"]) {
@@ -75,6 +80,10 @@ export function approvalEligibility(rc: ReviewContext): Map<string, HunkEligibil
   const out = new Map<string, HunkEligibility>();
   const stale = hasStaleSnapshot(rc.ctx);
   for (const row of rc.hunkRows) {
+    if (failedPage(rc.ctx.page) && row.reviewStatus !== "rejected") {
+      out.set(row.id, { eligible: false, reasons: [SNAPSHOT_FAILED] });
+      continue;
+    }
     if (stale && row.reviewStatus !== "rejected") {
       out.set(row.id, { eligible: false, reasons: [STALE_MESSAGE] });
       continue;

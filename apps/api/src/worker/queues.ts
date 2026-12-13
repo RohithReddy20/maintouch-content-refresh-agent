@@ -41,6 +41,7 @@ export interface AeoProbeJobData {
 }
 export interface WeeklyJobData {
   workspaceId: string;
+  activityVersion?: number;
 }
 export interface GscSyncJobData {
   connectionVersion?: number;

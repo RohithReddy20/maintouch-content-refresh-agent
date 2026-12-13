@@ -19,14 +19,14 @@ export async function importPreview(db: DbExecutor, ws: string) {
   const target = site.target && normalizeUrl(site.target, site.target);
   const rows = await db.select({
     id: pages.id, path: pages.path, url: pages.url, pageType: pages.pageType, title: pages.title,
-    httpStatus: pages.httpStatus, sections: pages.sections, lockedSections: pages.lockedSections,
+    latestFetchFailure: pages.latestFetchFailure, httpStatus: pages.httpStatus, sections: pages.sections, lockedSections: pages.lockedSections,
     locked: pages.locked, lastCrawledAt: pages.lastCrawledAt, wordCount: pages.wordCount,
     excerpt: sql<string>`left(${pages.markdown}, 240)`,
   }).from(pages).where(eq(pages.workspaceId, ws)).orderBy(desc(pages.lastCrawledAt), pages.url);
   const since = Date.parse(site.coverage?.startedAt ?? "") || 0;
   const items = rows.map(p => {
     const stale = p.lastCrawledAt.getTime() < since;
-    const readable = !!p.excerpt.trim() && p.httpStatus === 200;
+    const readable = !p.latestFetchFailure && !!p.excerpt.trim() && p.httpStatus === 200;
     const category = stale ? "older" : !readable ? "empty" :
       p.locked || brand?.profile.lockedPages.includes(p.path) || !hasEditableContent(p, brand?.profile ?? null)
         ? "locked" : isEditorialDetail(p) ? "editorial" : "manual";

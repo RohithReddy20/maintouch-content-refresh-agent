@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { archivedWebsite, requireActive } from "../db/activity.js";
 import { ApiError, notFound } from "../api/errors.js";
 import type { DbExecutor as Db } from "../refresh/state-machine.js";
 import type { LlmUsage } from "./types.js";
@@ -42,6 +43,7 @@ export async function setCallLimit(db: Db, workspaceId: string, limit: number | 
 
 /** Fast feedback before enqueue. Workers must still reserve a slot at the call boundary. */
 export async function requireCallCapacity(db: Db, workspaceId: string, minimum = 1) {
+  await requireActive(db, workspaceId);
   const { used, limit } = await getCallLimit(db, workspaceId);
   if (limit !== null && used + minimum > limit) throw new DailyCallLimitError(minimum);
 }
@@ -50,7 +52,11 @@ export async function requireCallCapacity(db: Db, workspaceId: string, minimum =
 export async function reserveCall(db: Db, workspaceId: string) {
   const [row] = await db.update(w)
     .set({ callDay: today, dailyCalls: sql`${used} + 1` })
-    .where(and(eq(w.id, workspaceId), sql`(${w.dailyCallLimit} is null or ${used} < ${w.dailyCallLimit})`))
+    .where(and(eq(w.id, workspaceId), isNull(w.archivedAt), sql`(${w.dailyCallLimit} is null or ${used} < ${w.dailyCallLimit})`))
     .returning({ id: w.id });
-  if (!row) throw new DailyCallLimitError();
+  if (!row) {
+    const [site] = await db.select({ archived: w.archivedAt }).from(w).where(eq(w.id, workspaceId));
+    if (site?.archived) throw archivedWebsite();
+    throw new DailyCallLimitError();
+  }
 }

@@ -4,14 +4,14 @@
  * `apps/web/e2e`.
  *
  * - `createClone` copies pages, brand profiles + facts and GSC rows; with `withRuns` (the default) also page versions,
- *   AEO prompts + probe runs, and every refresh run with its steps, hunks, claim verifications, eval cases, judge
+ *   AEO prompts + probe runs, and every refresh run with its steps, hunks, sign-offs, claim verifications, eval cases, judge
  *   outputs (eval_runs) and cost-ledger rows. Every id is re-minted and every FK (and every id embedded in jsonb) is
  *   remapped. New ids keep the old ids' relative order, so `order by …, id` tie-breaks read the same in both.
  * - `deleteClone` deletes a clone and its content mirror (`.data/content-mirror/<id>`); refuses non-clones.
  * - `snapshot` / `diffSnapshots` hash every row of every table a workspace owns (byte-identity check).
  * - `verifyCloneRuns` diffs `GET /api/runs/:id` of each seeded run against its clone over HTTP.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -34,9 +34,11 @@ import {
   pageVersions,
   refreshHunks,
   refreshRuns,
+  reviewExceptions,
   runSteps,
   workspaces,
 } from "../../db/schema.js";
+import { loadReviewContext } from "../../feedback/context.js";
 
 export const SEEDED_SITE_URL = "https://maintouch.com";
 /** `site_url` query marker per clone kind; `deleteClone` only deletes workspaces that carry one. */
@@ -368,6 +370,34 @@ export async function createClone(sourceId: string, opts: CloneOptions = {}): Pr
         factId: ids.nullable(c.factId, "claim fact"),
       })),
     );
+    // Sign-offs bind the site, run, edit and evidence. A copied hash must never authorize a new edit.
+    const receipts = runIdList.length
+      ? await tx.select().from(reviewExceptions).where(inArray(reviewExceptions.refreshRunId, runIdList)) : [];
+    ids.assign(receipts.map(r => r.id));
+    counts.review_exceptions = await insertAll(tx, reviewExceptions, receipts.map(r => ({
+      ...ids.deep(r),
+      refreshRunId: ids.need(r.refreshRunId, "sign-off run"),
+      hunkId: ids.need(r.hunkId, "sign-off edit"),
+      fingerprint: createHash("sha256").update(`history:${cloneId}:${r.id}`).digest("hex"),
+    })));
+    // Only a still-current decision on an open run may be rebound in the disposable mirror.
+    // Historical and superseded records keep their inert, clone-specific digests.
+    const signedRuns = new Set(receipts.filter(r => !r.supersededAt).map(r => r.refreshRunId));
+    for (const run of srcRuns) {
+      if (!signedRuns.has(run.id) || !["awaiting_approval", "publishing"].includes(run.state)) continue;
+      const source = await loadReviewContext(tx, run.id);
+      const copy = await loadReviewContext(tx, ids.need(run.id, "sign-off run"));
+      for (const r of receipts) {
+        if (r.refreshRunId !== run.id || r.supersededAt) continue;
+        const decision = source.exceptions.get(r.hunkId);
+        if (!decision?.receipt?.current) continue;
+        const next = copy.exceptions.get(ids.need(r.hunkId, "sign-off edit"));
+        assert(next && next.fingerprint !== r.fingerprint &&
+          !jsonDiff(ids.deep(decision.concerns), next.concerns).length, "clone: sign-off concerns changed");
+        await tx.update(reviewExceptions).set({ fingerprint: next.fingerprint })
+          .where(eq(reviewExceptions.id, ids.need(r.id, "sign-off")));
+      }
+    }
     counts.eval_cases = await insertAll(
       tx,
       evalCases,
@@ -502,6 +532,8 @@ const SNAPSHOT_SQL: Record<string, string> = {
   "refresh_runs.states": `select coalesce(string_agg(concat_ws('=', state, n), ',' order by state), '') as v from (select state::text, count(*) n from refresh_runs where workspace_id = $1 group by 1) s`,
   run_steps: viaRun("run_steps"),
   refresh_hunks: viaRun("refresh_hunks"),
+  // Private reviewer notes are hashed for seed-integrity checks but never copied as approvals to a new website.
+  review_exceptions: viaRun("review_exceptions"),
   "refresh_hunks.review": `select coalesce(string_agg(concat_ws('=', review_status, n), ',' order by review_status), '') as v from (select h.review_status::text, count(*) n from refresh_hunks h join refresh_runs r on r.id = h.refresh_run_id where r.workspace_id = $1 group by 1) s`,
   claim_verifications: viaRun("claim_verifications"),
   eval_cases: viaWs("eval_cases"),
@@ -595,8 +627,28 @@ interface RunListItem {
 
 interface RunDetailLike {
   run: { state: string };
-  hunks: { claims: unknown[] }[];
+  hunks: { claims: unknown[]; exception?: { fingerprint: string } | null }[];
   approval: { eligible: number; blocked: number; bulkApprovableHunkIds: string[] };
+}
+
+/** Compare the entire decision, but require each scoped hash to be unique, including across the two sites. */
+export function compareRunDetails(source: RunDetailLike, copy: RunDetailLike, siteUrlMap: [string, string][] = []): string[] {
+  const hashes = new Set<string>();
+  const errors: string[] = [];
+  function comparable(detail: RunDetailLike) {
+    return { ...detail, hunks: detail.hunks.map((h, index) => {
+      if (!h.exception) return h;
+      const { fingerprint, ...decision } = h.exception;
+      if (!/^[a-f0-9]{64}$/.test(fingerprint) || hashes.has(fingerprint)) {
+        errors.push(`$.hunks[${index}].exception.fingerprint: invalid or reused sign-off hash`);
+      }
+      hashes.add(fingerprint);
+      return { ...h, exception: decision };
+    }) };
+  }
+  const a = normalizeForDiff(comparable(source));
+  const b = normalizeForDiff(comparable(copy), siteUrlMap);
+  return [...errors, ...jsonDiff(a, b)];
 }
 
 export interface RunPairDiff {
@@ -651,7 +703,7 @@ export async function verifyCloneRuns(apiBase: string, seededId: string, cloneId
       continue;
     }
     const [sd, cd] = await Promise.all([getJson<RunDetailLike>(`${base}/runs/${s.id}`), getJson<RunDetailLike>(`${base}/runs/${c.id}`)]);
-    const differences = jsonDiff(normalizeForDiff(sd), normalizeForDiff(cd, siteUrlMap));
+    const differences = compareRunDetails(sd, cd, siteUrlMap);
     pairs.push({
       seededRunId: s.id,
       cloneRunId: c.id,

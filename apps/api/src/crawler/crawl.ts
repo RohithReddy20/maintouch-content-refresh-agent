@@ -150,6 +150,18 @@ function toDate(iso: string | null): Date | null {
 type StoreOutcome = "new" | "changed" | "unchanged";
 
 /** Upsert one parsed page and append a page_versions row when it is new or its content hash changed. */
+/** A failed fetch invalidates evidence without replacing the last good text or its date.
+ * An older request finishing late cannot undo a more recent successful read. */
+export async function recordFetchFailure(db: Db, workspaceId: string, url: string, at: Date, status: number | null) {
+  await db.update(pages).set({
+    latestFetchFailure: { at: at.toISOString(), status }, updatedAt: sql`now()`,
+  }).where(and(
+    eq(pages.workspaceId, workspaceId), eq(pages.url, url),
+    sql`${pages.lastCrawledAt} <= ${at.toISOString()}::timestamptz`,
+    sql`(${pages.latestFetchFailure} is null or (${pages.latestFetchFailure}->>'at')::timestamptz <= ${at.toISOString()}::timestamptz)`,
+  ));
+}
+
 export async function storeParsedPage(
   db: Db,
   workspaceId: string,
@@ -170,6 +182,7 @@ export async function storeParsedPage(
       modifiedAt: toDate(page.modifiedAt),
       sitemapLastmod: toDate(fetchMeta.sitemapLastmod),
       httpStatus: fetchMeta.httpStatus,
+      latestFetchFailure: null,
       contentHash: page.contentHash,
       wordCount: page.wordCount,
       markdown: page.markdown,
@@ -195,13 +208,13 @@ export async function storeParsedPage(
       pageId = inserted.id;
     } else {
       const [existing] = await tx
-        .select({ id: pages.id, contentHash: pages.contentHash, lastCrawledAt: pages.lastCrawledAt })
+        .select({ id: pages.id, contentHash: pages.contentHash, lastCrawledAt: pages.lastCrawledAt, failure: pages.latestFetchFailure })
         .from(pages)
         .where(and(eq(pages.workspaceId, workspaceId), eq(pages.url, page.url)))
         .for("no key update");
       if (!existing) throw new Error(`Page was removed during crawl: ${page.url}`);
       pageId = existing.id;
-      if (existing.lastCrawledAt && existing.lastCrawledAt > fetchMeta.crawledAt) {
+      if (existing.lastCrawledAt > fetchMeta.crawledAt || (existing.failure && Date.parse(existing.failure.at) > fetchMeta.crawledAt.getTime())) {
         return { pageId, outcome: "unchanged" as const, version: null };
       }
       previousHash = existing.contentHash;
@@ -325,15 +338,18 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
 
   for (const [i, item] of selected.entries()) {
     const tag = `[${i + 1}/${selected.length}] ${item.pageType} ${item.url}`;
+    const crawledAt = new Date();
+    let storedPage = false;
     try {
-      const crawledAt = new Date();
       const res = await fetcher.fetch(item.url);
       if (res.status !== 200) {
+        await recordFetchFailure(db, workspaceId, item.url, crawledAt, res.status);
         report.failed.push({ url: item.url, error: `HTTP ${res.status}` });
         log(`${tag} → HTTP ${res.status} (failed)`);
         continue;
       }
       if (!/html/i.test(res.contentType)) {
+        await recordFetchFailure(db, workspaceId, item.url, crawledAt, null);
         report.failed.push({ url: item.url, error: `unexpected content-type ${res.contentType || "(none)"}` });
         continue;
       }
@@ -346,6 +362,7 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
         sitemapLastmod: item.lastmod,
         crawledAt,
       });
+      storedPage = true;
       if (stored.outcome === "unchanged") report.unchanged += 1;
       else report.upserted += 1;
       report.byType[parsed.pageType] += 1;
@@ -360,6 +377,7 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
         `${tag} → ${res.status} ${Math.round(res.bytes / 1024)}KB, ${parsed.sections.length} sections, ${parsed.wordCount} words, ${stored.outcome}${parsed.locked ? " [locked]" : ""}`,
       );
     } catch (err) {
+      if (!storedPage) await recordFetchFailure(db, workspaceId, item.url, crawledAt, null);
       const msg = err instanceof RobotsDisallowedError ? "disallowed by robots.txt" : err instanceof Error ? err.message : String(err);
       report.failed.push({ url: item.url, error: msg });
       log(`${tag} → FAILED: ${msg}`);

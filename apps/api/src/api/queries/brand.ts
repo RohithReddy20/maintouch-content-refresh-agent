@@ -144,7 +144,7 @@ export async function searchFacts(db: Db, workspaceId: string, query: FactQuery)
   });
   const retired = new Set(active.retiredFactIds);
   const pageIds = [...new Set(rows.map(r => r.sourcePageId))];
-  const sources = new Map((await db.select({ id: pages.id, markdown: pages.markdown, hash: pages.contentHash, at: pages.lastCrawledAt })
+  const sources = new Map((await db.select({ id: pages.id, markdown: pages.markdown, hash: pages.contentHash, at: pages.lastCrawledAt, failure: pages.latestFetchFailure, httpStatus: pages.httpStatus })
     .from(pages).where(and(eq(pages.workspaceId, workspaceId), inArray(pages.id, pageIds)))).map(p => [p.id, p]));
   return {
     profileId: active.id,
@@ -152,7 +152,8 @@ export async function searchFacts(db: Db, workspaceId: string, query: FactQuery)
     items: rows.map(({ total: _t, ...r }) => {
       const source = sources.get(r.sourcePageId);
       return { ...r, createdAt: iso(r.createdAt), retired: retired.has(r.id),
-        quoteMatch: source ? quoteMatch(source.markdown, r.evidenceSnippet) : "missing" as const,
+        sourceUnavailable: !source || !!source.failure || source.httpStatus >= 400,
+        quoteMatch: source && !source.failure && source.httpStatus < 400 ? quoteMatch(source.markdown, r.evidenceSnippet) : "missing" as const,
         sourceHash: source?.hash ?? null, crawledAt: iso(source?.at) };
     }),
     total,

@@ -77,6 +77,9 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   siteUrl: text("site_url").notNull().unique(),
   sitemapUrl: text("sitemap_url").notNull(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  activityVersion: integer("activity_version").notNull().default(0),
+  gscAutoSync: boolean("gsc_auto_sync").notNull().default(true),
   dailyCallLimit: integer("daily_call_limit"),
   callDay: date("call_day"),
   dailyCalls: integer("daily_calls").notNull().default(0),
@@ -134,6 +137,8 @@ export const pages = pgTable(
     modifiedAt: timestamp("modified_at", { withTimezone: true }),
     sitemapLastmod: timestamp("sitemap_lastmod", { withTimezone: true }),
     httpStatus: integer("http_status").notNull(),
+    /** Failed fetch is separate from the last successful text, status and timestamp. */
+    latestFetchFailure: jsonb("latest_fetch_failure").$type<{ at: string; status: number | null }>(),
     contentHash: text("content_hash").notNull(),
     wordCount: integer("word_count").notNull(),
     markdown: text("markdown").notNull(),
@@ -440,12 +445,34 @@ export const refreshHunks = pgTable(
     invariantViolations: jsonb("invariant_violations").$type<string[]>().notNull(),
     cannibalization: jsonb("cannibalization").$type<CannibalizationConflict[]>().notNull(),
     reviewStatus: hunkReviewStatusEnum("review_status").notNull().default("pending"),
+    reviewVersion: integer("review_version").notNull().default(0),
     rejectionReason: rejectionReasonEnum("rejection_reason"),
     rejectionNote: text("rejection_note"),
     editedText: text("edited_text"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("refresh_hunks_run_ordinal_uq").on(t.refreshRunId, t.ordinal)],
+);
+
+/** One active exception per edit. Superseded receipts remain local for historical review. */
+export const reviewExceptions = pgTable(
+  "review_exceptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    refreshRunId: uuid("refresh_run_id").notNull().references(() => refreshRuns.id, { onDelete: "cascade" }),
+    hunkId: uuid("hunk_id").notNull().references(() => refreshHunks.id, { onDelete: "cascade" }),
+    fingerprint: text("fingerprint").notNull(),
+    wording: text("wording").notNull(),
+    reason: text("reason").notNull(),
+    concerns: jsonb("concerns").$type<string[]>().notNull(),
+    factIds: jsonb("fact_ids").$type<string[]>().notNull(),
+    createdAt: createdAt(),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+  },
+  t => [
+    index("review_exceptions_run_idx").on(t.refreshRunId),
+    uniqueIndex("review_exceptions_active_uq").on(t.hunkId).where(sql`${t.supersededAt} is null`),
+  ],
 );
 
 export const claimVerifications = pgTable(

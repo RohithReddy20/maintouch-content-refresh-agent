@@ -6,11 +6,11 @@ import { and, eq } from "drizzle-orm";
 import { normalizeUrl } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
 import { pages, workspaces } from "../db/schema.js";
-import { crawlSite, storeParsedPage, type CrawlReport } from "../crawler/crawl.js";
+import { crawlSite, recordFetchFailure, storeParsedPage, type CrawlReport } from "../crawler/crawl.js";
 import { isSameCrawlSite } from "../crawler/public-url.js";
 import { PoliteFetcher } from "../crawler/fetcher.js";
 import { parsePage } from "../crawler/parse.js";
-import { NonRetryableError } from "../refresh/state-machine.js";
+import { isRetryable, NonRetryableError } from "../refresh/state-machine.js";
 
 export interface CrawlJobResult {
   mode: "full" | "urls";
@@ -48,26 +48,37 @@ export async function recrawlUrl(db: Db, workspaceId: string, url: string, fetch
   const origin = await siteOriginOf(db, workspaceId);
   if (!isSameCrawlSite(url, origin)) throw new NonRetryableError("The selected URL is outside this workspace’s website.");
   const crawledAt = new Date();
-  const res = await fetcher.fetch(url);
-  if (res.status !== 200) throw new Error(`recrawl of ${url} failed with HTTP ${res.status}`);
-  if (!/html/i.test(res.contentType)) throw new Error(`recrawl of ${url}: unexpected content-type ${res.contentType || "(none)"}`);
-  const parsed = parsePage(res.body, url, origin, res.finalUrl);
-  const [existing] = await db
-    .select({ lastmod: pages.sitemapLastmod })
-    .from(pages)
-    .where(and(eq(pages.workspaceId, workspaceId), eq(pages.url, parsed.url)));
-  await storeParsedPage(db, workspaceId, parsed, {
-    httpStatus: res.status,
-    rawHtmlBytes: res.bytes,
-    sitemapLastmod: existing?.lastmod?.toISOString() ?? null,
-    crawledAt,
-  });
+  let status: number | null = null;
+  try {
+    const res = await fetcher.fetch(url);
+    if (res.status !== 200) {
+      status = res.status;
+      const message = `recrawl of ${url} failed with HTTP ${status}`;
+      if (status === 404 || status === 410) throw new NonRetryableError(message);
+      throw new Error(message);
+    }
+    if (!/html/i.test(res.contentType)) throw new Error(`recrawl of ${url}: unexpected content-type ${res.contentType || "(none)"}`);
+    const parsed = parsePage(res.body, url, origin, res.finalUrl);
+    const [existing] = await db
+      .select({ lastmod: pages.sitemapLastmod })
+      .from(pages)
+      .where(and(eq(pages.workspaceId, workspaceId), eq(pages.url, parsed.url)));
+    await storeParsedPage(db, workspaceId, parsed, {
+      httpStatus: res.status,
+      rawHtmlBytes: res.bytes,
+      sitemapLastmod: existing?.lastmod?.toISOString() ?? null,
+      crawledAt,
+    });
+  } catch (error) {
+    await recordFetchFailure(db, workspaceId, url, crawledAt, status);
+    throw error;
+  }
 }
 
 /**
  * Executes one crawl job. Full crawls go through crawlSite (which also stamps workspaces.last_crawl_at); a URL list
  * re-crawls just those pages and leaves last_crawl_at alone, because that timestamp is the site-wide freshness
- * signal the health monitor reads. Per-URL failures are reported; only an all-failed URL batch throws (→ retry).
+ * signal the health monitor reads. Per-URL failures are reported; only an all-failed URL batch throws. Retry only if a failure may be transient.
  */
 export async function runCrawlJob(
   db: Db,
@@ -89,16 +100,22 @@ export async function runCrawlJob(
   const urls = await validateCrawlUrls(db, workspaceId, opts.urls);
   const failed: { url: string; error: string }[] = [];
   let stored = 0;
+  let retryable = false;
   for (const url of urls) {
     try {
       await recrawlUrl(db, workspaceId, url, opts.fetcher);
       stored += 1;
       log(`recrawled ${url}`);
     } catch (err) {
+      if (isRetryable(err)) retryable = true;
       failed.push({ url, error: err instanceof Error ? err.message : String(err) });
       log(`recrawl FAILED ${url}: ${failed.at(-1)?.error}`);
     }
   }
-  if (stored === 0) throw new Error(`all ${urls.length} URL(s) failed to recrawl: ${failed.map((f) => `${f.url}: ${f.error}`).join("; ")}`);
+  if (stored === 0) {
+    const message = `all ${urls.length} URL(s) failed to recrawl: ${failed.map((f) => `${f.url}: ${f.error}`).join("; ")}`;
+    if (!retryable) throw new NonRetryableError(message);
+    throw new Error(message);
+  }
   return { mode: "urls", pages: stored, failed, report: null };
 }

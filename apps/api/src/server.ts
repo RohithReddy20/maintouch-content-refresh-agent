@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { AppDeps } from "./api/deps.js";
 import { ApiError, toErrorBody } from "./api/errors.js";
+import { activityRoutes } from "./routes/activity.js";
 import { brandRoutes } from "./routes/brand.js";
 import { evalRoutes } from "./routes/evals.js";
 import { eventRoutes } from "./routes/events.js";
@@ -66,6 +67,7 @@ export function createApp(deps: AppDeps): Hono {
   app.notFound((c) => c.json({ error: { code: "not_found", message: `no route for ${c.req.method} ${c.req.path}` } }, 404));
 
   const api = new Hono();
+  api.route("/", activityRoutes(deps));
   api.route("/", healthRoutes(deps));
   api.route("/", workspaceRoutes(deps));
   api.route("/", workspaceActionRoutes(deps));

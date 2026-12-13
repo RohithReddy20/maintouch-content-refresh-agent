@@ -19,12 +19,18 @@ import { compareRunSource, listPublications, previewRun, rollbackPublication } f
 const ReviewBody = z
   .strictObject({
     action: z.enum(REVIEW_ACTIONS),
+    reviewVersion: z.number().int().nonnegative().default(0),
+    confirmation: z.strictObject({
+      fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+      reason: z.string().trim().min(1).max(500),
+    }).optional(),
     /** edit: the reviewer's replacement for the hunk's proposed text. */
     editedText: z.string().max(20_000).optional(),
     /** reject: why (seeds the proposed rule + regression eval case). */
     reason: z.enum(REJECTION_REASONS).optional(),
     note: z.string().max(2000).optional(),
   })
+  .refine(b => !b.confirmation || b.action === "approve", { message: "Confirmations only apply to approvals." })
   .refine((b) => b.action !== "edit" || (b.editedText ?? "").trim().length > 0, {
     message: "action \"edit\" requires non-empty editedText",
     path: ["editedText"],
@@ -41,7 +47,11 @@ const BulkApproveBody = z.strictObject({
   override: z.boolean().optional(),
 });
 
-const RejectRunBody = z.strictObject({ reason: z.enum(REJECTION_REASONS), note: z.string().max(2000).optional() });
+const RejectRunBody = z.strictObject({
+  reason: z.enum(REJECTION_REASONS),
+  note: z.string().max(2000).optional(),
+  versions: z.record(uuid, z.number().int().nonnegative()).default({}),
+});
 const PublishBody = z.strictObject({
   leaveOutUnfinished: z.boolean().optional(),
   adapterType: z.enum(CMS_ADAPTER_TYPES).optional(),

@@ -37,6 +37,7 @@ function settingsOf(ws: WorkspaceRow, hasRows: boolean) {
     gscModeLabel: gscModeLabel(ws.gscMode),
     gsc: {
       mode: ws.gscMode,
+      autoSync: ws.gscAutoSync,
       hasRows,
       currentBatch: searchIsCurrent(ws),
       label: gscModeLabel(ws.gscMode),
@@ -58,6 +59,8 @@ function settingsOf(ws: WorkspaceRow, hasRows: boolean) {
 function baseOf(ws: WorkspaceRow) {
   return {
     id: ws.id,
+    archivedAt: iso(ws.archivedAt),
+    activityVersion: ws.activityVersion,
     name: ws.name,
     siteUrl: ws.siteUrl,
     sitemapUrl: ws.sitemapUrl,

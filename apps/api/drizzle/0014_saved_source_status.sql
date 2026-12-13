@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "latest_fetch_failure" jsonb;

@@ -53,7 +53,7 @@ export function gscRoutes(deps: AppDeps): Hono {
 
   app.get("/workspaces/:ws/gsc/status", async (c) => {
     const { ws } = parseParams(c, WsParams);
-    return c.json(await gscStatus(db, ws));
+    return c.json({ ...await gscStatus(db, ws), queueAvailable: !!runningEngine(deps) });
   });
 
   /** Switches which gsc_metrics source the prioritizer reads; reconciles the daily live-sync schedule. */

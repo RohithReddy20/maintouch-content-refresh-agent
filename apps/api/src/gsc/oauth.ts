@@ -19,6 +19,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { urlKey } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
+import { archivedWebsite } from "../db/activity.js";
 import { workspaces } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 import { DATA_DIR, decryptSecret, encryptSecret, randomSecret } from "../lib/crypto.js";
@@ -320,6 +321,7 @@ export function pickGscProperty(
 async function loadWorkspace(db: Db, workspaceId: string) {
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId));
   if (!ws) throw new GscError("workspace_not_found", `workspace ${workspaceId} not found`, 404);
+  if (ws.archivedAt) throw archivedWebsite();
   return ws;
 }
 

@@ -233,9 +233,10 @@ export const crawlStep: RefreshStepFn = async (db, _llm, runId, deps) => {
       const now = nowOf(deps);
       const ageHours = (now.getTime() - page.lastCrawledAt.getTime()) / HOUR_MS;
       let recrawled = false;
-      if (ageHours > maxAge) {
+      if (page.latestFetchFailure || page.httpStatus >= 400 || ageHours > maxAge) {
         if (!deps.recrawl) {
           throw new GuardViolationError([
+            page.latestFetchFailure || page.httpStatus >= 400 ? "The latest scan failed. Scan this page again." :
             `page snapshot is ${ageHours.toFixed(1)}h old (max ${maxAge}h) and no recrawl function was provided`,
           ]);
         }
@@ -246,6 +247,7 @@ export const crawlStep: RefreshStepFn = async (db, _llm, runId, deps) => {
         if (after > maxAge) throw new Error(`page snapshot still ${after.toFixed(1)}h old after recrawl of ${page.url}`);
       }
       const problems: string[] = [];
+      if (page.latestFetchFailure) problems.push("The latest scan failed. Scan this page again.");
       if (page.httpStatus >= 400) problems.push(`page returned HTTP ${page.httpStatus} at last crawl`);
       if (page.sections.length === 0) problems.push("page has no parsed sections to refresh");
       if (problems.length) throw new GuardViolationError(problems);

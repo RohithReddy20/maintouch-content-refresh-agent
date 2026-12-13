@@ -16,7 +16,8 @@
  *      `pre_publish` (n+1) and `publish` (n+2) page_versions snapshots, `pages.last_published_at` (cooldown),
  *      `run.revisionHash`, the `publishing → published` transition and the `publication` event (sent on commit).
  */
-import { retiredCitations, RETIRED_MESSAGE } from "../feedback/facts.js";
+import { failedPage, SNAPSHOT_FAILED } from "../feedback/eligibility.js";
+import { RETIRED_MESSAGE } from "../feedback/facts.js";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   applyHunks,
@@ -37,8 +38,8 @@ import { createCmsAdapter } from "../cms/index.js";
 import type { CmsAdapterOptions, CmsPage, PreviewResult, PublishRequest, PublishResult } from "../cms/types.js";
 import { cmsPublications, pages, pageVersions, refreshHunks, refreshRuns, runSteps, workspaces, type CmsAdapterType } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
-import { withGuardrails } from "../feedback/context.js";
-import { invariantContextFor, loadActiveProfile, loadRefreshContext, type PageRow, type RefreshContext } from "../refresh/context.js";
+import { loadReviewContext } from "../feedback/context.js";
+import { invariantContextFor, type PageRow, type RefreshContext } from "../refresh/context.js";
 import { errorText, NonRetryableError, transition, type DbExecutor, type RefreshRunRow } from "../refresh/state-machine.js";
 
 export type PublicationRow = typeof cmsPublications.$inferSelect;
@@ -137,11 +138,8 @@ async function getRunOr404(db: DbExecutor, runId: string): Promise<RefreshRunRow
 
 async function prepare(db: DbExecutor, runId: string): Promise<Prepared> {
   await getRunOr404(db, runId);
-  const base = await loadRefreshContext(db, runId);
-  const current = await loadActiveProfile(db, base.run.workspaceId);
-  const ctx = withGuardrails(base, current, "union");
+  const { ctx, hunkRows: rows, retiredHunks, exceptions } = await loadReviewContext(db, runId);
   const { run, page } = ctx;
-  const rows = await loadHunks(db, runId);
   const effective = effectiveFromRows(rows);
   const unfinished: UnfinishedEdit[] = [];
   rows.forEach((r, i) => {
@@ -156,8 +154,14 @@ async function prepare(db: DbExecutor, runId: string): Promise<Prepared> {
   if (run.state !== "awaiting_approval" && run.state !== "publishing") {
     problems.push(`run is "${run.state}" — only awaiting_approval runs (or publishing, on resume) can be published`);
   }
-  const blocked = await retiredCitations(db, runId, current?.retiredFactIds ?? []);
-  if (effective.hunkIds.some(id => blocked.has(id))) problems.push(RETIRED_MESSAGE);
+  if (failedPage(page)) problems.push(SNAPSHOT_FAILED);
+  if (effective.hunkIds.some(id => retiredHunks.has(id))) problems.push(RETIRED_MESSAGE);
+  for (const [i, row] of rows.entries()) {
+    if (row.reviewStatus !== "approved") continue;
+    const exception = exceptions.get(row.id);
+    if (exception?.required) problems.push(`Edit ${i + 1} needs a new sign-off on its unresolved claims. Check the current evidence.`);
+    else if (exception?.receipt?.current) warnings.push(`Edit ${i + 1} has a reviewer sign-off for disputed evidence.`);
+  }
   if (effective.hunks.length === 0) problems.push("no approved hunks to publish");
   if (!run.baseContentHash) {
     problems.push("run has no base snapshot hash (it never completed its crawl step)");
@@ -297,6 +301,7 @@ export async function compareRunSource(db: DbExecutor, runId: string) {
   const [site] = await db.select().from(workspaces).where(eq(workspaces.id, run.workspaceId));
   const [page] = await db.select().from(pages).where(and(eq(pages.id, run.pageId), eq(pages.workspaceId, run.workspaceId)));
   if (!site || !page) throw new PublishError("The source page is unavailable.", 404);
+  if (failedPage(page)) throw new PublishError(SNAPSHOT_FAILED, 409);
   if (!run.baseContentHash || run.baseContentHash !== page.contentHash) {
     throw new PublishError("The saved page no longer matches this draft. Start a fresh review.", 409);
   }

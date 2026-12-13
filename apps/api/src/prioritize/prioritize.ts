@@ -187,6 +187,7 @@ export async function prioritizeCandidates(
       locked: pages.locked,
       lockedSections: pages.lockedSections,
       httpStatus: pages.httpStatus,
+      latestFetchFailure: pages.latestFetchFailure,
       lockReason: pages.lockReason,
       lastCrawledAt: pages.lastCrawledAt,
       lastPublishedAt: pages.lastPublishedAt,

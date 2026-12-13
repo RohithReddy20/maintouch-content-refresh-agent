@@ -1,7 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { snippetIsVerbatim } from "../brand/extract.js";
-import { brandFacts, brandProfiles, claimVerifications, pages, refreshHunks, refreshRuns, workspaces } from "../db/schema.js";
+import { brandFacts, brandProfiles, claimVerifications, pages, refreshHunks, refreshRuns, reviewExceptions, workspaces } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 import { citesRetiredFact } from "../refresh/retired.js";
 import { factsProfileIdOf } from "../refresh/context.js";
@@ -54,7 +54,8 @@ export function changeFact(db: DbExecutor, workspaceId: string, change: z.infer<
       .where(and(eq(refreshRuns.workspaceId, workspaceId), eq(refreshRuns.state, "publishing"))).limit(1);
     if (publishing) throw new ReviewError(409, "Delivery is underway. Wait for it to finish before changing a fact.");
     const [fact] = await tx.select({ id: brandFacts.id, quote: brandFacts.evidenceSnippet,
-      verified: brandFacts.verifiedVerbatim, hash: pages.contentHash, markdown: pages.markdown, path: pages.path })
+      verified: brandFacts.verifiedVerbatim, hash: pages.contentHash, markdown: pages.markdown, path: pages.path,
+      failure: pages.latestFetchFailure, httpStatus: pages.httpStatus })
       .from(brandFacts).innerJoin(pages, eq(pages.id, brandFacts.sourcePageId))
       .where(and(eq(brandFacts.workspaceId, workspaceId), eq(brandFacts.id, change.factId),
         eq(brandFacts.brandProfileId, factsProfileIdOf(profile)), eq(pages.workspaceId, workspaceId))).for("share");
@@ -62,8 +63,16 @@ export function changeFact(db: DbExecutor, workspaceId: string, change: z.infer<
     if (fact.hash !== change.sourceHash) throw new ReviewError(409, "The source changed. Check the latest saved quote first.");
     const retired = new Set(profile.retiredFactIds);
     if (retired.has(fact.id) === change.retired) throw new ReviewError(409, "The fact already has this status.");
-    if (change.retired) retired.add(fact.id);
-    else {
+    if (change.retired) {
+      retired.add(fact.id);
+      // Restoring the quote later does not reinstate an exception made against earlier evidence.
+      const runs = tx.select({ id: refreshRuns.id }).from(refreshRuns)
+        .where(and(eq(refreshRuns.workspaceId, workspaceId), eq(refreshRuns.state, "awaiting_approval")));
+      await tx.update(reviewExceptions).set({ supersededAt: new Date() })
+        .where(and(inArray(reviewExceptions.refreshRunId, runs), isNull(reviewExceptions.supersededAt),
+          sql`${reviewExceptions.factIds} @> ${JSON.stringify([fact.id])}::jsonb`));
+    } else {
+      if (fact.failure || fact.httpStatus >= 400) throw new ReviewError(409, "The latest source scan failed. Rescan it before restoring.");
       if (!fact.verified || quoteMatch(fact.markdown, fact.quote) === "missing") {
         throw new ReviewError(409, "The quote could not be verified on the saved source. Check the page before restoring.");
       }

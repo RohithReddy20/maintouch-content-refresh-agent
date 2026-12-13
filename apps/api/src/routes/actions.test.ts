@@ -160,6 +160,8 @@ describe("GSC OAuth", () => {
 
   it("status reports the mode label and never the tokens", async () => {
     const st = await json<Record<string, unknown>>(await app.request(`/api/workspaces/${fx.workspaceId}/gsc/status`));
+    expect(st.queueAvailable).toBe(false);
+    expect(await json(await app.request(`/api/workspaces/${fx.workspaceId}/cms/health`))).toMatchObject({ queueAvailable: false });
     expect(st).toMatchObject({ mode: "fixture_replay", label: "Fixture Replay", connected: false });
     expect(JSON.stringify(st)).not.toMatch(/Enc"|refresh_token|access_token/);
   });

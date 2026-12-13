@@ -1,6 +1,7 @@
 /**
  * Persisted-state loaders shared by review, rejection and the eval runner. Nothing here is cached between calls.
  */
+import { editedConcerns, reviewExceptionsFor, type ExceptionState } from "./exceptions.js";
 import { checkRetiredClaim } from "../refresh/retired.js";
 import { retiredCitations } from "./facts.js";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -114,6 +115,7 @@ export interface ReviewContext {
   ctx: RefreshContext;
   current: ActiveBrandProfile | null;
   retiredHunks: Set<string>;
+  exceptions: Map<string, ExceptionState>;
   /** All hunks of the run in ordinal order (index = judge/claim hunkIndex). */
   hunkRows: HunkRow[];
   claimsByHunkId: Map<string, ClaimVerification[]>;
@@ -123,6 +125,8 @@ export interface ReviewContext {
 export async function loadReviewContext(db: DbExecutor, runId: string): Promise<ReviewContext> {
   const base = await loadRefreshContext(db, runId);
   const current = await loadActiveProfile(db, base.run.workspaceId);
+  const ctx = withGuardrails(applyRetirements(base, current), current, "union");
+  const active = base.run.state === "awaiting_approval" || base.run.state === "publishing";
   const hunkRows = await loadHunkRows(db, runId);
   const indexById = new Map(hunkRows.map((h, i) => [h.id, i]));
   const claimsByHunkId = new Map<string, ClaimVerification[]>();
@@ -134,16 +138,18 @@ export async function loadReviewContext(db: DbExecutor, runId: string): Promise<
     .orderBy(asc(claimVerifications.createdAt), asc(claimVerifications.id));
   for (const c of claimRows) {
     const i = indexById.get(c.hunkId);
-    if (i === undefined || hunkRows[i]!.editedText !== null) continue;
+    if (i === undefined || (!active && hunkRows[i]!.editedText !== null)) continue;
     claimsByHunkId.set(c.hunkId, [...(claimsByHunkId.get(c.hunkId) ?? []), claimFromRow(c, i)]);
   }
   // Recheck waiting drafts against their saved quotations without rewriting historical runs.
-  if (base.run.state === "awaiting_approval") {
+  if (active) {
     const retired = new Set(current?.retiredFactIds);
     const pages = new Map(Object.entries(base.pageTextByUrl).map(([url, text]) => [urlKey(url, base.page.url), text]));
     hunkRows.forEach((row, i) => {
-      if (row.editedText !== null) return;
-      const checked = recheckClaimEvidence(effectiveHunk(row), i, claimsByHunkId.get(row.id) ?? [], base.page.url, pages);
+      const prior = claimsByHunkId.get(row.id) ?? [];
+      const original = row.editedText === null ? effectiveHunk(row) : hunkFromRow(row);
+      const originalChecks = recheckClaimEvidence(original, i, prior, base.page.url, pages);
+      const checked = row.editedText === null ? originalChecks : editedConcerns(ctx, row, originalChecks);
       claimsByHunkId.set(row.id, checked.map(c => checkRetiredClaim(c, retired)));
     });
   }
@@ -153,7 +159,8 @@ export async function loadReviewContext(db: DbExecutor, runId: string): Promise<
     const row = hunkRows[v.hunkIndex];
     if (row && row.editedText === null && !verdictByHunkId.has(row.id)) verdictByHunkId.set(row.id, v);
   }
-  const retiredHunks = base.run.state === "awaiting_approval"
+  const retiredHunks = active
     ? await retiredCitations(db, runId, current?.retiredFactIds ?? []) : new Set<string>();
-  return { ctx: withGuardrails(applyRetirements(base, current), current, "union"), current, retiredHunks, hunkRows, claimsByHunkId, verdictByHunkId };
+  const exceptions = await reviewExceptionsFor(db, ctx, hunkRows, claimsByHunkId);
+  return { ctx, current, retiredHunks, exceptions, hunkRows, claimsByHunkId, verdictByHunkId };
 }

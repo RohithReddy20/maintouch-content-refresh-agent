@@ -18,6 +18,7 @@ import { DailyCallLimitError, getCallLimit } from "../llm/call-limit.js";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { fromDrizzle, PgBoss, type JobWithMetadata, type Schedule, type WorkOptions } from "pg-boss";
 import type { RunState } from "@maintouch/shared";
+import { archivedWebsite, requireActive } from "../db/activity.js";
 import { DEFAULT_DATABASE_URL, type Db } from "../db/client.js";
 import { cmsPublications, pages, refreshRuns, workspaces, type CmsAdapterType } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
@@ -348,6 +349,7 @@ export class WorkflowEngine {
       async (jobs) => {
         const out: unknown[] = [];
         for (const job of jobs) {
+          await requireActive(this.db, job.data.workspaceId);
           if (job.data.initialize) {
             const fetcher = new PoliteFetcher(this.opts.crawlFetcherOptions);
             out.push(await initializeWorkspace(this.db, this.llm, job.data.workspaceId, { sourceIds: job.data.sourceIds, fetcher, log: this.log }));
@@ -361,6 +363,7 @@ export class WorkflowEngine {
     await boss.work<AeoProbeJobData>(QUEUES.aeoProbe, { pollingIntervalSeconds }, async ([job]) => {
       if (!job) return;
       try {
+        await requireActive(this.db, job.data.workspaceId);
         return await runAeoProbeJob(this.db, this.llm, this.probeEngines(), job.data, this.log);
       } catch (err) {
         if (err instanceof DailyCallLimitError) return { message: err.message };
@@ -379,7 +382,13 @@ export class WorkflowEngine {
         const out: unknown[] = [];
         for (const job of jobs) {
           try {
-            out.push(await gscSync(this.db, job.data.workspaceId, job.data.connectionVersion ?? 0));
+            const [site] = await this.db.select({ archived: workspaces.archivedAt, version: workspaces.gscConnectionVersion })
+              .from(workspaces).where(eq(workspaces.id, job.data.workspaceId));
+            if (!site || site.archived || (job.data.connectionVersion ?? 0) !== site.version) {
+              out.push({ skipped: "connection changed" });
+              continue;
+            }
+            out.push(await gscSync(this.db, job.data.workspaceId, site.version));
           } catch (err) {
             await this.emitJob(job.data.workspaceId, QUEUES.gscSync, job.id, "failed", errorText(err));
             throw err;
@@ -482,9 +491,10 @@ export class WorkflowEngine {
       }
 
       // Serialize current rules and fact decisions with the last check and queue transition.
-      const [ws] = await tx.select({ cmsAdapter: workspaces.cmsAdapter, githubTarget: workspaces.githubTarget, webhookUrl: workspaces.webhookUrl })
+      const [ws] = await tx.select({ archivedAt: workspaces.archivedAt, cmsAdapter: workspaces.cmsAdapter, githubTarget: workspaces.githubTarget, webhookUrl: workspaces.webhookUrl })
         .from(workspaces).where(eq(workspaces.id, run.workspaceId)).for("share");
       if (!ws) throw new PublishRequestError(404, `workspace ${run.workspaceId} not found`);
+      if (ws.archivedAt) throw archivedWebsite();
       await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, run.pageId)).for("share");
       const pre = await this.publishPreconditions(tx, runId);
       if (!pre.ok || !pre.revisionHash) {
@@ -540,7 +550,8 @@ export class WorkflowEngine {
     const boss = this.requireBoss();
     const urls = opts.urls?.length ? await validateCrawlUrls(this.db, workspaceId, opts.urls) : undefined;
     return this.db.transaction(async (tx) => {
-      const [ws] = await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
+      const [ws] = await tx.select({ id: workspaces.id, archivedAt: workspaces.archivedAt }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
+      if (ws?.archivedAt) throw archivedWebsite();
       if (!ws) throw new NonRetryableError(`workspace ${workspaceId} not found`);
       const db = fromDrizzle(tx, sql);
       if (!urls) {
@@ -558,6 +569,7 @@ export class WorkflowEngine {
 
   /** The caller holds the workspace row lock and enqueues in the same transaction as workspace creation. */
   async enqueueOnboarding(workspaceId: string, tx: DbExecutor, sourceIds?: string[]): Promise<string> {
+    await requireActive(tx, workspaceId);
     const id = await this.requireBoss().send(QUEUES.crawl, { workspaceId, initialize: true, sourceIds } satisfies CrawlJobData, {
       // Retrying an extraction can duplicate model usage. Let the operator decide.
       ...(sourceIds ? { retryLimit: 0 } : {}),
@@ -574,6 +586,7 @@ export class WorkflowEngine {
   }
 
   async enqueueAeoProbe(data: AeoProbeJobData, tx: DbExecutor): Promise<string> {
+    await requireActive(tx, data.workspaceId);
     const id = await this.requireBoss().send(QUEUES.aeoProbe, data, {
       singletonKey: data.workspaceId, db: fromDrizzle(tx, sql),
     });
@@ -584,9 +597,10 @@ export class WorkflowEngine {
   /** Queue a live GSC sync for a workspace (handled only by an engine constructed with `gscSync`). */
   async enqueueGscSync(workspaceId: string): Promise<string | null> {
     const boss = this.requireBoss();
-    const [site] = await this.db.select({ connectionVersion: workspaces.gscConnectionVersion }).from(workspaces)
+    const [site] = await this.db.select({ archivedAt: workspaces.archivedAt, connectionVersion: workspaces.gscConnectionVersion }).from(workspaces)
       .where(eq(workspaces.id, workspaceId));
     if (!site) throw new NonRetryableError("Website unavailable.");
+    if (site.archivedAt) throw archivedWebsite();
     const jobId = await boss.send(QUEUES.gscSync, { workspaceId, connectionVersion: site.connectionVersion } satisfies GscSyncJobData,
       { singletonKey: `${workspaceId}:${site.connectionVersion}` });
     if (jobId) await this.emitJob(workspaceId, QUEUES.gscSync, jobId, "queued");
@@ -604,10 +618,11 @@ export class WorkflowEngine {
   async runWeeklyTick(workspaceId: string, now: Date = new Date()): Promise<WeeklyTickResult> {
     this.requireBoss();
     const [ws] = await this.db
-      .select({ id: workspaces.id, scheduleMaxRuns: workspaces.scheduleMaxRuns })
+      .select({ id: workspaces.id, scheduleMaxRuns: workspaces.scheduleMaxRuns, archivedAt: workspaces.archivedAt })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId));
     if (!ws) throw new NonRetryableError(`workspace ${workspaceId} not found`);
+    if (ws.archivedAt) throw archivedWebsite();
     const result: WeeklyTickResult = { workspaceId, at: now.toISOString(), candidates: 0, started: [], skipped: [], warnings: [] };
     if (!await loadActiveProfile(this.db, workspaceId)) {
       result.warnings.push("Finish website setup before running a scheduled refresh.");
@@ -658,17 +673,19 @@ export class WorkflowEngine {
       .select({
         id: workspaces.id,
         scheduleEnabled: workspaces.scheduleEnabled,
+        activityVersion: workspaces.activityVersion,
+        archivedAt: workspaces.archivedAt,
         scheduleCron: workspaces.scheduleCron,
         gscMode: workspaces.gscMode,
         gscVersion: workspaces.gscConnectionVersion,
-        syncReady: sql<boolean>`${workspaces.gscRefreshTokenEnc} is not null and ${workspaces.gscPropertyUrl} is not null`,
+        syncReady: sql<boolean>`${workspaces.gscAutoSync} and ${workspaces.gscRefreshTokenEnc} is not null and ${workspaces.gscPropertyUrl} is not null`,
       })
       .from(workspaces)
       .where(scope ? (scope.length ? inArray(workspaces.id, scope) : sql`false`) : undefined);
-    const versions = new Map(rows.map(r => [r.id, r.gscVersion]));
+    const versions = new Map(rows.map(r => [r.id, r]));
     const wanted: Record<string, Map<string, string>> = {
-      [QUEUES.weekly]: new Map(rows.filter((r) => r.scheduleEnabled).map((r) => [r.id, r.scheduleCron])),
-      [QUEUES.gscSync]: new Map(rows.filter((r) => r.gscMode === "live_oauth" && r.syncReady).map((r) => [r.id, GSC_SYNC_CRON])),
+      [QUEUES.weekly]: new Map(rows.filter((r) => !r.archivedAt && r.scheduleEnabled).map((r) => [r.id, r.scheduleCron])),
+      [QUEUES.gscSync]: new Map(rows.filter((r) => !r.archivedAt && r.gscMode === "live_oauth" && r.syncReady).map((r) => [r.id, GSC_SYNC_CRON])),
     };
     const inScope = (key: string) => !scope || scope.includes(key);
     const res: ScheduleSyncResult = { scheduled: [], unscheduled: [], errors: [] };
@@ -676,14 +693,18 @@ export class WorkflowEngine {
       const existing = new Map((await boss.getSchedules(queue)).map((s) => [s.key, s]));
       for (const [key, cron] of wanted[queue] ?? new Map<string, string>()) {
         const prev = existing.get(key);
-        const version = queue === QUEUES.gscSync ? versions.get(key) : undefined;
-        const previousVersion = (prev?.data as GscSyncJobData | null)?.connectionVersion;
+        const site = versions.get(key)!;
+        const sync = queue === QUEUES.gscSync;
+        const version = sync ? site.gscVersion : site.activityVersion;
+        const previousVersion = sync ? (prev?.data as GscSyncJobData | undefined)?.connectionVersion
+          : (prev?.data as WeeklyJobData | undefined)?.activityVersion ?? 0;
         if (prev && prev.cron === cron && (prev.timezone ?? "UTC") === "UTC" && previousVersion === version) continue;
+        const data = sync ? { workspaceId: key, connectionVersion: version } : { workspaceId: key, activityVersion: version };
         try {
-          await boss.schedule(queue, cron, { workspaceId: key, ...(version !== undefined ? { connectionVersion: version } : {}) }, {
+          await boss.schedule(queue, cron, data, {
             key,
             tz: "UTC",
-            singletonKey: version === undefined ? key : `${key}:${version}`,
+            singletonKey: sync ? `${key}:${version}` : key,
             ...(queue === QUEUES.weekly ? { missed: "once" as const } : {}),
           });
           res.scheduled.push({ queue, key, cron });
@@ -727,16 +748,22 @@ export class WorkflowEngine {
     const boss = this.boss;
     if (!boss) return base;
 
-    const counts = await this.db.execute<{ name: string; state: string; n: number }>(sql`
-      select j.name, j.state::text as state, count(*)::int as n
-      from ${sql.identifier(this.schema)}.job j
-      left join ${refreshRuns} r on r.id::text = j.data->>'runId'
-      where j.name in (${sql.join(
-        ALL_QUEUES.map((q) => sql`${q}`),
-        sql`, `,
-      )})
-      ${this.workspaceFilter(workspaceId)}
-      group by 1, 2`);
+    // A job can fail between reads. The queue totals and the matching dead letters
+    // must describe one database snapshot, even while pg-boss schedules are changing.
+    const counts = await this.db.transaction(async tx => {
+      const counts = await tx.execute<{ name: string; state: string; n: number }>(sql`
+        select j.name, j.state::text as state, count(*)::int as n
+        from ${sql.identifier(this.schema)}.job j
+        left join ${refreshRuns} r on r.id::text = j.data->>'runId'
+        where j.name in (${sql.join(
+          ALL_QUEUES.map((q) => sql`${q}`),
+          sql`, `,
+        )})
+        ${this.workspaceFilter(workspaceId)}
+        group by 1, 2`);
+      base.deadLetters = await this.readDeadLetters(tx, workspaceId, 50);
+      return counts;
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
     for (const row of counts.rows) {
       const c = base.queues[row.name as QueueName];
       if (!c) continue;
@@ -758,14 +785,17 @@ export class WorkflowEngine {
         workspaceId: s.name === QUEUES.resume ? null : s.key,
         updatedAt: new Date(s.updatedOn).toISOString(),
       }));
-    base.deadLetters = await this.deadLetterJobs(workspaceId);
     return base;
   }
 
   /** Recent dead-lettered jobs (newest first) with the error that exhausted their retries. */
   async deadLetterJobs(workspaceId?: string, limit = 50): Promise<DeadLetterJob[]> {
     if (!this.boss) return [];
-    const res = await this.db.execute<{
+    return this.readDeadLetters(this.db, workspaceId, limit);
+  }
+
+  private async readDeadLetters(db: DbExecutor, workspaceId: string | undefined, limit: number): Promise<DeadLetterJob[]> {
+    const res = await db.execute<{
       id: string;
       data: unknown;
       source_name: string | null;
@@ -928,9 +958,9 @@ export class WorkflowEngine {
 
   private async onWeekly(job: JobWithMetadata<WeeklyJobData>): Promise<WeeklyTickResult | { skipped: string }> {
     const { workspaceId } = job.data;
-    const [ws] = await this.db.select({ enabled: workspaces.scheduleEnabled }).from(workspaces).where(eq(workspaces.id, workspaceId));
+    const [ws] = await this.db.select({ enabled: workspaces.scheduleEnabled, version: workspaces.activityVersion, archived: workspaces.archivedAt }).from(workspaces).where(eq(workspaces.id, workspaceId));
     if (!ws) return { skipped: "workspace not found" };
-    if (!ws.enabled) return { skipped: "schedule disabled for this workspace" };
+    if (ws.archived || (job.data.activityVersion ?? 0) !== ws.version || !ws.enabled) return { skipped: "schedule disabled for this workspace" };
     try {
       return await this.runWeeklyTick(workspaceId);
     } catch (err) {

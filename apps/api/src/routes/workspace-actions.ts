@@ -77,6 +77,7 @@ const SettingsBody = z
     /** null = the built-in loopback receiver (/api/webhook-receiver). */
     webhookUrl: z.url({ protocol: /^https?$/ }).max(2000).nullable().optional(),
     scheduleEnabled: z.boolean().optional(),
+    gscAutoSync: z.boolean().optional(),
     scheduleCron: CronSchema.optional(),
     scheduleMaxRuns: z.number().int().min(0).max(20).optional(),
     gscMode: GscSourceSchema.optional(),
@@ -102,7 +103,7 @@ const RefreshBody = z
   })
   .refine((b) => !(b.pageId && b.limit !== undefined), { message: "limit applies only without pageId", path: ["limit"] });
 
-const SCHEDULE_KEYS = ["scheduleEnabled", "scheduleCron", "gscMode"] as const;
+const SCHEDULE_KEYS = ["scheduleEnabled", "scheduleCron", "gscMode", "gscAutoSync"] as const;
 
 export function workspaceActionRoutes(deps: AppDeps): Hono {
   const app = new Hono();

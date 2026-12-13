@@ -8,11 +8,9 @@
  * no unresolved claims and an explicit judge acceptance.
  */
 import { RETIRED_MESSAGE } from "./facts.js";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   checkInvariants,
-  extractNewClaimTokens,
-  finalizeClaims,
   REJECTION_REASONS,
   type InvariantReport,
   type RefreshHunk,
@@ -29,7 +27,8 @@ import {
   type HunkRow,
   type ReviewContext,
 } from "./context.js";
-import { approvalEligibility, hasStaleSnapshot, STALE_MESSAGE } from "./eligibility.js";
+import { approvalEligibility, failedPage, SNAPSHOT_FAILED, hasStaleSnapshot, STALE_MESSAGE } from "./eligibility.js";
+import { deterministicClaims, recordException, supersedeReceipt, type ReviewConfirmation } from "./exceptions.js";
 import { ReviewError } from "./errors.js";
 import { recordRejection, type EvalCaseRow } from "./regression.js";
 import type { ProposedRuleRow } from "./rules.js";
@@ -55,6 +54,8 @@ export interface ReviewHunkInput {
   runId: string;
   hunkId: string;
   action: ReviewAction;
+  reviewVersion?: number;
+  confirmation?: ReviewConfirmation;
   /** Required to save an edit and again to sign off on that exact text. */
   editedText?: string;
   /** Required for "reject". */
@@ -83,6 +84,17 @@ export interface ReviewHunkResult {
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
+
+function requireVersion(current: HunkRow, expected: number) {
+  if (current.reviewVersion !== expected) {
+    throw new ReviewError(409, "This edit changed in another tab. Compare the latest wording before saving.", {
+      hunkId: current.id,
+      reviewVersion: current.reviewVersion,
+      reviewStatus: current.reviewStatus,
+      effectiveText: current.editedText ?? current.proposedText,
+    });
+  }
+}
 
 function isRejectionReason(x: unknown): x is RejectionReason {
   return typeof x === "string" && (REJECTION_REASONS as readonly string[]).includes(x);
@@ -127,8 +139,7 @@ export function checkEditedHunk(
 ): { report: InvariantReport; passed: boolean; warnings: EditWarning[] } {
   const { ctx } = rc;
   const report = checkInvariants(invariantContextFor(ctx, [edited]));
-  const tokens = extractNewClaimTokens([edited], [ctx.profile.profile.brandName]);
-  const claims = finalizeClaims([], [edited], { facts: ctx.facts, pageTextByUrl: ctx.pageTextByUrl, selfUrl: ctx.page.url }, tokens);
+  const claims = deterministicClaims(ctx, edited);
   const warnings: EditWarning[] = claims
     .filter((c) => c.status === "ungrounded")
     .map((c) => ({ kind: "ungrounded_number", sentence: c.claim, detail: c.reasoning }));
@@ -172,11 +183,19 @@ export async function reviewHunk(db: DbExecutor, input: ReviewHunkInput): Promis
       await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, run.workspaceId)).for("share");
       await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, run.pageId)).for("share");
       const rc = await loadReviewContext(tx, run.id);
+      if (failedPage(rc.ctx.page)) throw new ReviewError(409, SNAPSHOT_FAILED);
       if (hasStaleSnapshot(rc.ctx)) throw new ReviewError(409, STALE_MESSAGE);
       if (rc.retiredHunks.has(row.id)) throw new ReviewError(409, RETIRED_MESSAGE);
       const current = rc.hunkRows.find((h) => h.id === row.id);
       if (!current) throw new ReviewError(404, `hunk ${row.id} disappeared`);
       const saving = input.action === "edit";
+      const exception = rc.exceptions.get(row.id);
+      // A repeated acknowledgement of the same approved text can safely return its prior result.
+      const duplicate = !saving && current.reviewStatus === "approved" &&
+        (input.editedText ?? null) === current.editedText && !exception?.required &&
+        (exception ? exception.receipt?.current && input.confirmation?.fingerprint === exception.fingerprint &&
+          input.confirmation.reason.trim() === exception.receipt.reason : !input.confirmation);
+      if (!duplicate) requireVersion(current, input.reviewVersion ?? row.reviewVersion);
       if (!saving && (input.editedText ?? null) !== current.editedText) {
         throw new ReviewError(409, "Review the latest saved text before signing off.");
       }
@@ -188,9 +207,12 @@ export async function reviewHunk(db: DbExecutor, input: ReviewHunkInput): Promis
           invariantReport: check.report, failedChecks, warnings: check.warnings,
         });
       }
+      if (duplicate) return { hunk: current, invariantReport: check.report, warnings: check.warnings };
+      if (saving) await supersedeReceipt(tx, row.id);
+      else await recordException(tx, current, rc.claimsByHunkId.get(row.id) ?? [], rc.exceptions.get(row.id), input.confirmation);
       // "edited" is unsigned, including legacy rows. Only an explicit approval can ship the saved text.
       const [hunk] = await tx.update(refreshHunks)
-        .set({ reviewStatus: saving ? "edited" : "approved", editedText, rejectionReason: null, rejectionNote: null })
+        .set({ reviewVersion: current.reviewVersion + 1, reviewStatus: saving ? "edited" : "approved", editedText, rejectionReason: null, rejectionNote: null })
         .where(eq(refreshHunks.id, row.id)).returning();
       if (!hunk) throw new ReviewError(404, `hunk ${row.id} disappeared`);
       if (saving) await tx.update(refreshRuns).set({ autoApprovable: false }).where(eq(refreshRuns.id, run.id));
@@ -208,12 +230,14 @@ export async function reviewHunk(db: DbExecutor, input: ReviewHunkInput): Promis
     await lockAwaitingRun(tx, run.id);
     const [current] = await tx.select().from(refreshHunks).where(eq(refreshHunks.id, row.id)).for("update");
     if (!current) throw new ReviewError(404, `hunk ${row.id} disappeared`);
+    requireVersion(current, input.reviewVersion ?? row.reviewVersion);
     if (current.reviewStatus === "rejected") {
       throw new ReviewError(409, `hunk ${row.id} is already rejected (${current.rejectionReason ?? "no reason"})`);
     }
+    await supersedeReceipt(tx, row.id);
     const [hunk] = await tx
       .update(refreshHunks)
-      .set({ reviewStatus: "rejected", rejectionReason: reason, rejectionNote: note, editedText: null })
+      .set({ reviewVersion: current.reviewVersion + 1, reviewStatus: "rejected", rejectionReason: reason, rejectionNote: note, editedText: null })
       .where(eq(refreshHunks.id, row.id))
       .returning();
     if (!hunk) throw new ReviewError(404, `hunk ${row.id} disappeared`);
@@ -272,7 +296,7 @@ export async function bulkApprove(
     for (const hunkId of targets ?? []) refused.push({ hunkId, reasons: [`hunk is not part of run ${runId}`] });
     if (approved.length) {
       await tx.update(refreshHunks)
-        .set({ reviewStatus: "approved", rejectionReason: null, rejectionNote: null })
+        .set({ reviewVersion: sql`${refreshHunks.reviewVersion} + 1`, reviewStatus: "approved", rejectionReason: null, rejectionNote: null })
         .where(inArray(refreshHunks.id, approved));
       for (const hunkId of approved) {
         await emitEvent(tx, { type: "hunk.reviewed", workspaceId: run.workspaceId, runId, hunkId, status: "approved" });
@@ -345,7 +369,7 @@ export function representativeHunk(rc: ReviewContext, reason: RejectionReason): 
 export async function rejectRun(
   db: DbExecutor,
   runId: string,
-  input: { reason: RejectionReason; note?: string },
+  input: { reason: RejectionReason; note?: string; versions?: Record<string, number> },
 ): Promise<{ rule: ProposedRuleRow; evalCase: EvalCaseRow; rejectedHunkIds: string[] }> {
   if (!isRejectionReason(input.reason)) {
     throw new ReviewError(400, `rejecting a run requires a reason code (${REJECTION_REASONS.join(", ")})`, { reason: input.reason ?? null });
@@ -360,9 +384,12 @@ export async function rejectRun(
 
   return db.transaction(async (tx) => {
     await lockAwaitingRun(tx, run.id);
+    const expected = input.versions ?? Object.fromEntries(rc.hunkRows.map(row => [row.id, row.reviewVersion]));
+    const current = await tx.select().from(refreshHunks).where(eq(refreshHunks.refreshRunId, run.id));
+    for (const row of current) requireVersion(row, expected[row.id] ?? 0);
     const rejected = await tx
       .update(refreshHunks)
-      .set({ reviewStatus: "rejected", rejectionReason: input.reason, rejectionNote: note, editedText: null })
+      .set({ reviewVersion: sql`${refreshHunks.reviewVersion} + 1`, reviewStatus: "rejected", rejectionReason: input.reason, rejectionNote: note, editedText: null })
       .where(and(eq(refreshHunks.refreshRunId, run.id), eq(refreshHunks.reviewStatus, "pending")))
       .returning({ id: refreshHunks.id });
     const { rule, evalCase } = await recordRejection(tx, {

@@ -25,6 +25,7 @@ export interface GscStatus {
   oauthConfigured: boolean;
   /** A refresh token is stored (encrypted). */
   connected: boolean;
+  autoSync: boolean;
   connectionVersion: number;
   retainedLiveRows: number;
   propertyUrl: string | null;
@@ -47,6 +48,7 @@ export async function gscStatus(db: Db, workspaceId: string): Promise<GscStatus>
       id: workspaces.id,
       mode: workspaces.gscMode,
       refresh: workspaces.gscRefreshTokenEnc,
+      autoSync: workspaces.gscAutoSync,
       version: workspaces.gscConnectionVersion,
       propertyUrl: workspaces.gscPropertyUrl,
       tokenExpiresAt: workspaces.gscTokenExpiresAt,
@@ -82,6 +84,7 @@ export async function gscStatus(db: Db, workspaceId: string): Promise<GscStatus>
     label: GSC_MODE_LABELS[ws.mode],
     oauthConfigured: gscOAuthConfigured(),
     connected: ws.refresh !== null,
+    autoSync: ws.autoSync,
     connectionVersion: ws.version,
     retainedLiveRows: Number(counts.find(c => c.source === "live_oauth")?.stored ?? 0) - rowsBySource.live_oauth,
     propertyUrl: ws.propertyUrl,

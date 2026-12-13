@@ -5,7 +5,7 @@
  *    never clear, the job is dead-lettered to `refresh-dead` and the run is failed;
  * 3. a NonRetryableError fails the run immediately and the job completes without a pg-boss retry.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
 import type { EventEnvelope } from "../events/bus.js";
 import { REFRESH_STEPS, type RefreshStepFn } from "../refresh/pipeline.js";
@@ -200,4 +200,25 @@ describe("retries", () => {
     },
     40_000,
   );
+});
+
+it("worker status never mixes jobs from different points in time during a schedule lookup", async () => {
+  const boss = engine.pgBoss!;
+  const workspaceId = fxGuard.workspaceId;
+  const read = boss.getSchedules.bind(boss);
+  // Simulate a late dead letter while the secondary schedule lookup is awaiting another connection.
+  const spy = vi.spyOn(boss, "getSchedules").mockImplementationOnce(async () => {
+    await boss.send(QUEUES.dead, { workspaceId });
+    return read();
+  });
+  try {
+    const status = await engine.status(workspaceId);
+    expect(spy).toHaveBeenCalled();
+    expect(status.deadLetters).toHaveLength(status.queues[QUEUES.dead].queued);
+    const next = await engine.status(workspaceId);
+    expect(next.queues[QUEUES.dead].queued).toBe(1);
+    expect(next.deadLetters).toHaveLength(1);
+  } finally {
+    spy.mockRestore();
+  }
 });

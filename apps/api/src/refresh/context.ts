@@ -82,6 +82,7 @@ export interface RefreshContext {
   siteIndex: SiteIndexEntry[];
   /** Markdown of every crawled page keyed by URL (claim evidence). */
   pageTextByUrl: Record<string, string>;
+  unavailableSources?: Record<string, { at: string; status: number | null }>;
   priority: PriorityBreakdown | null;
   aeoEvidence: AeoPromptEvidence[];
   gsc: GscPageSummary | null;
@@ -136,9 +137,9 @@ export function lockedAnchorsFor(page: Pick<PageRow, "path" | "lockedSections">,
   return uniq([...page.lockedSections, ...fromProfile]);
 }
 
-export function hasEditableContent(page: Pick<PageRow, "path" | "httpStatus" | "lockedSections" | "sections">, profile: BrandProfile | null): boolean {
+export function hasEditableContent(page: Pick<PageRow, "path" | "httpStatus" | "lockedSections" | "sections"> & Partial<Pick<PageRow, "latestFetchFailure">>, profile: BrandProfile | null): boolean {
   const locked = new Set(lockedAnchorsFor(page, profile));
-  return page.httpStatus < 400 && page.sections.some((s) => !locked.has(s.anchor) && s.markdown.trim().length > 0);
+  return !page.latestFetchFailure && page.httpStatus < 400 && page.sections.some((s) => !locked.has(s.anchor) && s.markdown.trim().length > 0);
 }
 
 /** Pinned context remains available for history. A live step honors later retirements too.
@@ -155,6 +156,7 @@ export function applyRetirements(ctx: RefreshContext, current: ActiveBrandProfil
 
 export async function loadStepContext(db: DbExecutor, runId: string): Promise<RefreshContext> {
   const ctx = await loadRefreshContext(db, runId);
+  if (ctx.page.latestFetchFailure || ctx.page.httpStatus >= 400) throw new NonRetryableError("The latest page scan failed. Scan it again before drafting.");
   const step = applyRetirements(ctx, await loadActiveProfile(db, ctx.run.workspaceId));
   // Priority includes a copy of the original search queries. Never use an old ranking
   // after its live snapshot expires, is replaced or the website disconnects.
@@ -208,11 +210,15 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
       sections: pages.sections,
       markdown: pages.markdown,
       httpStatus: pages.httpStatus,
+      latestFetchFailure: pages.latestFetchFailure,
+      lastCrawledAt: pages.lastCrawledAt,
     })
     .from(pages)
     .where(eq(pages.workspaceId, run.workspaceId))
     .orderBy(pages.url);
-  const okPages = allPages.filter((p) => p.httpStatus < 400);
+  const okPages = allPages.filter((p) => p.httpStatus < 400 && !p.latestFetchFailure);
+  const unavailableSources = Object.fromEntries(allPages.filter(p => p.latestFetchFailure || p.httpStatus >= 400)
+    .map(p => [p.url, p.latestFetchFailure ?? { at: p.lastCrawledAt.toISOString(), status: p.httpStatus }]));
 
   const priority = run.priorityBreakdown ?? null;
   const gscSource = priority?.gscSource ?? workspace.gscMode;
@@ -239,10 +245,11 @@ export async function loadRefreshContext(db: DbExecutor, runId: string): Promise
     workspace,
     siteOrigin: new URL(workspace.siteUrl).origin,
     profile,
-    facts,
+    facts: facts.filter(f => Object.hasOwn(pageTextByUrl, f.sourceUrl) && !unavailableSources[f.sourceUrl]),
     corpus,
     siteIndex: okPages.map((p) => ({ url: p.url, title: p.title, pageType: p.pageType })),
     pageTextByUrl,
+    unavailableSources,
     priority,
     aeoEvidence: await loadAeoEvidence(db, run.workspaceId, priority),
     gsc: useSearch ? await loadGscSummary(db, page.id, { workspaceId: run.workspaceId, source: gscSource }) : null,

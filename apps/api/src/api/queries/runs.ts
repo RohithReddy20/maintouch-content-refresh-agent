@@ -10,6 +10,8 @@ import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from "dri
 import pLimit from "p-limit";
 import {
   applyHunks,
+  evidenceContext,
+  type EvidenceContext,
   InvariantReportSchema,
   renderSectionsMarkdown,
   summarizeClaims,
@@ -341,6 +343,8 @@ export async function getRunDetail(db: Db, runId: string) {
         factId: claimVerifications.factId,
         sourceUrl: claimVerifications.sourceUrl,
         sourceCrawledAt: pages.lastCrawledAt,
+        sourceFailure: pages.latestFetchFailure,
+        sourceHttpStatus: pages.httpStatus,
         evidenceSnippet: claimVerifications.evidenceSnippet,
         evidenceVerbatim: claimVerifications.evidenceVerbatim,
         downgradedFrom: claimVerifications.downgradedFrom,
@@ -401,13 +405,20 @@ export async function getRunDetail(db: Db, runId: string) {
   const claimsByHunk = new Map<string, typeof claimRows>();
   for (const c of claimRows) claimsByHunk.set(c.hunkId, [...(claimsByHunk.get(c.hunkId) ?? []), c]);
   const gate = await liveEligibility(db, runId, hunkRows.map((h) => h.id));
+  const contexts = new Map<string, EvidenceContext | null>();
+  const nearby = (url: string | null, quote: string | null) => {
+    if (!quote || !url || run.state !== "awaiting_approval" || !gate.savedPage) return null;
+    const key = JSON.stringify([url, quote]);
+    if (!contexts.has(key)) contexts.set(key, evidenceContext(gate.savedPage(url), quote));
+    return contexts.get(key) ?? null;
+  };
 
   const hunks = hunkRows.map((r, idx) => {
     const stored = claimsByHunk.get(r.id) ?? [];
     // Both queries use the same stable order. Additional warnings exist only during live review.
     const checked = gate.checkedClaims?.get(r.id);
     const claims = r.editedText !== null ? [] : checked ? checked.map((claim, index) => ({
-      sourceCrawledAt: null, factSourceUrl: null, factEvidenceSnippet: null, factCategory: null, factStatement: null, factVerifiedVerbatim: null,
+      sourceCrawledAt: null, sourceFailure: null, sourceHttpStatus: null, factSourceUrl: null, factEvidenceSnippet: null, factCategory: null, factStatement: null, factVerifiedVerbatim: null,
       ...stored[index],
       ...claim,
       id: stored[index]?.id ?? r.id + "-check-" + index,
@@ -443,6 +454,7 @@ export async function getRunDetail(db: Db, runId: string) {
       invariantViolations: r.invariantViolations,
       cannibalization: r.cannibalization,
       reviewStatus: r.reviewStatus,
+      reviewVersion: r.reviewVersion,
       rejectionReason: r.rejectionReason,
       rejectionNote: r.rejectionNote,
       claims: claims.map((c) => ({
@@ -453,6 +465,9 @@ export async function getRunDetail(db: Db, runId: string) {
         factId: c.factId,
         sourceUrl: c.sourceUrl ?? c.factSourceUrl,
         sourceCrawledAt: iso(c.sourceCrawledAt),
+        sourceFailure: run.state !== "awaiting_approval" ? null : c.sourceFailure ??
+          (c.sourceHttpStatus && c.sourceHttpStatus >= 400 ? { at: iso(c.sourceCrawledAt), status: c.sourceHttpStatus } : null),
+        context: shared.retiredFact ? null : nearby(c.sourceUrl ?? c.factSourceUrl, c.evidenceSnippet ?? c.factEvidenceSnippet),
         evidenceSnippet: c.evidenceSnippet ?? (shared.retiredFact ? null : c.factEvidenceSnippet),
         evidenceVerbatim: c.evidenceVerbatim,
         downgradedFrom: c.downgradedFrom,
@@ -477,6 +492,7 @@ export async function getRunDetail(db: Db, runId: string) {
       textDiff: unifiedDiff(r.originalText, effective.proposedText, `${page.path}#${r.anchor} (hunk ${r.ordinal}, ${r.changeType})`),
       section: sectionDiff(page.path, page.sections, effective),
       approvalEligibility: eligibility,
+      exception: gate.exceptions?.get(r.id) ?? null,
       createdAt: iso(r.createdAt),
     };
   });
@@ -530,6 +546,7 @@ export async function getRunDetail(db: Db, runId: string) {
       pageType: page.pageType,
       wordCount: page.wordCount,
       contentHash: page.contentHash,
+      latestFetchFailure: page.latestFetchFailure ?? (page.httpStatus >= 400 ? { at: page.lastCrawledAt.toISOString(), status: page.httpStatus } : null),
       snapshotChangedSinceRun: run.baseContentHash !== null && run.baseContentHash !== page.contentHash,
       locked: page.locked,
       lastCrawledAt: iso(page.lastCrawledAt),

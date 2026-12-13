@@ -207,7 +207,7 @@ export function opsRoutes(deps: AppDeps): Hono {
     ]);
     const weekly = status?.schedules.find((s) => s.queue === QUEUES.weekly && s.key === ws) ?? null;
     const gscSync = status?.schedules.find((s) => s.queue === QUEUES.gscSync && s.key === ws) ?? null;
-    const wantGscSync = workspace.gscMode === "live_oauth" && !!workspace.gscRefreshTokenEnc && !!workspace.gscPropertyUrl;
+    const wantGscSync = !workspace.archivedAt && workspace.gscAutoSync && workspace.gscMode === "live_oauth" && !!workspace.gscRefreshTokenEnc && !!workspace.gscPropertyUrl;
     return c.json({
       workspaceId: ws,
       timezone: "UTC",
@@ -244,7 +244,7 @@ export function opsRoutes(deps: AppDeps): Hono {
       }),
     );
     const active = adapters.find((a) => a.adapterType === workspace.cmsAdapter) ?? null;
-    return c.json({ workspaceId: ws, activeAdapter: workspace.cmsAdapter, ok: active?.ok ?? false, adapters });
+    return c.json({ workspaceId: ws, activeAdapter: workspace.cmsAdapter, ok: active?.ok ?? false, adapters, queueAvailable: !!runningEngine(deps) });
   });
 
   return app;

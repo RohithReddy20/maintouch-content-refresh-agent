@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RUBRIC_DIMENSIONS, type JudgeOutput } from "@maintouch/shared";
 import { closeDb, getDb } from "../db/client.js";
 import { evalCases, evalRuns, evalSuiteRuns } from "../db/schema.js";
+import { getRunDetail } from "../api/queries/runs.js";
 import { rejectRun, reviewHunk } from "../feedback/review.js";
 import { acceptRule } from "../feedback/rules.js";
 import { CTA_ADDITION, hunkIds, reviewDraft, runToApproval } from "../feedback/test-support.js";
@@ -52,7 +53,9 @@ describe("runEvalSuite (all suites)", () => {
     ids = await hunkIds(db, runId);
     const claim = await reviewHunk(db, { runId, hunkId: ids[0]!, action: "reject", reason: "unverified_claim" });
     // The rule takes effect after approval while the run waits to publish.
-    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve" });
+    const review = (await getRunDetail(db, runId)).hunks[0]!.exception!;
+    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve",
+      confirmation: { fingerprint: review.fingerprint, reason: "Reviewed the supporting source in this fixture." } });
     await acceptRule(db, claim.rule!.id);
     claimCaseId = claim.evalCase!.id;
     const voice = await reviewHunk(db, { runId, hunkId: ids[3]!, action: "reject", reason: "off_brand_voice", note: `never "${CTA_ADDITION.slice(0, 21)}"` });
@@ -145,7 +148,9 @@ describe("runEvalSuite invariants on a published run", () => {
     const ids = await hunkIds(db, runId);
     const rejected = await reviewHunk(db, { runId, hunkId: ids[0]!, action: "reject", reason: "unverified_claim" });
     // The reviewer changes their mind and ships the hunk anyway (with the clean date fix); the run goes live.
-    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve" });
+    const review = (await getRunDetail(db, runId)).hunks[0]!.exception!;
+    await reviewHunk(db, { runId, hunkId: ids[0]!, action: "approve",
+      confirmation: { fingerprint: review.fingerprint, reason: "Reviewed the supporting source in this fixture." } });
     await reviewHunk(db, { runId, hunkId: ids[1]!, action: "approve" });
     await transition(db, runId, "awaiting_approval", "publishing", { publishAdapter: "github_pr" });
     await transition(db, runId, "publishing", "published");

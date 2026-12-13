@@ -11,6 +11,7 @@
  * document of a page is its latest publish that has not been rolled back.
  */
 import { randomUUID } from "node:crypto";
+import { archivedWebsite, requireActive } from "../db/activity.js";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { sha256Hex } from "@maintouch/shared";
@@ -113,7 +114,8 @@ export async function handleWebhookDelivery(
     return reject(400, `invalid payload: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`);
   }
   const payload: WebhookPayload = parsed.data;
-  const [ws] = await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, payload.workspaceId));
+  const [ws] = await db.select({ id: workspaces.id, archivedAt: workspaces.archivedAt }).from(workspaces).where(eq(workspaces.id, payload.workspaceId));
+  if (ws?.archivedAt) throw archivedWebsite();
   const workspaceId = ws?.id ?? null;
   const base = { workspaceId, event: payload.event, idempotencyKey: payload.idempotencyKey, payload };
   if (eventHeader !== payload.event || keyHeader !== payload.idempotencyKey) {
@@ -134,6 +136,7 @@ export async function handleWebhookDelivery(
 
   // Dedupe + apply atomically per (idempotency key, event).
   return db.transaction(async (tx) => {
+    await requireActive(tx, workspaceId);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`maintouch:webhook:${payload.idempotencyKey}:${payload.event}`}))`);
     const [original] = await tx
       .select({ id: webhookDeliveries.id })

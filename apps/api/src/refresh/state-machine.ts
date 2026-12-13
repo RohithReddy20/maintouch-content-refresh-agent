@@ -14,8 +14,9 @@ import {
   type PriorityBreakdown,
   type RunState,
 } from "@maintouch/shared";
+import { archivedWebsite } from "../db/activity.js";
 import type * as schema from "../db/schema.js";
-import { brandProfiles, llmCostLedger, pages, refreshRuns, runSteps } from "../db/schema.js";
+import { brandProfiles, llmCostLedger, pages, refreshRuns, runSteps, workspaces } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 
 /** Either the root db handle or a transaction — both share the query-builder surface. */
@@ -107,6 +108,11 @@ export interface CreateRefreshRunInput {
  */
 export async function createRefreshRun(db: DbExecutor, input: CreateRefreshRunInput): Promise<string> {
   return db.transaction(async (tx) => {
+    // Lock the workspace before the page, as the approval path does.
+    const [owner] = await tx.select({ archivedAt: workspaces.archivedAt }).from(workspaces)
+      .where(eq(workspaces.id, input.workspaceId)).for("share");
+    if (!owner) throw new NonRetryableError(`workspace ${input.workspaceId} not found`);
+    if (owner.archivedAt) throw archivedWebsite();
     const [page] = await tx
       .select({ id: pages.id, workspaceId: pages.workspaceId })
       .from(pages)

@@ -5,6 +5,7 @@
  */
 import type { ClaimStatus, ClaimVerification } from "@maintouch/shared";
 import type { DbExecutor } from "../refresh/state-machine.js";
+import type { ExceptionState } from "../feedback/exceptions.js";
 import { loadReviewContext } from "../feedback/context.js";
 import { approvalEligibility, type HunkEligibility } from "../feedback/eligibility.js";
 
@@ -34,11 +35,21 @@ export async function liveEligibility(
   db: DbExecutor,
   runId: string,
   hunkIds: readonly string[],
-): Promise<{ byHunkId: Map<string, HunkEligibility>; checkedClaims?: Map<string, ClaimVerification[]>; error: string | null }> {
+): Promise<{
+  byHunkId: Map<string, HunkEligibility>;
+  checkedClaims?: Map<string, ClaimVerification[]>;
+  exceptions?: Map<string, ExceptionState>;
+  /** Lookup only. Never serialize the full crawl into a run response. */
+  savedPage?: (url: string) => string | undefined;
+  error: string | null;
+}> {
   if (hunkIds.length === 0) return { byHunkId: new Map(), error: null };
   try {
     const rc = await loadReviewContext(db, runId);
-    return { byHunkId: approvalEligibility(rc), checkedClaims: rc.claimsByHunkId, error: null };
+    return {
+      byHunkId: approvalEligibility(rc), checkedClaims: rc.claimsByHunkId, exceptions: rc.exceptions, error: null,
+      savedPage: url => Object.hasOwn(rc.ctx.pageTextByUrl, url) ? rc.ctx.pageTextByUrl[url] : undefined,
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const reason = `eligibility unavailable: ${message}`;

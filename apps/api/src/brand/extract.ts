@@ -362,6 +362,8 @@ export async function extractBrandContext(
     .select({
       id: pages.id,
       lastCrawledAt: pages.lastCrawledAt,
+      latestFetchFailure: pages.latestFetchFailure,
+      httpStatus: pages.httpStatus,
       url: pages.url,
       path: pages.path,
       pageType: pages.pageType,
@@ -376,11 +378,11 @@ export async function extractBrandContext(
   const since = Date.parse(ws.crawlCoverage?.startedAt ?? "") || 0;
   const sources = opts.sourceIds ? opts.sourceIds.slice(0, opts.maxPages ?? 50).map(id => {
     const p = allPages.find(row => row.id === id);
-    if (!p || !p.markdown.trim() || p.lastCrawledAt.getTime() < since) {
+    if (!p || p.latestFetchFailure || p.httpStatus >= 400 || !p.markdown.trim() || p.lastCrawledAt.getTime() < since) {
       throw new Error("A selected source is no longer available. Review the imported pages again.");
     }
     return p;
-  }) : selectBrandSourcePages(allPages, opts.maxPages ?? 50);
+  }) : selectBrandSourcePages(allPages.filter(p => !p.latestFetchFailure && p.httpStatus < 400), opts.maxPages ?? 50);
   if (sources.length === 0) throw new Error("extractBrandContext: no crawled brand source pages — run the crawl first");
   log(`fact extraction over ${sources.length} source pages (of ${allPages.length} crawled)`);
 

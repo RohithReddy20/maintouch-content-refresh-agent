@@ -17,6 +17,7 @@ import type { DbExecutor } from "../refresh/state-machine.js";
 export const EVENT_CHANNEL = "maintouch_events";
 
 export type MaintouchEvent =
+  | { type: "website.activity"; workspaceId: string; archived: boolean; version: number }
   | { type: "run.created"; workspaceId: string; runId: string; pageId: string; trigger: string }
   | { type: "run.state"; workspaceId: string; runId: string; from: RunState; to: RunState; error?: string | null }
   | {

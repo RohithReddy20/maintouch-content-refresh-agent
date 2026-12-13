@@ -368,15 +368,16 @@ describe("refresh → review → publish → rollback", () => {
     const publish = (body: object) => req(`/runs/${runId}/publish`, { method: "POST", body });
     await json(await publish({ previewToken: before.previewToken }), 409);
     await json(await publish({ leaveOutUnfinished: true }), 409);
+    let reviewVersion = 1;
     const change = (editedText: string) => req(`/runs/${runId}/hunks/${hunkIds[1]}/review`, {
-      method: "POST", body: { action: "edit", editedText },
+      method: "POST", body: { action: "edit", editedText, reviewVersion: reviewVersion++ },
     });
     await json(await change("Many marketing teams still rely on manual content audits."));
     // Identical approved diff, but the unsent text in a second tab has changed.
     await json(await publish({ leaveOutUnfinished: true, previewToken: before.previewToken }), 409);
     await json(await change(edited.hunk.editedText));
     await json(await req(`/runs/${runId}/hunks/${hunkIds[1]}/review`, {
-      method: "POST", body: { action: "approve", editedText: edited.hunk.editedText },
+      method: "POST", body: { action: "approve", editedText: edited.hunk.editedText, reviewVersion },
     }));
   });
 
