@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PriorityBreakdown } from "@maintouch/shared";
-import { ACTIVE_RUN_STATES, selectCandidates, type Ranked } from "./prioritize.js";
+import { ACTIVE_RUN_STATES, isEditorialDetail, selectCandidates, type Ranked } from "./prioritize.js";
 
 function ranked(url: string, score: number, exclusionReasons: string[] = []): Ranked {
   const breakdown: PriorityBreakdown = {
-    gscDecay: 0,
+    gscDecay: score,
     strikingDistance: 0,
     aeoGap: 0,
     staleness: 0,
@@ -23,6 +23,21 @@ const C = "https://maintouch.com/blogs/profound-alternatives";
 const D = "https://maintouch.com/blogs/geo-vs-seo-difference-why-it-matters";
 const E = "https://maintouch.com/blogs/aeo-vs-seo-guide";
 const F = "https://maintouch.com/blogs/sitemap-seo-explained";
+
+describe("editorial refresh candidates", () => {
+  it("includes articles, guides, and research reports, excluding core and collection pages", () => {
+    expect(isEditorialDetail({ pageType: "blog", path: "/how-to-brew" })).toBe(true);
+    expect(isEditorialDetail({ pageType: "resource", path: "/docs/setup" })).toBe(true);
+    expect(isEditorialDetail({ pageType: "other", path: "/guides/old-import" })).toBe(true);
+    expect(isEditorialDetail({ pageType: "other", path: "/products/roaster" })).toBe(false);
+    expect(isEditorialDetail({ pageType: "research", path: "/research/roasting" })).toBe(true);
+    for (const path of ["/research", "/research/", "/docs/index.html", "/blog/category/coffee", "/articles/page/2"]) {
+      expect(isEditorialDetail({ pageType: "research", path })).toBe(false);
+    }
+    expect(isEditorialDetail({ pageType: "platform", path: "/products/roaster" })).toBe(false);
+    expect(isEditorialDetail({ pageType: "legal", path: "/legal/terms" })).toBe(false);
+  });
+});
 
 describe("selectCandidates", () => {
   it("never selects two pages from the same cannibalization cluster and records why", () => {
@@ -82,4 +97,15 @@ describe("run lock states", () => {
     expect(b.breakdown.excluded).toBe(true);
     expect(b.breakdown.exclusionReasons).toContain(`cannibalization_cluster_in_flight:${A}`);
   });
+});
+
+it("keeps age-only and zero-score pages available manually without filling an automatic batch", () => {
+  const old = ranked("old", 0.15);
+  old.breakdown.staleness = 1;
+  old.breakdown.gscDecay = 0;
+  const input = [old, ranked("fresh", 0)];
+  const auto = selectCandidates(input, [], 3);
+  expect(auto.selected).toEqual([]);
+  expect(auto.ranked.every((r) => r.breakdown.exclusionReasons.includes("insufficient_evidence"))).toBe(true);
+  expect(selectCandidates(input, [], 0).ranked.every((r) => !r.breakdown.excluded)).toBe(true);
 });

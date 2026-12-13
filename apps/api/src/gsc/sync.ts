@@ -13,21 +13,23 @@
  * - A 401 from the API forces one token refresh and one retry; credential failures are recorded in
  *   gsc_last_error (health shows them), other failures as `sync_failed`.
  */
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { urlKey } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
 import { gscMetrics, pages, workspaces } from "../db/schema.js";
 import { emitEvent } from "../events/bus.js";
 import { GscApiError, querySearchAnalytics, type GscApiRow, type GscClientOptions } from "./client.js";
-import { weekStarts } from "./fixture.js";
-import { GscError, getValidAccessToken, recordGscFailure, type GscOAuthOptions } from "./oauth.js";
+import { GSC_DATA_LAG_DAYS, weekStarts } from "./windows.js";
+import { connectionChanged, GscError, getValidAccessToken, recordGscFailure, type GscOAuthOptions } from "./oauth.js";
 
 export const DEFAULT_SYNC_WEEKS = 16;
 /** Days of Search Console reporting lag excluded from the window. */
-export const GSC_DATA_LAG_DAYS = 3;
+export { GSC_DATA_LAG_DAYS } from "./windows.js";
 const DAY_MS = 86_400_000;
 
 export interface SyncLiveGscOptions extends GscOAuthOptions {
+  expectedVersion?: number;
   weeks?: number;
   now?: Date;
   api?: GscClientOptions;
@@ -119,13 +121,16 @@ export function aggregateWeekly(
 export async function syncLiveGsc(db: Db, workspaceId: string, opts: SyncLiveGscOptions = {}): Promise<SyncLiveGscResult> {
   const now = opts.now ?? new Date();
   const [ws] = await db
-    .select({ id: workspaces.id, siteUrl: workspaces.siteUrl, propertyUrl: workspaces.gscPropertyUrl })
+    .select({ id: workspaces.id, siteUrl: workspaces.siteUrl, propertyUrl: workspaces.gscPropertyUrl,
+      version: workspaces.gscConnectionVersion, connected: sql<boolean>`${workspaces.gscRefreshTokenEnc} is not null` })
     .from(workspaces)
     .where(eq(workspaces.id, workspaceId));
   if (!ws) throw new GscError("workspace_not_found", `workspace ${workspaceId} not found`, 404);
+  if (opts.expectedVersion !== undefined && opts.expectedVersion !== ws.version) throw connectionChanged();
+  if (!ws.connected) throw new GscError("token_missing", "Connect this website to Search Console before syncing.", 409);
   if (!ws.propertyUrl) {
     const msg = `no Search Console property selected for ${ws.siteUrl}; reconnect with an account that has access to it`;
-    await recordGscFailure(db, workspaceId, "no_property", msg);
+    await recordGscFailure(db, workspaceId, ws.version, "no_property", msg);
     throw new GscError("no_property", msg, 409);
   }
   const property = ws.propertyUrl;
@@ -145,18 +150,18 @@ export async function syncLiveGsc(db: Db, workspaceId: string, opts: SyncLiveGsc
 
   let apiRows: GscApiRow[];
   try {
-    const token = await getValidAccessToken(db, workspaceId, opts);
+    const token = await getValidAccessToken(db, workspaceId, { ...opts, expectedVersion: ws.version });
     try {
       apiRows = await fetchRows(token);
     } catch (err) {
       if (!(err instanceof GscApiError && err.status === 401)) throw err;
       // Access token rejected before its recorded expiry (revoked / rotated): refresh once and retry.
-      apiRows = await fetchRows(await getValidAccessToken(db, workspaceId, { ...opts, forceRefresh: true }));
+      apiRows = await fetchRows(await getValidAccessToken(db, workspaceId, { ...opts, expectedVersion: ws.version, forceRefresh: true }));
     }
   } catch (err) {
     if (err instanceof GscApiError) {
       const code = err.status === 401 || err.status === 403 ? "unauthorized" : "sync_failed";
-      await recordGscFailure(db, workspaceId, code, `${err.message}${code === "unauthorized" ? ` (property ${property})` : ""}`);
+      await recordGscFailure(db, workspaceId, ws.version, code, `${err.message}${code === "unauthorized" ? ` (property ${property})` : ""}`);
       throw new GscError(code, err.message, err.status === 403 ? 403 : 502, err.retryable);
     }
     throw err; // GscError from getValidAccessToken is already recorded
@@ -166,13 +171,22 @@ export async function syncLiveGsc(db: Db, workspaceId: string, opts: SyncLiveGsc
   const known = new Map(pageRows.map((p) => [urlKey(p.url, p.url), p]));
   const { weekly, ignoredRows, ignoredUrls } = aggregateWeekly(apiRows, known, new Set(grid));
 
+  const batchId = randomUUID();
   await db.transaction(async (tx) => {
+    // Don't let a slow response replace a newer snapshot or follow a property switch.
+    const [current] = await tx.select({ version: workspaces.gscConnectionVersion, property: workspaces.gscPropertyUrl, synced: workspaces.gscLastSyncAt })
+      .from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
+    if (current?.version !== ws.version) throw connectionChanged();
+    if (current.property !== property || (current.synced && current.synced > now)) {
+      throw new GscError("sync_failed", "Search property or snapshot changed during sync. Run it again.", 409);
+    }
     for (let i = 0; i < weekly.length; i += 1000) {
       await tx
         .insert(gscMetrics)
         .values(
           weekly.slice(i, i + 1000).map((w) => ({
             workspaceId,
+            batchId,
             pageId: w.pageId,
             url: w.url,
             query: w.query,
@@ -187,6 +201,7 @@ export async function syncLiveGsc(db: Db, workspaceId: string, opts: SyncLiveGsc
         .onConflictDoUpdate({
           target: [gscMetrics.pageId, gscMetrics.query, gscMetrics.date, gscMetrics.source],
           set: {
+            batchId: sql`excluded.batch_id`,
             url: sql`excluded.url`,
             clicks: sql`excluded.clicks`,
             impressions: sql`excluded.impressions`,
@@ -195,7 +210,7 @@ export async function syncLiveGsc(db: Db, workspaceId: string, opts: SyncLiveGsc
           },
         });
     }
-    await tx.update(workspaces).set({ gscLastSyncAt: now, gscLastError: null, updatedAt: now }).where(eq(workspaces.id, workspaceId));
+    await tx.update(workspaces).set({ gscBatchId: batchId, gscLastSyncAt: now, gscLastError: null, updatedAt: now }).where(eq(workspaces.id, workspaceId));
     await emitEvent(tx, { type: "health", workspaceId, alertIds: [`gsc_sync_stale:${workspaceId}`, `gsc_token_expired:${workspaceId}`] });
   });
 

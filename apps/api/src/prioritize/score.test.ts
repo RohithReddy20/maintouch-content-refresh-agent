@@ -107,7 +107,7 @@ describe("computeStaleness", () => {
     expect(current.staleYear).toBeNull();
   });
   it("uses a moderate default when no date is known", () => {
-    expect(computeStaleness({ title: "x", h1: "x" }, now)).toEqual({ score: 0.25, ageDays: null, staleYear: null });
+    expect(computeStaleness({ title: "x", h1: "x" }, now)).toEqual({ score: 0, ageDays: null, staleYear: null });
   });
 });
 
@@ -127,6 +127,7 @@ describe("scoreCandidate", () => {
     expect(b.aeoGap).toBeCloseTo(0.3, 4);
     expect(b.total).toBeCloseTo(0.35 * 0.5 + 0.2 * 0.4 + 0.3 * 0.3 + 0.15 * 0.2, 4);
     expect(b.excluded).toBe(false);
+    expect(scoreCandidate({ gsc: { ...gsc, decay: 0, ctrDrop: 0.5 }, aeoMatches: [], staleness: 0 }).declineMetric).toBe("adjusted_ctr");
     expect(b.matchedAeoPrompts).toHaveLength(1);
     expect(b.strikingQueries).toEqual(gsc.strikingQueries);
   });

@@ -2,9 +2,12 @@
  * Site-level findings: offer-copy contradictions and cannibalization clusters.
  * Pure detection tests use verbatim maintouch.com lines (crawled Dec 2026); DB tests use throwaway workspaces only.
  */
+import { randomUUID } from "node:crypto";
+import { testApp, json } from "../routes/test-helpers.js";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
-import { brandFacts, brandProfiles, gscMetrics, refreshRuns, runSteps } from "../db/schema.js";
+import { pages, brandFacts, brandProfiles, gscMetrics, refreshRuns, runSteps, workspaces } from "../db/schema.js";
 import { cleanupFixture, fixtureProfile, fixtureSite } from "../refresh/test-fixtures.js";
 import {
   analyzeOfferCopy,
@@ -265,9 +268,36 @@ describe("findOfferCopyContradictions (Postgres, synthetic workspace)", () => {
     expect(f.pricing.evidence.find((e) => e.source === "brand_fact")!.factId).toMatch(/^[0-9a-f-]{36}$/);
     expect(f.decision).toBe("keep_offer_copy_locked");
     expect(f.routeTo).toBe("pricing_owner");
-    expect(f.recommendation).toMatch(/keep pricing\/offer copy locked/);
-    expect(f.recommendation).toMatch(/ONE site-level fix to the pricing owner/);
-    expect(f.summary).toMatch(/^8 of 12 blog pages advertise brand offers that \/pricing does not/);
+    expect(f.recommendation).toMatch(/pricing owner/);
+    expect(f.summary).toMatch(/^8 of 12 blog pages have offers to check against \/pricing/);
+    expect(f.reviews?.map(row => row.url).sort()).toEqual(f.affectedUrls);
+  });
+
+  it("records owner decisions separately and reopens them if the evidence changes", async () => {
+    const app = testApp(db);
+    const read = async () => (await findOfferCopyContradictions(db, ws.workspaceId))!.reviews!.find(p => p.url === ws.urlOf("/blogs/trial"))!;
+    const row = await read();
+    expect(row.excerpts).toContainEqual(expect.objectContaining({ offer: "14 days", reference: ["5 days"] }));
+    const body = { pageId: row.pageId, decision: "valid", evidenceHash: row.evidenceHash, previousId: null, note: "Seasonal campaign" };
+    const save = (data: object) => app.request(`/api/workspaces/${ws.workspaceId}/brand/offers`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
+    });
+    await json(await save({ ...body, note: " " }), 400);
+    await json(await save({ ...body, pageId: randomUUID() }), 404);
+    const { id } = await json<{ id: string }>(await save(body), 201);
+    await json(await save(body), 409);
+    expect((await read()).latest).toMatchObject({ current: true, decision: "valid", id });
+    const [prior] = await db.select().from(pages).where(eq(pages.id, ws.pageIds["/pricing"]!));
+    try {
+      await db.update(pages).set({ markdown: prior!.markdown + " Updated plans." }).where(eq(pages.id, prior!.id));
+      const changed = await read();
+      expect(changed.latest?.current).toBe(false);
+      await json(await save({ ...body, previousId: id }), 409);
+      await json(await save({ ...body, evidenceHash: changed.evidenceHash, previousId: id, decision: "unresolved" }), 201);
+      expect((await read()).latest).toMatchObject({ current: true, decision: "unresolved" });
+    } finally {
+      await db.update(pages).set({ markdown: prior!.markdown }).where(eq(pages.id, prior!.id));
+    }
   });
 });
 
@@ -325,12 +355,12 @@ describe("findCannibalizationClusters (Postgres, synthetic drafting outputs)", (
     const run4 = await insertRun("/blogs/email-basics", { state: "failed", error: "draft failed" });
     await drafting(run4, [conflict("email", u("/blogs/seo-funnel"), "block")], new Date("2026-12-02T10:00:00Z"), "failed");
 
-    // GSC data decides the page to keep.
+    // Deliberately give a later page more sample clicks.
     await db.insert(gscMetrics).values(
       [
         ["/blogs/schema-citations", 120],
         ["/blogs/structured-data-guide", 40],
-        ["/blogs/schema-search", 10],
+        ["/blogs/schema-search", 1000],
       ].map(([path, clicks]) => ({
         workspaceId: ws.workspaceId,
         pageId: ws.pageIds[path as string]!,
@@ -362,9 +392,10 @@ describe("findCannibalizationClusters (Postgres, synthetic drafting outputs)", (
     expect(schema.sharedHeadings).toContain("structured data for ai search citations");
     expect(schema.runIds).toHaveLength(1);
     expect(schema.primaryUrl).toBe(u("/blogs/schema-citations"));
-    expect(schema.primaryBasis).toMatch(/most GSC clicks .*fixture_replay/);
-    expect(schema.recommendation).toMatch(/Consolidate: keep \/blogs\/schema-citations as the canonical page/);
-    expect(schema.recommendation).toMatch(/301-redirect/);
+    expect(schema.primaryBasis).toMatch(/alphabetically/);
+    expect(schema.observedQueries).toEqual([]);
+    expect(schema.recommendation).toContain("Compare the reader");
+    expect(schema.recommendation).not.toMatch(/canonical|redirect|consolidate/i);
 
     // Title overlap between blog pages (dates / brand suffix ignored); platform pages are out of scope.
     const funnel = clusters[1]!;
@@ -376,6 +407,27 @@ describe("findCannibalizationClusters (Postgres, synthetic drafting outputs)", (
     const all = clusters.flatMap((c) => c.urls);
     expect(all).not.toContain(u("/blogs/email-basics"));
     expect(all).not.toContain(u("/blogs/acme-vs-rival"));
+  });
+
+  it("counts a shared search query only within one fresh, accepted Search Console sync", async () => {
+    const batchId = randomUUID();
+    const workspaceId = ws.workspaceId;
+    const paths = ["/blogs/schema-citations", "/blogs/schema-search", "/blogs/structured-data-guide"];
+    await db.insert(gscMetrics).values(paths.map((path, i) => ({
+      workspaceId, pageId: ws.pageIds[path]!, url: ws.urlOf(path), query: "schema basics",
+      date: "2026-11-23", clicks: 1, impressions: 20, ctr: 0.05, position: 6,
+      source: "live_oauth" as const, batchId: i === 2 ? randomUUID() : batchId,
+    })));
+    const where = eq(workspaces.id, workspaceId);
+    const observed = async () => (await findCannibalizationClusters(db, workspaceId))[0]!.observedQueries;
+    try {
+      await db.update(workspaces).set({ gscMode: "live_oauth", gscLastSyncAt: new Date(), gscBatchId: batchId }).where(where);
+      expect(await observed()).toEqual([{ query: "schema basics", urls: paths.slice(0, 2).map(p => ws.urlOf(p)) }]);
+      await db.update(workspaces).set({ gscLastSyncAt: new Date(Date.now() - 8 * 86_400_000) }).where(where);
+      expect(await observed()).toEqual([]);
+    } finally {
+      await db.update(workspaces).set({ gscMode: "fixture_replay", gscLastSyncAt: null, gscBatchId: null }).where(where);
+    }
   });
 
   it("topicPhrase strips dates, brand suffixes and the brand name", () => {

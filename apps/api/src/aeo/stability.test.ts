@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AeoProbeObservation } from "@maintouch/shared";
-import { computeStability, nonCompetitorCategory, summarizeProbeRows, type ProbeRowLite } from "./stability.js";
+import { hasRepeatedSamples, computeStability, nonCompetitorCategory, summarizeProbeRows, type ProbeRowLite } from "./stability.js";
 
 function obs(partial: Partial<AeoProbeObservation> = {}): AeoProbeObservation {
   return {
@@ -116,6 +116,14 @@ describe("non-competitor filter (M1 eval §7)", () => {
     expect(nonCompetitorCategory("Ahrefs Brand Radar")).toBeNull();
   });
 
+  it("honors the site's actual competitive set and retains non-Latin names", () => {
+    const samples = [row({ promptId: "p1", engineSlot: "a", runIndex: 1,
+      observation: obs({ competitorsMentioned: ["GitHub", "谷歌", "百度", "G2", "Own Co"] }) })];
+    const summary = summarizeProbeRows("site", samples, [{ id: "p1", text: "t", intent: "i", topic: "x" }], 5, { knownCompetitors: ["GitHub", "Own Co"], ownBrandNames: ["Own Co"] });
+    expect(summary.topCompetitors.map(({ name }) => name).sort()).toEqual(["GitHub", "谷歌", "百度"].sort());
+    expect(summary.excludedNonCompetitors.map(({ name }) => name).sort()).toEqual(["G2", "Own Co"]);
+  });
+
   it("keeps only competing vendors in topCompetitors and reports the excluded names with categories", () => {
     const rows = [
       row({ promptId: "p1", engineSlot: "engine_a", runIndex: 1, observation: obs({ competitorsMentioned: ["Profound", "GA4", "G2", "Otterly.AI"] }) }),
@@ -136,4 +144,15 @@ describe("non-competitor filter (M1 eval §7)", () => {
       Capterra: "review_site",
     });
   });
+});
+
+it("keeps single answers, failures and mixed models exploratory", () => {
+  const a = row({ promptId: "p", engineSlot: "a", runIndex: 0 });
+  const b = { ...a, runIndex: 1 };
+  expect(hasRepeatedSamples([a], ["a"])).toBe(false);
+  expect(hasRepeatedSamples([a, b], ["a", "b"])).toBe(false);
+  expect(hasRepeatedSamples([a, { ...b, status: "error" }], ["a"])).toBe(false);
+  expect(hasRepeatedSamples([a, { ...b, model: "different" }], ["a"])).toBe(false);
+  expect(hasRepeatedSamples([a, { ...b, fallbackFrom: "first" }], ["a"])).toBe(false);
+  expect(hasRepeatedSamples([a, b], ["a"])).toBe(true);
 });

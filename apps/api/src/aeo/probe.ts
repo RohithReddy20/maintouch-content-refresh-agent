@@ -1,20 +1,20 @@
-import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import pLimit from "p-limit";
 import { z } from "zod";
 import type { AeoProbeObservation } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
-import { aeoProbeRuns } from "../db/schema.js";
+import { aeoProbeRuns, aeoPrompts } from "../db/schema.js";
 import type { AnswerEngine, AnswerEngineResult, LlmProvider } from "../llm/types.js";
 import { emptyObservation, mergeCompetitors, observeAnswer, type BrandIdentity } from "./observe.js";
 import { loadActivePrompts, loadBrandContext } from "./prompts.js";
 
 /**
  * Neutral instruction prepended to every probe. Identical for all prompts, engines and runs, and free of any
- * brand bias; it only asks the engine to name vendors and give URLs so mentions/citations are observable.
+ * brand bias. Ask for relevant sources without steering general questions toward product recommendations.
  */
 export const AEO_PROBE_INSTRUCTION =
-  "Answer as a helpful assistant. When you recommend tools or vendors, name them and include their website URLs or sources where relevant.";
+  "Answer the question directly. Where relevant, name specific sources or recommendations and include their website URLs.";
 
 export function buildProbeMessage(promptText: string): string {
   return `${AEO_PROBE_INSTRUCTION}\n\n${promptText}`;
@@ -23,6 +23,8 @@ export function buildProbeMessage(promptText: string): string {
 export interface RunAeoProbesOptions {
   /** Samples per prompt × engine (default 3). */
   runsPerPrompt?: number;
+  /** Freeze the prompt set of an explicitly queued batch, even after another prompt set becomes active. */
+  promptIds?: string[];
   /** Max concurrent engine calls across the whole sweep (default 5). */
   concurrency?: number;
   /** When given, one structured call per prompt extracts named vendors from that prompt's answers. */
@@ -65,6 +67,16 @@ interface ProbeTask {
 }
 
 const comboKey = (promptId: string, slot: string, runIndex: number): string => `${promptId}|${slot}|${runIndex}`;
+
+/** A missing sample keeps its ledger ID even when the worker dies between a model call and saving its answer. */
+function probeId(batchId: string, promptId: string, slot: string, runIndex: number): string {
+  const bytes = createHash("sha1").update(Buffer.from(batchId.replaceAll("-", ""), "hex"))
+    .update(JSON.stringify([promptId, slot, runIndex])).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 interface FailureDetails {
   engine: string;
@@ -122,14 +134,19 @@ export async function runAeoProbes(
   opts: RunAeoProbesOptions = {},
 ): Promise<RunAeoProbesResult> {
   const runsPerPrompt = opts.runsPerPrompt ?? 3;
-  const limit = pLimit(opts.concurrency ?? 5);
+  const limit = pLimit({ concurrency: opts.concurrency ?? 5, rejectOnClear: true });
   const log = opts.log ?? (() => {});
   if (engines.length === 0) throw new Error("runAeoProbes: no answer engines");
   const slots = engines.map((e) => e.slot);
   if (new Set(slots).size !== slots.length) throw new Error(`runAeoProbes: duplicate engine slots ${slots.join(",")}`);
 
   const { identity, competitors } = await loadBrandContext(db, workspaceId);
-  const prompts = await loadActivePrompts(db, workspaceId);
+  const prompts = opts.promptIds
+    ? await db.select({ id: aeoPrompts.id, text: aeoPrompts.text }).from(aeoPrompts)
+        .where(and(eq(aeoPrompts.workspaceId, workspaceId), inArray(aeoPrompts.id, opts.promptIds)))
+        .orderBy(asc(aeoPrompts.createdAt), asc(aeoPrompts.id))
+    : await loadActivePrompts(db, workspaceId);
+  if (opts.promptIds && prompts.length !== opts.promptIds.length) throw new Error("A question selected for this batch no longer exists.");
   if (prompts.length === 0) throw new Error("runAeoProbes: no active AEO prompts — run generateAeoPrompts first");
 
   const batchId = opts.resumeBatchId ?? randomUUID();
@@ -163,7 +180,7 @@ export async function runAeoProbes(
           skipped++;
           continue;
         }
-        tasks.push({ promptId: p.id, promptText: p.text, engine, runIndex, rowId: prev?.id ?? randomUUID() });
+        tasks.push({ promptId: p.id, promptText: p.text, engine, runIndex, rowId: prev?.id ?? probeId(batchId, p.id, engine.slot, runIndex) });
       }
     }
   }
@@ -263,7 +280,17 @@ export async function runAeoProbes(
     );
   };
 
-  await Promise.all(tasks.map((t) => limit(() => runOne(t))));
+  // Finish any already-started calls before pg-boss can retry a database failure.
+  const outcomes = await Promise.allSettled(tasks.map((task) => limit(async () => {
+    try {
+      await runOne(task);
+    } catch (err) {
+      // Engine failures are persisted as samples. A storage error means further paid answers could be lost.
+      limit.clearQueue();
+      throw err;
+    }
+  })));
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   const result: RunAeoProbesResult = { batchId, total, ok, errors, skipped, costUsd: Number(costUsd.toFixed(6)) };
   if (opts.llm) {

@@ -1,13 +1,14 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AeoProbeObservation, AeoStability } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
-import { aeoProbeRuns, aeoPrompts, brandProfiles } from "../db/schema.js";
+import { aeoProbeRuns, aeoPrompts, brandProfiles, llmCostLedger } from "../db/schema.js";
 
 /** The subset of an `aeo_probe_runs` row needed for aggregation. */
 export interface ProbeRowLite {
   promptId: string;
   engineSlot: string;
   engine: string;
+  model?: string;
   runIndex: number;
   status: "ok" | "error";
   brandMentioned: boolean;
@@ -15,6 +16,8 @@ export interface ProbeRowLite {
   observation: AeoProbeObservation;
   costUsd: number;
   costIsEstimate: boolean;
+  /** A resumed sample can contain both estimated and provider-reported charges in its ledger. */
+  estimatedCostUsd?: number;
   inputTokens: number;
   outputTokens: number;
   latencyMs: number;
@@ -68,7 +71,7 @@ const NON_COMPETITORS: Record<Exclude<NonCompetitorCategory, "own_brand">, strin
   infrastructure_or_automation: ["cloudflare", "zapier", "make", "n8n", "apache airflow", "airflow", "cursor", "serpapi", "github"],
 };
 
-const competitorKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const competitorKey = (name: string): string => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 const NON_COMPETITOR_INDEX = new Map<string, NonCompetitorCategory>(
   Object.entries(NON_COMPETITORS).flatMap(([cat, names]) => names.map((n) => [competitorKey(n), cat as NonCompetitorCategory])),
@@ -82,7 +85,18 @@ export function nonCompetitorCategory(name: string, ownBrandNames: string[] = []
   return NON_COMPETITOR_INDEX.get(key) ?? null;
 }
 
+/** Repeated, successful answers from the same model in every slot. */
+export function hasRepeatedSamples(rows: ProbeRowLite[], slots: string[]) {
+  return slots.length > 0 && slots.every(slot => {
+    const samples = rows.filter(r => r.engineSlot === slot);
+    return samples.every(r => r.status === "ok" && !r.fallbackFrom)
+      && new Set(samples.map(r => r.runIndex)).size >= 2
+      && new Set(samples.map(r => JSON.stringify([r.engine, r.model]))).size === 1;
+  });
+}
+
 export interface AeoPromptSummary {
+  repeated: boolean;
   promptId: string;
   text: string;
   intent: string;
@@ -135,6 +149,7 @@ export interface AeoSummary {
   /** Exact engine strings used across the batch (from successful and fallback runs). */
   enginesUsed: string[];
   topCitedDomains: CountedItem[];
+  competitorOverlap: { name: string; together: number; withoutBrand: number }[];
   /** Competing vendors only (non-competitors filtered out, see nonCompetitorCategory). */
   topCompetitors: CountedItem[];
   /** Names the extractor returned that are not competitors (analytics, review sites, AI engines, own brand, …). */
@@ -213,11 +228,16 @@ export function summarizeProbeRows(
   rows: ProbeRowLite[],
   prompts: PromptLite[],
   topN = 5,
-  opts: { ownBrandNames?: string[] } = {},
+  opts: { ownBrandNames?: string[]; knownCompetitors?: string[] } = {},
 ): AeoSummary {
   const ownBrandNames = opts.ownBrandNames ?? [];
-  const competitorsOnly = (names: string[]) => names.filter((n) => nonCompetitorCategory(n, ownBrandNames) === null);
-  const nonCompetitorsOnly = (names: string[]) => names.filter((n) => nonCompetitorCategory(n, ownBrandNames) !== null);
+  const known = new Set((opts.knownCompetitors ?? []).map(competitorKey));
+  const categoryOf = (name: string) => {
+    const category = nonCompetitorCategory(name, ownBrandNames);
+    return category !== "own_brand" && known.has(competitorKey(name)) ? null : category;
+  };
+  const competitorsOnly = (names: string[]) => names.filter((n) => categoryOf(n) === null);
+  const nonCompetitorsOnly = (names: string[]) => names.filter((n) => categoryOf(n) !== null);
   const stability = computeStability(rows);
   const byPrompt = new Map<string, ProbeRowLite[]>();
   for (const r of rows) {
@@ -225,6 +245,7 @@ export function summarizeProbeRows(
     list.push(r);
     byPrompt.set(r.promptId, list);
   }
+  const slots = [...new Set(rows.map((r) => r.engineSlot))].sort();
   const promptSummaries: AeoPromptSummary[] = prompts
     .filter((p) => byPrompt.has(p.id))
     .map((p) => {
@@ -233,6 +254,7 @@ export function summarizeProbeRows(
       const mentions = ok.filter((r) => r.brandMentioned).length;
       const cited = ok.filter((r) => r.brandCited).length;
       return {
+        repeated: hasRepeatedSamples(list, slots),
         promptId: p.id,
         text: p.text,
         intent: p.intent,
@@ -255,7 +277,6 @@ export function summarizeProbeRows(
       };
     });
 
-  const slots = [...new Set(rows.map((r) => r.engineSlot))].sort();
   const engineSlots: AeoEngineSlotSummary[] = slots.map((slot) => {
     const list = rows.filter((r) => r.engineSlot === slot);
     const ok = list.filter((r) => r.status === "ok");
@@ -275,8 +296,9 @@ export function summarizeProbeRows(
   const ok = rows.filter((r) => r.status === "ok");
   const mentions = ok.filter((r) => r.brandMentioned).length;
   const cited = ok.filter((r) => r.brandCited).length;
-  const estimatedUsd = rows.filter((r) => r.costIsEstimate).reduce((s, r) => s + r.costUsd, 0);
-  const reportedUsd = rows.filter((r) => !r.costIsEstimate).reduce((s, r) => s + r.costUsd, 0);
+  const estimatedUsd = rows.reduce((s, r) => s + (r.estimatedCostUsd ?? (r.costIsEstimate ? r.costUsd : 0)), 0);
+  const topCompetitors = countPerRun(ok.map((r) => competitorsOnly(r.observation.competitorsMentioned)), 10);
+  const reportedUsd = rows.reduce((s, r) => s + r.costUsd, 0) - estimatedUsd;
 
   return {
     batchId,
@@ -293,10 +315,15 @@ export function summarizeProbeRows(
     engineSlots,
     enginesUsed: rankedEngines(rows),
     topCitedDomains: countPerRun(ok.map((r) => r.observation.citedDomains), 10),
-    topCompetitors: countPerRun(ok.map((r) => competitorsOnly(r.observation.competitorsMentioned)), 10),
+    topCompetitors,
+    competitorOverlap: topCompetitors.map(({ name, runs }) => {
+      const together = ok.filter(r => r.brandMentioned &&
+        r.observation.competitorsMentioned.some(n => competitorKey(n) === competitorKey(name))).length;
+      return { name, together, withoutBrand: runs - together };
+    }),
     excludedNonCompetitors: countPerRun(ok.map((r) => nonCompetitorsOnly(r.observation.competitorsMentioned)), 20).map((c) => ({
       ...c,
-      category: nonCompetitorCategory(c.name, ownBrandNames) ?? "community_or_media",
+      category: categoryOf(c.name) ?? "community_or_media",
     })),
     cost: {
       totalUsd: usd(estimatedUsd + reportedUsd),
@@ -314,12 +341,14 @@ export function summarizeProbeRows(
 /* DB loaders                                                          */
 /* ------------------------------------------------------------------ */
 
-async function loadBatchRows(db: Db, batchId: string): Promise<ProbeRowLite[]> {
+async function loadBatchRows(db: Db, batchId: string, workspaceId?: string) {
   return db
     .select({
+      id: aeoProbeRuns.id,
       promptId: aeoProbeRuns.promptId,
       engineSlot: aeoProbeRuns.engineSlot,
       engine: aeoProbeRuns.engine,
+      model: aeoProbeRuns.model,
       runIndex: aeoProbeRuns.runIndex,
       status: aeoProbeRuns.status,
       brandMentioned: aeoProbeRuns.brandMentioned,
@@ -333,7 +362,7 @@ async function loadBatchRows(db: Db, batchId: string): Promise<ProbeRowLite[]> {
       fallbackFrom: aeoProbeRuns.fallbackFrom,
     })
     .from(aeoProbeRuns)
-    .where(eq(aeoProbeRuns.batchId, batchId))
+    .where(and(eq(aeoProbeRuns.batchId, batchId), workspaceId ? eq(aeoProbeRuns.workspaceId, workspaceId) : undefined))
     .orderBy(asc(aeoProbeRuns.promptId), asc(aeoProbeRuns.engineSlot), asc(aeoProbeRuns.runIndex));
 }
 
@@ -343,14 +372,37 @@ export async function aeoStability(db: Db, batchId: string): Promise<AeoStabilit
 }
 
 /** Per-prompt + overall mention/citation rates, top cited domains & competitors, engines and costs for one batch. */
-export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
-  const rows = await loadBatchRows(db, batchId);
-  const [batchRow] = await db
+export async function aeoSummary(db: Db, batchId: string, workspaceId?: string): Promise<AeoSummary> {
+  const [samples, costs] = await Promise.all([
+    loadBatchRows(db, batchId, workspaceId),
+    db.select({
+      id: aeoProbeRuns.id,
+      costUsd: sql<number>`sum(${llmCostLedger.costUsd})::float8`,
+      estimated: sql<number>`coalesce(sum(${llmCostLedger.costUsd}) filter (where ${llmCostLedger.costIsEstimate}), 0)::float8`,
+      inputTokens: sql<number>`sum(${llmCostLedger.inputTokens})::float8`,
+      outputTokens: sql<number>`sum(${llmCostLedger.outputTokens})::float8`,
+      anySuccess: sql<boolean>`bool_or(${llmCostLedger.success})`,
+    }).from(llmCostLedger)
+      .innerJoin(aeoProbeRuns, and(eq(aeoProbeRuns.id, llmCostLedger.aeoProbeRunId), eq(aeoProbeRuns.workspaceId, llmCostLedger.workspaceId)))
+      .where(and(eq(aeoProbeRuns.batchId, batchId), eq(llmCostLedger.purpose, "aeo_probe"), workspaceId ? eq(aeoProbeRuns.workspaceId, workspaceId) : undefined))
+      .groupBy(aeoProbeRuns.id),
+  ]);
+  const bySample = new Map(costs.map((r) => [r.id, r]));
+  const rows: ProbeRowLite[] = samples.map((sample) => {
+    const cost = bySample.get(sample.id);
+    if (!cost) return sample; // Historical imports and providers without a ledger.
+    const missingSuccess = sample.status === "ok" && !cost.anySuccess;
+    const estimatedCostUsd = cost.estimated + (missingSuccess && sample.costIsEstimate ? sample.costUsd : 0);
+    return { ...sample, costUsd: cost.costUsd + (missingSuccess ? sample.costUsd : 0), estimatedCostUsd, costIsEstimate: estimatedCostUsd > 0,
+      inputTokens: cost.inputTokens + (missingSuccess ? sample.inputTokens : 0), outputTokens: cost.outputTokens + (missingSuccess ? sample.outputTokens : 0) };
+  });
+  const [batchRow] = workspaceId ? [{ workspaceId }] : await db
     .select({ workspaceId: aeoProbeRuns.workspaceId })
     .from(aeoProbeRuns)
     .where(eq(aeoProbeRuns.batchId, batchId))
     .limit(1);
   const ownBrandNames: string[] = [];
+  const knownCompetitors: string[] = [];
   if (batchRow) {
     const [profile] = await db
       .select({ profile: brandProfiles.profile })
@@ -358,7 +410,10 @@ export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
       .where(and(eq(brandProfiles.workspaceId, batchRow.workspaceId), eq(brandProfiles.active, true)))
       .orderBy(desc(brandProfiles.version))
       .limit(1);
-    if (profile) ownBrandNames.push(profile.profile.brandName, profile.profile.domain, profile.profile.domain.split(".")[0] ?? "");
+    if (profile) {
+      ownBrandNames.push(profile.profile.brandName, profile.profile.domain);
+      knownCompetitors.push(...profile.profile.competitors);
+    }
   }
   const promptIds = [...new Set(rows.map((r) => r.promptId))];
   const prompts =
@@ -367,7 +422,7 @@ export async function aeoSummary(db: Db, batchId: string): Promise<AeoSummary> {
       : await db
           .select({ id: aeoPrompts.id, text: aeoPrompts.text, intent: aeoPrompts.intent, topic: aeoPrompts.topic })
           .from(aeoPrompts)
-          .where(inArray(aeoPrompts.id, promptIds))
+          .where(and(inArray(aeoPrompts.id, promptIds), batchRow ? eq(aeoPrompts.workspaceId, batchRow.workspaceId) : undefined))
           .orderBy(asc(aeoPrompts.createdAt), asc(aeoPrompts.id));
-  return summarizeProbeRows(batchId, rows, prompts, 5, { ownBrandNames: ownBrandNames.filter(Boolean) });
+  return summarizeProbeRows(batchId, rows, prompts, 5, { ownBrandNames: ownBrandNames.filter(Boolean), knownCompetitors });
 }

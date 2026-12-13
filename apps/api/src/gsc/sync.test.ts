@@ -12,7 +12,7 @@ import { createTestWorkspace, startFakeGoogle, type FakeGoogle, type TestWorkspa
 import { cleanupFixture } from "../refresh/test-fixtures.js";
 import type { GscApiRow } from "./client.js";
 import { buildAuthorizeUrl, GscError, handleOAuthCallback, type GoogleOAuthConfig } from "./oauth.js";
-import { GSC_MODE_LABELS, gscStatus, setGscMode } from "./status.js";
+import { disconnectGsc, GSC_MODE_LABELS, gscStatus, setGscMode } from "./status.js";
 import { aggregateWeekly, syncLiveGsc, weekStartOf } from "./sync.js";
 
 const db = getDb();
@@ -177,6 +177,19 @@ describe("syncLiveGsc against the fake Search Console API", () => {
     expect(fixture[0]).toMatchObject({ query: "fixture query", clicks: 9 });
   });
 
+  it("never carries missing rows forward, preserves the earlier data and refuses a truncated response", async () => {
+    google.state.rows = dataset(ws.siteUrl);
+    await expect(syncLiveGsc(db, ws.workspaceId, opts({ api: { apiBase: google.apiBase, maxRows: 7 } })))
+      .rejects.toThrow("row limit");
+    expect((await gscStatus(db, ws.workspaceId)).rowsBySource.live_oauth).toBe(6);
+    google.state.rows = google.state.rows.filter(row => row.keys[2] !== "alpha");
+    await syncLiveGsc(db, ws.workspaceId, opts());
+    expect((await gscStatus(db, ws.workspaceId)).rowsBySource).toEqual({ fixture_replay: 1, live_oauth: 4 });
+    expect(await liveRows(ws.workspaceId)).toHaveLength(6);
+    google.state.rows = dataset(ws.siteUrl);
+    await syncLiveGsc(db, ws.workspaceId, opts());
+  });
+
   it("mode toggle fixture_replay ↔ live_oauth is reflected in gscStatus and health", async () => {
     let status = await gscStatus(db, ws.workspaceId);
     expect(status).toMatchObject({ mode: "fixture_replay", label: GSC_MODE_LABELS.fixture_replay, connected: true, lastSyncAt: NOW.toISOString() });
@@ -242,4 +255,37 @@ describe("syncLiveGsc against the fake Search Console API", () => {
     expect(alert.detail).toContain("no_property");
     expect(await liveRows(other.workspaceId)).toHaveLength(0);
   });
+});
+
+it("disconnect keeps historical rows inactive and prevents delayed results from entering a later connection", async () => {
+  const site = await createTestWorkspace(db, { pages: [{ path: "/blogs/a" }] });
+  const id = site.workspaceId;
+  created.push(id);
+  google.state.sites = [{ siteUrl: `sc-domain:${new URL(site.siteUrl).hostname}`, permissionLevel: "siteOwner" }];
+  google.state.rows = dataset(site.siteUrl);
+  await connect(site);
+  await setGscMode(db, id, "live_oauth");
+  await syncLiveGsc(db, id, opts());
+  const original = await liveRows(id);
+  expect(original.length).toBeGreaterThan(0);
+  const version = (await gscStatus(db, id)).connectionVersion;
+  let changed = false;
+  const delayed: typeof fetch = async (url, init) => {
+    const result = await fetch(url, init);
+    if (!changed) {
+      changed = true;
+      const disconnected = await disconnectGsc(db, id, version);
+      expect(disconnected).toMatchObject({ connected: false, currentBatch: false, retainedLiveRows: original.length,
+        mode: "live_oauth", rowsBySource: { live_oauth: 0 } });
+      const state = buildAuthorizeUrl(id, { now: NOW, config, connectionVersion: disconnected.connectionVersion }).state;
+      await handleOAuthCallback(db, { code: google.issueCode(), state }, { now: NOW, config, api: { apiBase: google.apiBase } });
+    }
+    return result;
+  };
+  await expect(syncLiveGsc(db, id, { ...opts(), fetch: delayed })).rejects.toMatchObject({ code: "connection_changed" });
+  expect(await liveRows(id)).toEqual(original);
+  const requests = google.requests.length;
+  await expect(syncLiveGsc(db, id, { ...opts(), expectedVersion: version })).rejects.toMatchObject({ code: "connection_changed" });
+  expect(google.requests).toHaveLength(requests);
+  expect(await gscStatus(db, id)).toMatchObject({ connected: true, currentBatch: false, rowsBySource: { live_oauth: 0 } });
 });

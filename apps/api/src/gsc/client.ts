@@ -197,7 +197,10 @@ export async function querySearchAnalytics(
         position: Number(r.position ?? 0),
       });
     }
-    if (rows.length < pageSize || out.length >= maxRows) break;
+    if (out.length > maxRows || (out.length === maxRows && rows.length === pageSize)) {
+      throw new GscApiError("Search Console row limit reached before pagination finished. The previous sync is unchanged.", 413, "row_limit");
+    }
+    if (rows.length < pageSize) break;
     startRow += rows.length;
   }
   return out;

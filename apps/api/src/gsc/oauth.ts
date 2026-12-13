@@ -14,9 +14,9 @@
  * health monitor surfaces them (silent-failure check). Tokens are never logged or put in error messages.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { loadOrCreateSecretFile } from "../lib/secret-file.js";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { urlKey } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
 import { workspaces } from "../db/schema.js";
@@ -41,6 +41,7 @@ export type GscErrorCode =
   | "not_configured"
   | "invalid_state"
   | "state_expired"
+  | "connection_changed"
   | "workspace_not_found"
   | "token_missing"
   | "no_refresh_token"
@@ -154,24 +155,17 @@ function loadStateKey(): Buffer {
   const fromEnv = process.env.GSC_OAUTH_STATE_SECRET;
   if (fromEnv) return Buffer.from(fromEnv, "utf8");
   if (stateKey) return stateKey;
-  if (existsSync(STATE_KEY_FILE)) {
-    stateKey = Buffer.from(readFileSync(STATE_KEY_FILE, "utf8").trim(), "utf8");
-  } else {
-    mkdirSync(path.dirname(STATE_KEY_FILE), { recursive: true, mode: 0o700 });
-    const key = randomSecret(32);
-    try {
-      writeFileSync(STATE_KEY_FILE, key + "\n", { mode: 0o600, flag: "wx" });
-      stateKey = Buffer.from(key, "utf8");
-    } catch (err) {
-      // Another process created it first: use theirs so states verify across processes.
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      stateKey = Buffer.from(readFileSync(STATE_KEY_FILE, "utf8").trim(), "utf8");
-    }
+  stateKey = Buffer.from(loadOrCreateSecretFile(STATE_KEY_FILE, () => randomSecret(32)), "utf8");
+  if (stateKey.length === 0) {
+    stateKey = undefined;
+    throw new Error("The saved OAuth state secret is empty. Restore it before reconnecting Search Console.");
   }
   return stateKey;
 }
 
 interface StatePayload {
+  /** Workspace connection version when the user opened consent. */
+  v?: number;
   /** workspace id */
   w: string;
   /** nonce */
@@ -185,7 +179,7 @@ function signState(payloadB64: string): string {
 }
 
 /** Verify a state produced by buildAuthorizeUrl: HMAC (timing-safe), shape and expiry. */
-export function verifyOAuthState(state: string, opts: { now?: Date } = {}): { workspaceId: string; nonce: string; expiresAt: Date } {
+export function verifyOAuthState(state: string, opts: { now?: Date } = {}): { workspaceId: string; nonce: string; expiresAt: Date; connectionVersion: number } {
   const [payloadB64, sig, extra] = state.split(".");
   if (!payloadB64 || !sig || extra !== undefined) throw new GscAuthError("invalid_state", "OAuth state is malformed", 400);
   const expected = Buffer.from(signState(payloadB64), "utf8");
@@ -199,12 +193,12 @@ export function verifyOAuthState(state: string, opts: { now?: Date } = {}): { wo
   } catch {
     throw new GscAuthError("invalid_state", "OAuth state payload is unreadable", 400);
   }
-  if (typeof payload.w !== "string" || typeof payload.n !== "string" || typeof payload.e !== "number") {
+  if (!payload || (payload.v !== undefined && (!Number.isSafeInteger(payload.v) || payload.v < 0)) || typeof payload.w !== "string" || typeof payload.n !== "string" || typeof payload.e !== "number") {
     throw new GscAuthError("invalid_state", "OAuth state payload is incomplete", 400);
   }
   const now = (opts.now ?? new Date()).getTime();
   if (payload.e <= now) throw new GscAuthError("state_expired", "OAuth state has expired; start the connection again", 400);
-  return { workspaceId: payload.w, nonce: payload.n, expiresAt: new Date(payload.e) };
+  return { workspaceId: payload.w, connectionVersion: payload.v ?? 0, nonce: payload.n, expiresAt: new Date(payload.e) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -213,11 +207,12 @@ export function verifyOAuthState(state: string, opts: { now?: Date } = {}): { wo
 
 export function buildAuthorizeUrl(
   workspaceId: string,
-  opts: { now?: Date; config?: Partial<GoogleOAuthConfig> } = {},
+  opts: { now?: Date; config?: Partial<GoogleOAuthConfig>; connectionVersion?: number } = {},
 ): { url: string; state: string } {
   const config = requireConfig(opts.config);
   const payload: StatePayload = {
     w: workspaceId,
+    v: opts.connectionVersion ?? 0,
     n: randomSecret(16),
     e: (opts.now ?? new Date()).getTime() + STATE_TTL_MS,
   };
@@ -328,11 +323,20 @@ async function loadWorkspace(db: Db, workspaceId: string) {
   return ws;
 }
 
-async function recordLastError(db: Db, workspaceId: string, code: GscErrorCode, message: string, extra: Partial<typeof workspaces.$inferInsert> = {}) {
-  await db
+export function connectionChanged() {
+  return new GscError("connection_changed", "The Search Console connection changed. Reopen the connection settings and try again.", 409);
+}
+
+function sameConnection(workspaceId: string, version: number) {
+  return and(eq(workspaces.id, workspaceId), eq(workspaces.gscConnectionVersion, version));
+}
+
+async function recordLastError(db: Db, workspaceId: string, version: number, code: GscErrorCode, message: string, extra: Partial<typeof workspaces.$inferInsert> = {}) {
+  const [updated] = await db
     .update(workspaces)
     .set({ gscLastError: `${code}: ${message}`, updatedAt: new Date(), ...extra })
-    .where(eq(workspaces.id, workspaceId));
+    .where(sameConnection(workspaceId, version)).returning({ id: workspaces.id });
+  if (!updated) throw connectionChanged();
   await emitEvent(db, { type: "health", workspaceId, alertIds: [`gsc_token_expired:${workspaceId}`, `gsc_sync_stale:${workspaceId}`] });
 }
 
@@ -346,10 +350,11 @@ export async function handleOAuthCallback(
   opts: GscOAuthOptions = {},
 ): Promise<{ workspaceId: string; propertyUrl: string | null }> {
   const now = opts.now ?? new Date();
-  const { workspaceId } = verifyOAuthState(params.state, { now });
+  const { workspaceId, connectionVersion } = verifyOAuthState(params.state, { now });
   if (!params.code) throw new GscAuthError("invalid_grant", "OAuth callback has no authorization code", 400);
   const config = requireConfig(opts.config);
   const ws = await loadWorkspace(db, workspaceId);
+  if (ws.gscConnectionVersion !== connectionVersion) throw connectionChanged();
 
   const token = await postToken(
     config,
@@ -378,17 +383,20 @@ export async function handleOAuthCallback(
     lastError = `property_lookup_failed: ${err instanceof Error ? err.message : String(err)}`;
   }
 
-  await db
+  const [updated] = await db
     .update(workspaces)
     .set({
+      gscConnectionVersion: connectionVersion + 1,
       gscRefreshTokenEnc: refreshTokenEnc,
       gscAccessTokenEnc: encryptSecret(token.access_token),
       gscTokenExpiresAt: new Date(now.getTime() + token.expires_in * 1000),
       gscPropertyUrl: propertyUrl,
+      ...(propertyUrl !== ws.gscPropertyUrl ? { gscBatchId: null, gscLastSyncAt: null } : {}),
       gscLastError: lastError,
       updatedAt: now,
     })
-    .where(eq(workspaces.id, workspaceId));
+    .where(sameConnection(workspaceId, connectionVersion)).returning({ id: workspaces.id });
+  if (!updated) throw connectionChanged();
   await emitEvent(db, {
     type: "health",
     workspaceId,
@@ -409,10 +417,11 @@ export async function handleOAuthCallback(
 export async function getValidAccessToken(
   db: Db,
   workspaceId: string,
-  opts: GscOAuthOptions & { forceRefresh?: boolean } = {},
+  opts: GscOAuthOptions & { forceRefresh?: boolean; expectedVersion?: number } = {},
 ): Promise<string> {
   const now = opts.now ?? new Date();
   const ws = await loadWorkspace(db, workspaceId);
+  if (opts.expectedVersion !== undefined && ws.gscConnectionVersion !== opts.expectedVersion) throw connectionChanged();
   if (!ws.gscRefreshTokenEnc) {
     throw new GscAuthError("token_missing", `workspace ${workspaceId} has no Google Search Console connection`, 409);
   }
@@ -437,13 +446,13 @@ export async function getValidAccessToken(
   } catch (err) {
     if (err instanceof GscError) {
       const hint = err instanceof GscAuthError ? " — reconnect Google Search Console" : "";
-      await recordLastError(db, workspaceId, err.code, `${err.message}${hint}`, err.code === "invalid_grant" ? { gscAccessTokenEnc: null } : {});
+      await recordLastError(db, workspaceId, ws.gscConnectionVersion, err.code, `${err.message}${hint}`, err.code === "invalid_grant" ? { gscAccessTokenEnc: null } : {});
     }
     throw err;
   }
 
   const clearError = isAuthLastError(ws.gscLastError);
-  await db
+  const [updated] = await db
     .update(workspaces)
     .set({
       gscAccessTokenEnc: encryptSecret(token.access_token),
@@ -452,12 +461,13 @@ export async function getValidAccessToken(
       ...(clearError ? { gscLastError: null } : {}),
       updatedAt: now,
     })
-    .where(eq(workspaces.id, workspaceId));
+    .where(sameConnection(workspaceId, ws.gscConnectionVersion)).returning({ id: workspaces.id });
+  if (!updated) throw connectionChanged();
   if (clearError) await emitEvent(db, { type: "health", workspaceId, alertIds: [`gsc_token_expired:${workspaceId}`] });
   return token.access_token;
 }
 
 /** Record a Search Console API 401/403 (token accepted by Google's token endpoint but rejected by the API). */
-export async function recordGscFailure(db: Db, workspaceId: string, code: GscErrorCode, message: string): Promise<void> {
-  await recordLastError(db, workspaceId, code, message);
+export async function recordGscFailure(db: Db, workspaceId: string, version: number, code: GscErrorCode, message: string): Promise<void> {
+  await recordLastError(db, workspaceId, version, code, message);
 }

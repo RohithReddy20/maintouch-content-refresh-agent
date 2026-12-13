@@ -1,3 +1,5 @@
+import { mondayOf, weekStarts } from "./windows.js";
+export { weekStarts } from "./windows.js";
 import { createHash } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
@@ -135,26 +137,6 @@ function pickArchetype(r: number): GscArchetype {
     if (r < acc) return a;
   }
   return "stable";
-}
-
-/* ------------------------------------------------------------------ */
-/* Week grid                                                           */
-/* ------------------------------------------------------------------ */
-
-const DAY_MS = 86_400_000;
-
-function mondayOf(d: Date): Date {
-  const utc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  const dow = (new Date(utc).getUTCDay() + 6) % 7; // Monday = 0
-  return new Date(utc - dow * DAY_MS);
-}
-
-/** `weeks` Monday dates (oldest first) ending at the last complete week before `endDate`. */
-export function weekStarts(endDate: Date, weeks: number): string[] {
-  const lastComplete = mondayOf(new Date(endDate.getTime() - 7 * DAY_MS));
-  const out: string[] = [];
-  for (let i = weeks - 1; i >= 0; i--) out.push(new Date(lastComplete.getTime() - i * 7 * DAY_MS).toISOString().slice(0, 10));
-  return out;
 }
 
 /* ------------------------------------------------------------------ */

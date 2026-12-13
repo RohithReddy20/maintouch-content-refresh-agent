@@ -101,6 +101,15 @@ describe("observeAnswer — URLs, domains, citations", () => {
     expect(observeAnswer("https://docs.maintouch.com/start", brand).brandCited).toBe(true);
   });
 
+  it("recognizes the actual site domain across TLDs and Unicode spellings", () => {
+    const museum = { name: "City Museum", domain: "xn--mnchen-3ya.museum" };
+    expect(observeAnswer("See archiv.münchen.museum for the exhibit.", museum)).toMatchObject({
+      brandMentioned: true, brandCited: true, citedDomains: ["archiv.xn--mnchen-3ya.museum"],
+    });
+    expect(observeAnswer("Email info@münchen.museum or open scan.pdf", museum).brandCited).toBe(false);
+    expect(observeAnswer("See münchen.museum.example for the exhibit.", museum).brandCited).toBe(false);
+  });
+
   it("normalizes domains", () => {
     expect(normalizeDomain("https://WWW.Maintouch.com/blogs?x=1")).toBe("maintouch.com");
     expect(domainOf("https://www.tryprofound.com:443/x")).toBe("tryprofound.com");

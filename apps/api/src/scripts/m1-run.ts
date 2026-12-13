@@ -235,7 +235,7 @@ async function stageRefresh(
     log(`refresh: resuming ${runIds.length} existing m1 runs`);
   } else {
     log("refresh: prioritizing blog candidates (GSC fixture replay + AEO gap + staleness; lock/cooldown/run-lock/cannibalization guards)");
-    const { selected, ranked } = await prioritizeCandidates(db, workspaceId, { batchId, limit: PAGES_TO_REFRESH });
+    const { selected, ranked } = await prioritizeCandidates(db, workspaceId, { batchId, limit: PAGES_TO_REFRESH, scope: "blogs" });
     log(`refresh: ranked ${ranked.length} blog candidates, ${ranked.filter((r) => r.breakdown.excluded).length} excluded`);
     for (const r of ranked.slice(0, 12)) {
       log(

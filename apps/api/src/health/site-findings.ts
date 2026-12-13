@@ -7,13 +7,14 @@
  *    offer copy stays locked (invariant 3 blocks hunks that edit it); ONE site-level finding goes to the pricing owner.
  * 2. Cannibalization clusters — block-level target-query conflicts from the latest drafting output of every
  *    non-superseded refresh run, plus block-level title/H1 overlap between blog pages, merged with union-find into
- *    URL clusters that need a consolidate / redirect / re-target decision.
+ *    URL groups for a human intent check.
  *
  * Phrase classes mirror OFFER_RE / PRICE_RE in packages/shared/src/invariants.ts (free tier|plan|forever|account|
  * version, "free for a (full) year/N months", "N-day free trial", "N months free", "N% off", "starts at $N").
  */
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { currentSearchRows, searchIsCurrent } from "../gsc/windows.js";
+import { and, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import {
   CannibalizationConflictSchema,
   CLUSTER_MIN_TOKEN_OVERLAP,
@@ -30,7 +31,7 @@ import {
   type CannibalizationPage,
 } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
-import { brandFacts, brandProfiles, gscMetrics, pages, refreshRuns, runSteps, workspaces } from "../db/schema.js";
+import { brandFacts, brandProfiles, gscMetrics, offerReviews, pages, refreshRuns, runSteps, workspaces } from "../db/schema.js";
 import { toQueryPhrase } from "../gsc/fixture.js";
 import { factsProfileIdOf } from "../refresh/context.js";
 
@@ -415,7 +416,18 @@ export interface PricingEvidence {
   factId?: string;
 }
 
+export interface OfferReviewRow {
+  pageId: string;
+  url: string;
+  crawledAt: string;
+  evidenceHash: string;
+  excerpts: { offer: string; sentence: string; reference: string[] }[];
+  latest: { id: string; decision: "valid" | "expired" | "unresolved"; note: string; at: string; current: boolean } | null;
+}
+
 export interface OfferCopyFinding {
+  reviews?: OfferReviewRow[];
+  pricingCrawls?: { url: string; crawledAt: string }[];
   id: string;
   workspaceId: string;
   pageType: string;
@@ -481,7 +493,7 @@ function pathOf(url: string): string {
 }
 
 /** Pure analysis: claims on `pages` vs the pricing reference. Null when nothing contradicts (or no reference). */
-export function analyzeOfferCopy(input: OfferCopyInput): OfferCopyFinding | null {
+export function analyzeOfferCopy(input: OfferCopyInput, excerpts = new Map<string, OfferReviewRow["excerpts"]>()): OfferCopyFinding | null {
   const pageType = input.pageType ?? "blog";
   if (input.pricingPages.length === 0 && input.pricingFacts.length === 0) return null;
   const brand = brandMatcher(input.brandTokens);
@@ -549,6 +561,9 @@ export function analyzeOfferCopy(input: OfferCopyInput): OfferCopyFinding | null
         valuePages.set(value, (valuePages.get(value) ?? 0) + 1);
         if (!supported(cls, value, ref)) {
           bad = true;
+          const matches = excerpts.get(url) ?? [];
+          matches.push({ offer: value, sentence: sentence.slice(0, 500), reference: [...ref[cls]].sort() });
+          excerpts.set(url, matches);
           if (examples.length < 5 && !examples.some((e) => e.sentence === sentence)) {
             examples.push({ url, sentence: sentence.length > 280 ? `${sentence.slice(0, 279)}…` : sentence, value });
           }
@@ -593,16 +608,10 @@ export function analyzeOfferCopy(input: OfferCopyInput): OfferCopyFinding | null
     ...(prices.length ? [`prices: ${prices.slice(0, 2).join(" / ")}`] : []),
   ].join("; ");
   const summary =
-    `${affectedUrls.length} of ${input.pages.length} ${pageType} pages advertise brand offers that ${refLabel} does not ` +
-    `(${pagesWithOfferLanguage} contain such offer language at all; the rest describe competitors' or generic offers): ` +
-    contradicted.map((c) => `${c.class.replace(/_/g, " ")} on ${c.contradictingPages} (${c.claimedValues.filter((v) => !v.supported).map((v) => v.value).join(", ")})`).join("; ") +
-    `. ${refLabel} says — ${pricingSays || "no offers"}.`;
+    `${affectedUrls.length} of ${input.pages.length} ${pageType} pages have offers to check against ${refLabel}. ` +
+    `Pricing evidence includes ${pricingSays || "no matching offers"}. Missing terms alone do not establish expiry.`;
   const recommendation =
-    `Observer decision (a): keep pricing/offer copy locked in refresh runs (the locked_content_untouched invariant blocks ` +
-    `hunks that edit these lines) and route ONE site-level fix to the pricing owner. Either the ${affectedUrls.length} ` +
-    `${pageType} posts are stale — update their offer lines in a single coordinated edit to match ${refLabel} — or ` +
-    `${refLabel} and the Brand Fact Store are incomplete — add the missing offer there first. Do not let per-page ` +
-    `refreshes resolve it hunk by hunk.`;
+    `Keep pricing and offer copy locked during refreshes. Ask the pricing owner to check each offer’s dates, audience and terms before changing any pages.`;
 
   return {
     id: `offer_copy_contradiction:${input.workspaceId}`,
@@ -631,7 +640,7 @@ export function analyzeOfferCopy(input: OfferCopyInput): OfferCopyFinding | null
 
 async function activeProfile(db: Db, workspaceId: string) {
   const [row] = await db
-    .select({ id: brandProfiles.id, factsProfileId: brandProfiles.factsProfileId, profile: brandProfiles.profile })
+    .select({ id: brandProfiles.id, factsProfileId: brandProfiles.factsProfileId, retiredFactIds: brandProfiles.retiredFactIds, profile: brandProfiles.profile })
     .from(brandProfiles)
     .where(and(eq(brandProfiles.workspaceId, workspaceId), eq(brandProfiles.active, true)))
     .orderBy(desc(brandProfiles.version))
@@ -652,44 +661,62 @@ function brandTokensFor(ws: { name: string; siteUrl: string }, profile: { brandN
 export async function findOfferCopyContradictions(
   db: Db,
   workspaceId: string,
-  opts: { pageType?: (typeof pages.$inferSelect)["pageType"] } = {},
+  opts: { pageType?: (typeof pages.$inferSelect)["pageType"]; pageId?: string } = {},
 ): Promise<OfferCopyFinding | null> {
   const pageType = opts.pageType ?? "blog";
   const [ws] = await db.select({ name: workspaces.name, siteUrl: workspaces.siteUrl }).from(workspaces).where(eq(workspaces.id, workspaceId));
   if (!ws) return null;
   const profile = await activeProfile(db, workspaceId);
-  const [scanned, pricingPages, facts] = await Promise.all([
-    db
-      .select({ url: pages.url, markdown: pages.markdown })
+  const scanned = await db
+      .select({ id: pages.id, url: pages.url, markdown: pages.markdown, crawledAt: pages.lastCrawledAt })
       .from(pages)
-      .where(and(eq(pages.workspaceId, workspaceId), eq(pages.pageType, pageType)))
-      .orderBy(pages.url),
-    db
-      .select({ url: pages.url, markdown: pages.markdown })
+      .where(and(eq(pages.workspaceId, workspaceId), eq(pages.pageType, pageType), opts.pageId ? eq(pages.id, opts.pageId) : undefined))
+      .orderBy(pages.url);
+  const pricingPages = await db
+      .select({ url: pages.url, markdown: pages.markdown, crawledAt: pages.lastCrawledAt })
       .from(pages)
       .where(and(eq(pages.workspaceId, workspaceId), or(eq(pages.pageType, "pricing"), sql`${pages.path} ~* '^/(pricing|plans)(/|$)'`)))
-      .orderBy(pages.url),
-    profile
-      ? db
+      .orderBy(pages.url);
+  const facts = profile
+      ? await db
           .select({ id: brandFacts.id, statement: brandFacts.statement, evidenceSnippet: brandFacts.evidenceSnippet, sourceUrl: brandFacts.sourceUrl })
           .from(brandFacts)
           .where(
             and(
               eq(brandFacts.brandProfileId, factsProfileIdOf(profile)),
+              notInArray(brandFacts.id, profile.retiredFactIds),
               eq(brandFacts.category, "pricing"),
               eq(brandFacts.verifiedVerbatim, true),
             ),
           )
-      : Promise.resolve([]),
-  ]);
-  return analyzeOfferCopy({
+      : [];
+  const excerpts = new Map<string, OfferReviewRow["excerpts"]>();
+  const finding = analyzeOfferCopy({
     workspaceId,
     pageType,
     pages: scanned,
     pricingPages: pricingPages.filter((p) => !scanned.some((s) => s.url === p.url)),
     pricingFacts: facts,
     brandTokens: brandTokensFor(ws, profile?.profile ?? null),
+  }, excerpts);
+  if (!finding) return null;
+  const affected = scanned.filter(p => excerpts.has(p.url));
+  const decisions = await db.selectDistinctOn([offerReviews.pageId]).from(offerReviews)
+    .where(inArray(offerReviews.pageId, affected.map(p => p.id)))
+    .orderBy(offerReviews.pageId, desc(offerReviews.createdAt), desc(offerReviews.id));
+  const latest = new Map(decisions.map(d => [d.pageId, d]));
+  // Recrawling identical copy is harmless. A changed article, price or reference fact needs another decision.
+  const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const reference = digest([pricingPages.map(p => [p.url, p.markdown]), facts.map(f => [f.sourceUrl, f.statement, f.evidenceSnippet]).sort()]);
+  finding.pricingCrawls = pricingPages.map(p => ({ url: p.url, crawledAt: p.crawledAt.toISOString() }));
+  finding.reviews = affected.map(p => {
+    const d = latest.get(p.id);
+    const evidenceHash = digest([p.url, p.markdown, reference, excerpts.get(p.url)]);
+    return { pageId: p.id, url: p.url, crawledAt: p.crawledAt.toISOString(), evidenceHash,
+      excerpts: excerpts.get(p.url)!, latest: d ? { id: d.id, decision: d.decision, note: d.note,
+        at: d.createdAt.toISOString(), current: d.evidenceHash === evidenceHash } : null };
   });
+  return finding;
 }
 
 /* ================================================================== */
@@ -725,7 +752,9 @@ export interface CannibalizationCluster {
   sharedHeadings: string[];
   links: CannibalizationLink[];
   runIds: string[];
-  /** Suggested page to keep (most GSC clicks, then impressions, then most links). */
+  /** Live queries with impressions on two or more pages in this group. */
+  observedQueries: { query: string; urls: string[] }[];
+  /** First comparison page, never a recommendation to keep or redirect. */
   primaryUrl: string;
   primaryBasis: string;
   recommendation: string;
@@ -922,7 +951,7 @@ export async function findCannibalizationClusters(db: Db, workspaceId: string): 
       .select({ id: pages.id, url: pages.url, path: pages.path, title: pages.title, h1: pages.h1 })
       .from(pages)
       .where(and(eq(pages.workspaceId, workspaceId), eq(pages.pageType, "blog"))),
-    db.select({ mode: workspaces.gscMode, name: workspaces.name, siteUrl: workspaces.siteUrl }).from(workspaces).where(eq(workspaces.id, workspaceId)),
+    db.select({ mode: workspaces.gscMode, gscBatchId: workspaces.gscBatchId, gscLastSyncAt: workspaces.gscLastSyncAt, name: workspaces.name, siteUrl: workspaces.siteUrl }).from(workspaces).where(eq(workspaces.id, workspaceId)),
     activeProfile(db, workspaceId),
   ]);
   const brandTokens = ws ? brandTokensFor(ws, profile?.profile ?? null) : [];
@@ -932,47 +961,32 @@ export async function findCannibalizationClusters(db: Db, workspaceId: string): 
   const groups = clusterLinks(links);
   if (groups.length === 0) return [];
 
-  // Primary page suggestion from the workspace's active GSC source.
-  const mode = ws?.mode ?? "fixture_replay";
-  const allUrls = [...new Set(groups.flatMap((g) => g.urls))];
-  const idRows = await db
-    .select({ id: pages.id, url: pages.url })
-    .from(pages)
-    .where(and(eq(pages.workspaceId, workspaceId), inArray(pages.url, allUrls)));
-  const gscRows = idRows.length
-    ? await db
-        .select({
-          pageId: gscMetrics.pageId,
-          clicks: sql<number>`sum(${gscMetrics.clicks})::int`,
-          impressions: sql<number>`sum(${gscMetrics.impressions})::int`,
-        })
-        .from(gscMetrics)
-        .where(and(eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, mode), inArray(gscMetrics.pageId, idRows.map((r) => r.id))))
-        .groupBy(gscMetrics.pageId)
-    : [];
-  const gscByUrl = new Map<string, { clicks: number; impressions: number }>();
-  for (const r of idRows) {
-    const g = gscRows.find((x) => x.pageId === r.id);
-    if (g) gscByUrl.set(urlKey(r.url, r.url), { clicks: Number(g.clicks), impressions: Number(g.impressions) });
+  // Similar text and model-proposed queries are not observations of search traffic.
+  const live = ws?.mode === "live_oauth" && searchIsCurrent(ws);
+  const rows = live ? await db.select({ url: gscMetrics.url, query: gscMetrics.query })
+    .from(gscMetrics)
+    .where(and(eq(gscMetrics.workspaceId, workspaceId), eq(gscMetrics.source, "live_oauth"),
+      currentSearchRows(workspaceId), sql`${gscMetrics.impressions} > 0`,
+      inArray(gscMetrics.url, [...new Set(groups.flatMap(g => g.urls))])))
+    .groupBy(gscMetrics.url, gscMetrics.query) : [];
+  const byUrl = new Map<string, string[]>();
+  for (const r of rows) {
+    const queries = byUrl.get(r.url) ?? [];
+    queries.push(r.query);
+    byUrl.set(r.url, queries);
   }
-
   return groups.map(({ urls, links: ls }) => {
-    const degree = (u: string) => ls.filter((l) => urlKey(l.fromUrl, l.fromUrl) === urlKey(u, u) || urlKey(l.toUrl, l.toUrl) === urlKey(u, u)).length;
-    const withGsc = urls.filter((u) => gscByUrl.has(urlKey(u, u)));
-    let primaryUrl: string;
-    let primaryBasis: string;
-    if (withGsc.length > 0) {
-      primaryUrl = [...withGsc].sort((a, b) => {
-        const ga = gscByUrl.get(urlKey(a, a))!;
-        const gb = gscByUrl.get(urlKey(b, b))!;
-        return gb.clicks - ga.clicks || gb.impressions - ga.impressions || a.localeCompare(b);
-      })[0]!;
-      const g = gscByUrl.get(urlKey(primaryUrl, primaryUrl))!;
-      primaryBasis = `most GSC clicks in the cluster (${g.clicks} clicks / ${g.impressions} impressions, source ${mode}${mode === "fixture_replay" ? " — synthetic fixture" : ""})`;
-    } else {
-      primaryUrl = [...urls].sort((a, b) => degree(b) - degree(a) || a.localeCompare(b))[0]!;
-      primaryBasis = "no GSC data for these pages; most conflict links";
+    const byQuery = new Map<string, string[]>();
+    for (const url of urls) for (const q of byUrl.get(url) ?? []) {
+      const pages = byQuery.get(q) ?? [];
+      pages.push(url);
+      byQuery.set(q, pages);
     }
+    const observedQueries = [...byQuery].filter(([, pages]) => pages.length > 1)
+      .sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b))
+      .slice(0, 5).map(([query, pages]) => ({ query, urls: pages }));
+    const primaryUrl = [...urls].sort()[0]!;
+    const primaryBasis = "First alphabetically for comparison";
     const sharedQueries = [...new Set(ls.map((l) => l.candidate))].sort();
     const strongest = [...ls].sort(
       (a, b) =>
@@ -981,7 +995,6 @@ export async function findCannibalizationClusters(db: Db, workspaceId: string): 
     )[0]!;
     const topic = strongest.source === "run_target_query" ? strongest.candidate : topicPhrase(strongest.candidate, brand) || strongest.candidate;
     const sharedHeadings = [...new Set(ls.map((l) => l.matchedText))].sort();
-    const others = urls.filter((u) => u !== primaryUrl).map(pathOf);
     return {
       id: clusterId(urls),
       urls,
@@ -994,11 +1007,11 @@ export async function findCannibalizationClusters(db: Db, workspaceId: string): 
       runIds: [...new Set(ls.map((l) => l.runId).filter((r): r is string => typeof r === "string"))].sort(),
       primaryUrl,
       primaryBasis,
-      recommendation:
-        `${urls.length} pages compete for "${topic}". Consolidate: keep ` +
-        `${pathOf(primaryUrl)} as the canonical page, merge unique sections from ${others.join(", ")} into it and 301-redirect ` +
-        `them — or re-target each page to a distinct intent and remove the overlapping title/heading. A per-page refresh ` +
-        `cannot resolve this; route it to the content owner.`,
+      observedQueries,
+      recommendation: (observedQueries.length
+        ? "Some pages appeared for the same searches in the latest sync."
+        : live ? "No shared searches were found in the latest sync." : "Shared searches have not been established with current Search Console data.") +
+        " Compare the reader’s goal on each page. Different goals can justify similar wording. Check search performance before making changes.",
     };
   });
 }

@@ -11,7 +11,7 @@ import { ApiError } from "../api/errors.js";
 import { requireWorkspace } from "../api/queries/workspaces.js";
 import { parseJson, parseParams, parseQuery, queryBool, WsParams } from "../api/validate.js";
 import { buildAuthorizeUrl, handleOAuthCallback, STATE_TTL_MS, verifyOAuthState } from "../gsc/oauth.js";
-import { gscStatus, setGscMode } from "../gsc/status.js";
+import { disconnectGsc, gscStatus, setGscMode } from "../gsc/status.js";
 
 const ModeBody = z.strictObject({ mode: GscSourceSchema });
 const AuthorizeQuery = z.object({ redirect: queryBool.optional() });
@@ -36,7 +36,7 @@ function callbackPage(o: { ok: boolean; title: string; detail: string; backUrl: 
 h1{font-size:1.25rem;color:${o.ok ? "#14532d" : "#7f1d1d"}}p{color:#444}a{color:#1d4ed8}
 @media (prefers-color-scheme:dark){body{background:#111;color:#eee}p{color:#bbb}a{color:#93c5fd}h1{color:${o.ok ? "#86efac" : "#fca5a5"}}}</style>
 </head><body><h1>${escapeHtml(o.title)}</h1><p>${escapeHtml(o.detail)}</p>
-<p><a href="${escapeHtml(o.backUrl)}">Back to Maintouch</a></p></body></html>`;
+<p><a href="${escapeHtml(o.backUrl)}">Back to Content Refresh</a></p></body></html>`;
 }
 
 export function gscRoutes(deps: AppDeps): Hono {
@@ -70,11 +70,31 @@ export function gscRoutes(deps: AppDeps): Hono {
     });
   });
 
+  app.post("/workspaces/:ws/gsc/disconnect", async c => {
+    const { ws } = parseParams(c, WsParams);
+    const { connectionVersion } = await parseJson(c, z.strictObject({
+      connectionVersion: z.number().int().min(0).max(2147483646), confirmed: z.literal(true),
+    }));
+    await requireWorkspace(db, ws);
+    const status = await disconnectGsc(db, ws, connectionVersion);
+    const engine = runningEngine(deps);
+    // Credential removal has already committed. A scheduler failure must not imply a retry is needed.
+    let schedulePending = !engine;
+    if (engine) {
+      try {
+        const schedules = await engine.syncSchedules();
+        schedulePending = schedules.errors.some(e => e.key === ws);
+      } catch { schedulePending = true; }
+    }
+    return c.json({ status, schedulePending });
+  });
+
   app.get("/workspaces/:ws/gsc/oauth/authorize", async (c) => {
     const { ws } = parseParams(c, WsParams);
     const { redirect } = parseQuery(c, AuthorizeQuery);
-    await requireWorkspace(db, ws);
-    const { url } = buildAuthorizeUrl(ws);
+    const site = await requireWorkspace(db, ws);
+    const { url } = buildAuthorizeUrl(ws, { connectionVersion: site.gscConnectionVersion });
+    c.header("Cache-Control", "no-store");
     if (redirect) return c.redirect(url, 302);
     return c.json({ workspaceId: ws, url, expiresInSec: Math.round(STATE_TTL_MS / 1000) });
   });
@@ -104,6 +124,7 @@ export function gscRoutes(deps: AppDeps): Hono {
       const engine = runningEngine(deps);
       if (propertyUrl && engine) {
         try {
+          await engine.syncSchedules();
           await engine.enqueueGscSync(workspaceId);
           syncNote = " A first sync of the last 16 weeks has been queued.";
         } catch {

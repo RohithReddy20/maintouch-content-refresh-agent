@@ -22,7 +22,7 @@ import {
   STATE_TTL_MS,
   verifyOAuthState,
 } from "./oauth.js";
-import { setGscMode } from "./status.js";
+import { disconnectGsc, setGscMode } from "./status.js";
 
 const db = getDb();
 let google: FakeGoogle;
@@ -158,9 +158,42 @@ describe("callback → encrypted token storage → refresh", () => {
     expect(await getValidAccessToken(db, ws.workspaceId, { now })).toBe(access);
     expect(google.requests.length).toBe(calls);
 
-    // A reused authorization code is refused by Google and does not disturb the stored connection.
-    await expect(handleOAuthCallback(db, { code, state }, { now })).rejects.toMatchObject({ code: "invalid_grant" });
+    // Once connected, the old state is rejected locally. A current state with a used code still reaches Google.
+    await expect(handleOAuthCallback(db, { code, state }, { now })).rejects.toMatchObject({ code: "connection_changed" });
+    expect(google.requests.length).toBe(calls);
+    const current = buildAuthorizeUrl(ws.workspaceId, { now, connectionVersion: r.gscConnectionVersion });
+    await expect(handleOAuthCallback(db, { code, state: current.state }, { now })).rejects.toMatchObject({ code: "invalid_grant" });
     expect((await row(ws.workspaceId)).gscLastError).toBeNull();
+  });
+
+  it.each(["consent", "refresh", "failure"])("disconnect wins against late %s and stale consent links", async kind => {
+    const { workspaceId } = await workspace();
+    await handleOAuthCallback(db, { code: google.issueCode(), state: buildAuthorizeUrl(workspaceId).state });
+    const version = (await row(workspaceId)).gscConnectionVersion;
+    const pending = buildAuthorizeUrl(workspaceId, { connectionVersion: version });
+    const delayed: typeof fetch = async (url, init) => {
+      const response = await fetch(url, init);
+      if (String(url) === google.tokenUrl) {
+        await disconnectGsc(db, workspaceId, version);
+        if (kind === "failure") return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      return response;
+    };
+    const request = kind === "consent"
+      ? handleOAuthCallback(db, { code: google.issueCode(), state: pending.state }, { fetch: delayed })
+      : getValidAccessToken(db, workspaceId, { forceRefresh: true, fetch: delayed });
+    await expect(request).rejects.toMatchObject({ code: "connection_changed", status: 409 });
+    const requests = google.requests.length;
+    await expect(handleOAuthCallback(db, { code: google.issueCode(), state: pending.state })).rejects.toMatchObject({ code: "connection_changed" });
+    expect(google.requests).toHaveLength(requests);
+    expect(await row(workspaceId)).toMatchObject({
+      gscAccessTokenEnc: null, gscRefreshTokenEnc: null, gscLastSyncAt: null, gscBatchId: null,
+      gscLastError: null, gscPropertyUrl: null, gscTokenExpiresAt: null, gscConnectionVersion: version + 1,
+    });
+    const fresh = buildAuthorizeUrl(workspaceId, { connectionVersion: version + 1 });
+    await handleOAuthCallback(db, { code: google.issueCode(), state: fresh.state });
+    await expect(disconnectGsc(db, workspaceId, version)).rejects.toMatchObject({ status: 409 });
+    expect((await row(workspaceId)).gscRefreshTokenEnc).toBeTruthy();
   });
 
   it("refreshes an access token that is inside the 60 s expiry skew with grant_type=refresh_token", async () => {
@@ -219,7 +252,7 @@ describe("callback → encrypted token storage → refresh", () => {
     expect(probed.alerts.some((a) => a.kind === "gsc_token_expired" && a.severity === "critical")).toBe(true);
 
     // Reconnecting stores a fresh grant and clears the alert.
-    await handleOAuthCallback(db, { code: google.issueCode("1//refresh-reconnected"), state: buildAuthorizeUrl(ws.workspaceId, { now: expired }).state }, { now: expired });
+    await handleOAuthCallback(db, { code: google.issueCode("1//refresh-reconnected"), state: buildAuthorizeUrl(ws.workspaceId, { now: expired, connectionVersion: (await row(ws.workspaceId)).gscConnectionVersion }).state }, { now: expired });
     const healed = await computeHealth(db, ws.workspaceId, { now: expired });
     expect(healed.alerts.some((a) => a.kind === "gsc_token_expired")).toBe(false);
     expect((await row(ws.workspaceId)).gscLastError).toBeNull();
@@ -230,7 +263,7 @@ describe("callback → encrypted token storage → refresh", () => {
     const fixture = await computeHealth(db, ws.workspaceId);
     const info = fixture.alerts.find((a) => a.kind === "gsc_fixture_mode")!;
     expect(info).toMatchObject({ severity: "info", id: `gsc_fixture_mode:${ws.workspaceId}` });
-    expect(info.title).toContain("Fixture Replay");
+    expect(info.title).toBe("No search traffic data in use");
     expect(fixture.alerts.some((a) => a.kind === "gsc_token_missing")).toBe(false);
 
     const status = await setGscMode(db, ws.workspaceId, "live_oauth");

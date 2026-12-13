@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
-import { refreshRuns, workspaces } from "../db/schema.js";
+import { gscMetrics, refreshRuns, workspaces } from "../db/schema.js";
 import { setGscMode } from "../gsc/status.js";
 import { cleanupFixture } from "../refresh/test-fixtures.js";
 import { computeHealth, HEALTH_THRESHOLDS, WorkspaceNotFoundError } from "./monitor.js";
@@ -42,18 +42,41 @@ afterAll(async () => {
   await closeDb();
 });
 
+it("reports incomplete coverage even for a scan that finished today", async () => {
+  const ws = await workspace(DISTINCT_PAGES, { lastCrawlAt: new Date(), crawlCoverage: {
+    startedAt: new Date().toISOString(), discovered: 4, stored: 1, failed: 1, blocked: 1, omitted: 1, issues: [],
+  } });
+  const report = await computeHealth(db, ws.workspaceId);
+  expect(report.alerts.find(a => a.kind === "crawl_stale")).toMatchObject({
+    title: "Latest crawl has gaps", evidence: { older: 2, coverage: { failed: 1 } },
+  });
+});
+
 describe("computeHealth", () => {
   it("a freshly crawled workspace with no failures is ok (fixture mode is info only)", async () => {
     const ws = await workspace();
     const report = await computeHealth(db, ws.workspaceId, { deadLetters: async () => [{ queue: "refresh-run", count: 0 }] });
     expect(report.status).toBe("ok");
     expect(report.alerts.map((a) => [a.id, a.severity])).toEqual([[`gsc_fixture_mode:${ws.workspaceId}`, "info"]]);
-    expect(report.alerts[0]!.title).toContain("Fixture Replay");
+    expect(report.alerts[0]!.title).toBe("No search traffic data in use");
+    expect(report.alerts[0]!.detail).toContain("has no metrics");
     expect(report.crawl.stale).toBe(false);
     expect(report.runs).toEqual({ failedLast7d: 0, byState: {} });
     expect(report.siteFindings).toEqual({ offerCopy: null, cannibalizationClusters: [] });
     expect(report.errors).toEqual([]);
     expect(report.gsc).toMatchObject({ mode: "fixture_replay", label: "Fixture Replay", connected: false });
+  });
+
+  it("labels fixture traffic synthetic when this website has recorded rows", async () => {
+    const ws = await workspace();
+    const path = DISTINCT_PAGES[0]!.path;
+    await db.insert(gscMetrics).values({
+      workspaceId: ws.workspaceId, pageId: ws.pageIds[path]!, url: ws.siteUrl + path, query: "example query",
+      date: "2026-11-02", clicks: 2, impressions: 100, ctr: 0.02, position: 5, source: "fixture_replay",
+    });
+    const alert = (await computeHealth(db, ws.workspaceId)).alerts.find((a) => a.kind === "gsc_fixture_mode");
+    expect(alert?.title).toMatch(/Fixture Replay.*synthetic/);
+    expect(alert?.detail).toContain("1 recorded fixture");
   });
 
   it("unknown workspace → WorkspaceNotFoundError (404)", async () => {
@@ -170,14 +193,14 @@ describe("computeHealth", () => {
 
     const offer = first.alerts.find((a) => a.kind === "offer_copy_contradiction")!;
     expect(offer.id).toBe(`offer_copy_contradiction:${ws.workspaceId}`);
-    expect(offer.title).toBe("Offer copy on 2 of 3 blog posts contradicts /pricing");
+    expect(offer.title).toBe("Offer copy on 2 of 3 blog posts needs checking against /pricing");
     expect(offer.evidence).toMatchObject({ affectedUrls: [ws.urlOf("/blogs/email-marketing-basics"), ws.urlOf("/blogs/schema-ai-search")], routeTo: "pricing_owner" });
     expect(offer.recommendation).toBe(first.siteFindings.offerCopy!.recommendation);
 
     const cluster = first.alerts.find((a) => a.kind === "cannibalization_cluster")!;
     expect(cluster.id).toBe(first.siteFindings.cannibalizationClusters[0]!.id);
     expect(cluster.id).toMatch(/^cannibalization_cluster:[0-9a-f]{12}$/);
-    expect(cluster.title).toBe('2 pages compete for "schema markup for ai search"');
+    expect(cluster.title).toBe('2 pages have overlapping wording for "schema markup for ai search"');
     expect(cluster.evidence.urls).toEqual([ws.urlOf("/blogs/schema-ai-search"), ws.urlOf("/blogs/schema-ai-search-guide")]);
   });
 

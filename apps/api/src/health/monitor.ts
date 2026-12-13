@@ -120,15 +120,15 @@ function gscAlerts(ws: { id: string }, gsc: GscStatus, now: Date): HealthAlert[]
     : "Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET on the API server, then connect Google Search Console.";
 
   if (!live) {
+    const fixtureRows = gsc.rowsBySource.fixture_replay;
     out.push({
       id: `gsc_fixture_mode:${ws.id}`,
       kind: "gsc_fixture_mode",
       severity: "info",
-      title: `GSC data source: ${GSC_MODE_LABELS.fixture_replay} (synthetic)`,
-      detail:
-        `Prioritization reads the labelled fixture_replay dataset (${gsc.rowsBySource.fixture_replay} rows, latest week ` +
-        `${gsc.latestWeekBySource.fixture_replay ?? "none"}), not live Search Console data. Decay, CTR-drop and ` +
-        `striking-distance signals — and the evidence the drafter cites — are synthetic.`,
+      title: fixtureRows ? `${GSC_MODE_LABELS.fixture_replay} uses synthetic search data` : "No search traffic data in use",
+      detail: fixtureRows
+        ? `Priorities use ${fixtureRows} recorded fixture rows through ${gsc.latestWeekBySource.fixture_replay}. Search traffic, click-through rates, and positions for this source are synthetic.`
+        : "The selected search data source has no metrics for this website. Traffic decay, click-through rate, and ranking position contribute zero to its page priorities.",
       evidence: { mode: gsc.mode, label: gsc.label, rowsBySource: gsc.rowsBySource, connected: gsc.connected },
       recommendation: gsc.connected
         ? `Search Console is connected: switch the data source to ${GSC_MODE_LABELS.live_oauth} and run a sync.`
@@ -136,7 +136,7 @@ function gscAlerts(ws: { id: string }, gsc: GscStatus, now: Date): HealthAlert[]
       detectedAt: at,
     });
   }
-  if (live && !gsc.connected) {
+  if (live && !gsc.connected && !gsc.connectionVersion) {
     out.push({
       id: `gsc_token_missing:${ws.id}`,
       kind: "gsc_token_missing",
@@ -201,7 +201,7 @@ export async function computeHealth(db: Db, workspaceId: string, opts: ComputeHe
   const checkedAt = now.toISOString();
   const errors: string[] = [];
   const [ws] = await db
-    .select({ id: workspaces.id, lastCrawlAt: workspaces.lastCrawlAt, gscMode: workspaces.gscMode, refresh: workspaces.gscRefreshTokenEnc })
+    .select({ id: workspaces.id, lastCrawlAt: workspaces.lastCrawlAt, coverage: workspaces.crawlCoverage, gscMode: workspaces.gscMode, refresh: workspaces.gscRefreshTokenEnc })
     .from(workspaces)
     .where(eq(workspaces.id, workspaceId));
   if (!ws) throw new WorkspaceNotFoundError(workspaceId);
@@ -261,17 +261,21 @@ export async function computeHealth(db: Db, workspaceId: string, opts: ComputeHe
   // Crawl staleness: last full crawl, else the newest page crawl.
   const lastCrawl = ws.lastCrawlAt ?? (crawlRow?.lastMs != null ? new Date(Number(crawlRow.lastMs)) : null);
   const crawlAge = lastCrawl ? ageDays(lastCrawl, now) : null;
+  const coverage = ws.coverage;
+  const older = coverage ? Math.max(0, Number(crawlRow?.pages ?? 0) - coverage.stored) : 0;
+  const partial = coverage && (coverage.failed || coverage.blocked || coverage.omitted || older);
   const crawlStale = crawlAge === null || crawlAge > HEALTH_THRESHOLDS.crawlStaleDays;
-  if (crawlStale) {
+  if (partial || crawlStale) {
     alerts.push({
       id: `crawl_stale:${workspaceId}`,
       kind: "crawl_stale",
       severity: "warning",
-      title: crawlAge === null ? "Site has never been crawled" : `Last crawl was ${Math.floor(crawlAge)} days ago`,
-      detail:
+      title: partial ? "Latest crawl has gaps" : crawlAge === null ? "Site has never been crawled" : `Last crawl was ${Math.floor(crawlAge)} days ago`,
+      detail: partial ?
+        `${coverage.stored} of ${coverage.discovered} discovered pages imported. ${coverage.failed} failed, ${coverage.blocked} blocked, ${coverage.omitted} over limit. ${older} additional pages in the library. Check missing pages before drafting.` :
         `Refreshes are drafted against the stored page snapshot; a crawl older than ${HEALTH_THRESHOLDS.crawlStaleDays} days ` +
         `means drafts may target text that has changed on the live site (stale-snapshot guard will then fail runs).`,
-      evidence: { lastCrawlAt: lastCrawl?.toISOString() ?? null, ageDays: crawlAge, pages: Number(crawlRow?.pages ?? 0), thresholdDays: HEALTH_THRESHOLDS.crawlStaleDays },
+      evidence: { coverage, older, lastCrawlAt: lastCrawl?.toISOString() ?? null, ageDays: crawlAge, pages: Number(crawlRow?.pages ?? 0), thresholdDays: HEALTH_THRESHOLDS.crawlStaleDays },
       recommendation: "Re-crawl the site (POST /api/workspaces/:ws/crawl) and check the workspace-crawl queue for failures.",
       detectedAt: checkedAt,
     });
@@ -336,7 +340,7 @@ export async function computeHealth(db: Db, workspaceId: string, opts: ComputeHe
       id: offerCopy.id,
       kind: "offer_copy_contradiction",
       severity: "warning",
-      title: `Offer copy on ${offerCopy.affectedPages} of ${offerCopy.scannedPages} ${offerCopy.pageType} posts contradicts ${offerCopy.pricing.urls.map(pathOf).join(", ") || "the pricing facts"}`,
+      title: `Offer copy on ${offerCopy.affectedPages} of ${offerCopy.scannedPages} ${offerCopy.pageType} posts needs checking against ${offerCopy.pricing.urls.map(pathOf).join(", ") || "the pricing facts"}`,
       detail: offerCopy.summary,
       evidence: {
         affectedPages: offerCopy.affectedPages,
@@ -358,7 +362,7 @@ export async function computeHealth(db: Db, workspaceId: string, opts: ComputeHe
       id: c.id,
       kind: "cannibalization_cluster",
       severity: "warning",
-      title: `${c.urls.length} pages compete for "${c.topic}"`,
+      title: `${c.urls.length} pages have overlapping wording for "${c.topic}"`,
       detail: `${c.urls.map(pathOf).join(", ")} — ${c.links.length} block-level overlap(s) (${c.sources.join(", ")}).`,
       evidence: {
         urls: c.urls,
@@ -369,6 +373,7 @@ export async function computeHealth(db: Db, workspaceId: string, opts: ComputeHe
         runIds: c.runIds,
         primaryUrl: c.primaryUrl,
         primaryBasis: c.primaryBasis,
+        observedQueries: c.observedQueries,
         links: c.links.map((l) => ({ from: l.fromUrl, to: l.toUrl, source: l.source, candidate: l.candidate, matched: `${l.matchedField}: ${l.matchedText}`, similarity: l.similarity, tokenOverlap: l.tokenOverlap })),
       },
       recommendation: c.recommendation,

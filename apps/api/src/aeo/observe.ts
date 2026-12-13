@@ -1,3 +1,4 @@
+import { domainToASCII, domainToUnicode } from "node:url";
 import type { AeoProbeObservation } from "@maintouch/shared";
 
 /**
@@ -49,7 +50,7 @@ export function normalizeDomain(domain: string): string {
   d = d.split(/[/?#]/)[0] ?? "";
   d = d.replace(/:\d+$/, "").replace(/\.$/, "");
   if (d.startsWith("www.")) d = d.slice(4);
-  return d;
+  return domainToASCII(d) || d;
 }
 
 /** Hostname of an http(s) URL without "www.", or null when unparsable. */
@@ -110,13 +111,15 @@ export function extractUrls(text: string): string[] {
  * Bare domain references without a scheme ("Profound (tryprofound.com)"), restricted to a TLD
  * allow-list. Excludes e-mail addresses and anything that is part of a full URL.
  */
-export function extractBareDomains(text: string): string[] {
+export function extractBareDomains(text: string, siteDomain?: string): string[] {
   const withoutUrls = text.replace(/https?:\/\/[^\s<>"'`[\]{}|\\^]+/gi, " ");
   const tlds = BARE_DOMAIN_TLDS.join("|");
-  const re = new RegExp(
-    `(?<![A-Za-z0-9@.\\-/])((?:www\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${tlds}))(?![A-Za-z0-9\\-@]|\\.[A-Za-z0-9])`,
-    "gi",
-  );
+  const label = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?";
+  const generic = `(?:${label}\\.)+(?:${tlds})`;
+  const site = siteDomain ? normalizeDomain(siteDomain) : "";
+  const ownDomains = site ? [...new Set([site, domainToUnicode(site)])].filter(Boolean).map(escapeRegex) : [];
+  const own = ownDomains.length ? `|(?:${label}\\.)*(?:${ownDomains.join("|")})` : "";
+  const re = new RegExp(`(?<![\\p{L}\\p{N}@.\\-/])(${generic}${own})(?![\\p{L}\\p{N}\\-@]|\\.[\\p{L}\\p{N}])`, "giu");
   const out: string[] = [];
   for (const m of withoutUrls.matchAll(re)) {
     const d = normalizeDomain(m[1] ?? "");
@@ -153,7 +156,7 @@ function mergeSpans(spans: Span[]): Span[] {
 /** Brand terms used for mention detection: name, aliases and the bare domain. */
 export function brandTerms(brand: BrandIdentity): string[] {
   const domain = normalizeDomain(brand.domain);
-  const terms = [brand.name, ...(brand.aliases ?? []), domain].map((t) => t.trim()).filter((t) => t.length > 0);
+  const terms = [brand.name, ...(brand.aliases ?? []), domain, domainToUnicode(domain)].map((t) => t.trim()).filter((t) => t.length > 0);
   return [...new Set(terms.map((t) => t.toLowerCase()))];
 }
 
@@ -204,11 +207,11 @@ export function emptyObservation(): AeoProbeObservation {
 export function observeAnswer(answer: string, brand: BrandIdentity, knownCompetitors: string[] = []): AeoProbeObservation {
   const spans = brandMentionSpans(answer, brand);
   const citedUrls = extractUrls(answer);
+  const brandDomain = normalizeDomain(brand.domain);
   const citedDomains: string[] = [];
-  for (const d of [...citedUrls.map((u) => domainOf(u)), ...extractBareDomains(answer)]) {
+  for (const d of [...citedUrls.map((u) => domainOf(u)), ...extractBareDomains(answer, brandDomain)]) {
     if (d && !citedDomains.includes(d)) citedDomains.push(d);
   }
-  const brandDomain = normalizeDomain(brand.domain);
   const brandCited =
     brandDomain.length > 0 && citedDomains.some((d) => d === brandDomain || d.endsWith(`.${brandDomain}`));
 
@@ -226,14 +229,14 @@ export function observeAnswer(answer: string, brand: BrandIdentity, knownCompeti
 /** Case-insensitive union of competitor names, dropping anything that is the brand itself. Keeps first spelling. */
 export function mergeCompetitors(brand: BrandIdentity, ...lists: string[][]): string[] {
   const brandSet = new Set(brandTerms(brand));
-  const brandCollapsed = [...brandSet].map((t) => t.replace(/[^a-z0-9]/g, "")).filter((t) => t.length >= 4);
+  const brandCollapsed = [...brandSet].map((t) => t.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "")).filter((t) => t.length >= 4);
   const out: string[] = [];
   const seen = new Set<string>();
   for (const list of lists) {
     for (const raw of list) {
       const name = raw.trim();
       const key = name.toLowerCase();
-      const collapsed = key.replace(/[^a-z0-9]/g, "");
+      const collapsed = key.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
       if (!name || seen.has(key) || brandSet.has(key)) continue;
       if (brandCollapsed.some((b) => collapsed === b || collapsed.startsWith(b))) continue;
       seen.add(key);

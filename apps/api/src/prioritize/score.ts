@@ -30,7 +30,7 @@ export const MIN_AEO_RELEVANCE = 0.2;
 /** Staleness added when the title/H1 references a year older than the current year. */
 export const STALE_YEAR_BUMP = 0.4;
 /** Staleness used when the page exposes neither a published nor a modified date. */
-export const UNKNOWN_AGE_STALENESS = 0.25;
+export const UNKNOWN_AGE_STALENESS = 0;
 
 const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
 const r4 = (x: number): number => Number(x.toFixed(4));
@@ -190,6 +190,7 @@ export function scoreCandidate(input: ScoreInput): PriorityBreakdown {
   const striking: StrikingQuery[] = input.gsc?.strikingQueries ?? [];
   return {
     gscDecay: r4(gscDecay),
+    ...(input.gsc && gscDecay > 0 ? { declineMetric: input.gsc.ctrDrop > input.gsc.decay ? "adjusted_ctr" : "clicks" } as const : {}),
     strikingDistance: r4(strikingDistance),
     aeoGap,
     staleness: r4(staleness),
