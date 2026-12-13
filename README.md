@@ -42,6 +42,19 @@ Environment files are not loaded automatically: export `.env` as shown above in 
 6. **Review the proposal.** Check the evidence and approve, edit or reject each change. Sign off on any wording you edited. A draft based on an outdated saved page can be closed without adding feedback. For a GitHub repository, use **Compare source file** before approval to check the configured Markdown path and branch. A run may finish with **No edit proposed**. For possible pricing discrepancies, use **Brand & rules → Site problems → Review offers** to record a decision or export a CSV.
 7. **Preview the destination and confirm delivery.** New websites use a local Git mirror. **Website settings → Publishing** also supports GitHub and webhooks. If any edits lack approval or rejection, finish reviewing them or confirm that they will be left out. The review closes and the omitted wording stays in history. Remote Markdown updates require an existing, matching file. A local save, a pull request and webhook acceptance are separate outcomes. Verify deployment on the public site separately. Rollback uses the original destination.
 
+### When a review needs attention
+
+- Open a claim to see its quote. If the saved page contains one exact match, expand the passage or compare the table columns. Check the wording against the source, particularly the plan, price, dates and who does the work.
+- **Review & sign off** asks what you checked. The note stays with the decision. A changed source, retired fact or edited sentence can require another sign-off. Approving an exception leaves the warning visible.
+- If the last page scan failed, choose **Set up a rescan of this page**, check the address and press **Crawl 1 URL**. The link alone makes no request to the website. A successful scan of the same content reopens review. Changed content requires a fresh draft.
+- A second tab can change the same edit. Compare both versions and choose whether to keep your text before saving again. Whole-draft approval, delivery and rejection pause while an edit form is open. Choose **Finish edit** to return to it. If a save loses its reply, the app checks the server for a matching version. Unsaved text lives on the open review screen. Copy it before switching drafts, closing the tab or reloading.
+
+### Archive or restore a website
+
+In **Website settings**, choose **Archive website** and confirm the site name. Wait for active work to finish first. Unfinished drafts can remain in the inbox. The archive keeps pages, review history, connections and credentials. It blocks new work and pauses weekly refreshes and daily Search Console syncs.
+
+Open the archived website from the website picker to read its history or restore it. Both schedules stay off after restoration. Enable them separately if needed. Use **Disconnect** before archiving if the saved Search Console credentials should be removed.
+
 ### Ask someone to check one edit
 
 In the inbox, select **Export edit**. Add a question and inspect the text before downloading it. The file includes the original and proposed wording, the review status, and available evidence. The app checks the saved edit again before downloading. If it changed, review the updated preview first.
@@ -105,6 +118,7 @@ CLI calls run in temporary working directories with tool use disabled. Codex and
 ```sh
 pnpm typecheck
 pnpm test
+pnpm audit:edits
 pnpm build
 pnpm --filter @maintouch/web exec playwright install chromium
 pnpm e2e:generalized
@@ -113,13 +127,15 @@ pnpm e2e:journey
 
 The API tests use real PostgreSQL with disposable workspaces and isolated job schemas. They use mocked model responses. Set `DATABASE_URL` to a migrated local database before running them.
 
+`pnpm audit:edits` replays 43 stored proposals and the diagnostic cases without calling a model. See [evidence checks](docs/evidence-checks.md) for the three stages and limitations.
+
 `pnpm e2e:generalized` starts its own web server and uses network fixtures; it needs no database, original seed or model credentials. The CI workflow runs it alongside typechecking, the build and database tests against an empty PostgreSQL instance.
 
 See [Local backup and recovery](docs/local-recovery.md) before migrating an existing installation. `pnpm e2e:recovery` adds a restore rehearsal to the sample journey. It needs the PostgreSQL command-line tools.
 
 `pnpm e2e:journey` builds the app and starts the API, worker, browser and Git mirror against a new temporary database. The local PostgreSQL role needs permission to create a database and the required extensions. The test uses fixture HTML and mock models. It checks the standalone sample with the browser offline, then tests source selection, review and export in two tabs, local save and rollback. Screenshots go to `.data/e2e/journey/`.
 
-**Upgrading an existing install** — Back up the installation and run `pnpm db:migrate` against the intended database before starting the new code. Migration `0010` adds a version to each Search Console connection. Sync any connected Search Console property once to establish its first complete snapshot. Old live rows are retained but excluded until that sync.
+**Upgrading an existing install** — Back up the installation and run `pnpm db:migrate` against the intended database before starting the new code. Migrations `0011` through `0014` add sign-off history, review versions, website archiving and failed-scan status. Upgrade the API and workers together. Reopen old review tabs. Migration `0010` adds a version to each Search Console connection. Sync any connected Search Console property once to establish its first complete snapshot. Old live rows are retained but excluded until that sync.
 
 `pnpm e2e` exercises the historical seeded workspace through a disposable clone and verifies the seed is unchanged. It requires running API and web servers plus the original dataset. See [verification notes](docs/generalization.md) for this implementation's checks and limits.
 

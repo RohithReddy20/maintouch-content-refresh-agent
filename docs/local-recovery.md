@@ -2,6 +2,12 @@
 
 A working copy includes the PostgreSQL records, the key that decrypts saved connections and each website’s Git history. Keep a record of the app revision and migration level alongside the backup. This guide covers a single local installation.
 
+## Before upgrading
+
+Run the backup steps below with the API and workers stopped. Migrations `0011` through `0014` add review receipts, per-edit versions, archive state and the last failed fetch. Use `pnpm db:migrate` on the restored copy and check an open draft there before upgrading the original. Restart the API and workers on the same revision.
+
+An archived website is still present in the backup, including saved credentials. Sign-off reasons are stored in the database. Protect the dump accordingly. After a restore, compare archive status, paused schedules, active sign-offs and any failed scans as well as the page counts.
+
 ## Try the rehearsal first
 
 Run `pnpm e2e:recovery` from the project root with a plain local `DATABASE_URL`. It requires PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`), Git, Chromium and a role able to create databases and the required extensions. The test creates a sample site and performs an approval, local merge and rollback. It uses mock responses and two disposable databases.

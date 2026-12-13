@@ -28,11 +28,11 @@ the Zod issues in `details`.
 | Route | Notes |
 |---|---|
 | `GET /health` | DB, pg-boss engine and worker state |
-| `GET /workspaces`, `GET /workspaces/:ws` | Settings, GSC mode, CMS adapter, schedule |
+| `GET /workspaces`, `GET /workspaces/:ws` | Settings, GSC mode, CMS adapter, schedule, `archivedAt` and `activityVersion`. Archived sites remain listed. |
 | `GET /workspaces/:ws/pages[?type&q&limit&offset]`, `GET /workspaces/:ws/pages/:pageId` | Crawled pages |
 | `GET /workspaces/:ws/priorities` | Ranked candidates with reasons. `gscMode` + label: "Fixture Replay" or "Live GSC OAuth" |
 | `GET /workspaces/:ws/runs[?state&trigger]` | `approvalEligible` is a number on `awaiting_approval` runs, else null |
-| `GET /runs/:runId` | Hunks, diffs, claims and verifications, judge verdicts, invariant results, `approval` block with per-hunk `{eligible, reasons}` |
+| `GET /runs/:runId` | Hunks with `reviewVersion` and optional `exception`, claims with saved source context and scan status, judge verdicts, invariant results and approval eligibility |
 | `GET /runs/:runId/steps`, `GET /runs/:runId/publications`, `GET /runs/:runId/preview[?adapter]` | Step history, delivery records and a preview of approved wording. The preview includes `unfinished` edits, their exact wording and a `previewToken` bound to the selection and destination. |
 | `GET /runs/:runId` for an edit export | Claim records include `sourceCrawledAt` for an exact URL match in the same website. It identifies the last saved crawl. The verification may have happened earlier. The browser re-reads the run before saving the selected edit as plain text. |
 | `GET /runs/:runId/source-check` | Read-only comparison with the configured GitHub Markdown file. Returns `matched`, `different` or `missing` with branch, commit, path and check time. An error is an unconfirmed result. |
@@ -50,14 +50,15 @@ the Zod issues in `details`.
 
 | Route | Body | Result |
 |---|---|---|
-| `PATCH /workspaces/:ws/settings` | `{name?, sitemapUrl?, github?, cooldownDays?, diffBudget?, cmsAdapter?: "github_pr"\|"webhook", webhookUrl?, scheduleEnabled?, scheduleCron?, scheduleMaxRuns?, gscMode?}` | Updated workspace. Scheduling is opt-in. |
+| `POST /workspaces/:ws/activity` | `{archived, version, confirmed: true}` | Use the current `activityVersion`. Returns `{workspace, schedulePending}`. Busy sites and stale requests return 409. Archive retains data. Archive and restore both turn off weekly refreshes and daily Search Console syncs. |
+| `PATCH /workspaces/:ws/settings` | `{name?, sitemapUrl?, github?, cooldownDays?, diffBudget?, cmsAdapter?: "github_pr"\|"webhook", webhookUrl?, scheduleEnabled?, scheduleCron?, scheduleMaxRuns?, gscMode?, gscAutoSync?}` | Updated workspace. Scheduling is opt-in. |
 | `POST /workspaces/:ws/costs/limit` | `{limit, expected}` | Both values are nonnegative integers or `null` for unlimited. Zero pauses model requests. An outdated expected value returns 409. Exhausted model actions return 429 before enqueue where possible. Workers reserve each request separately. |
 | `POST /workspaces/:ws/brand/facts` | `{profileId, factId, sourceHash, retired, reason}` | Creates a profile version. Stale decisions, unmatched restores and changes during publication return 409. The server rechecks retired citations before each subsequent model step, approval and delivery. |
 | `POST /workspaces/:ws/crawl` | `{urls?: string[]}` (on-site only) | 202 with `{jobId}` |
 | `POST /workspaces/:ws/refresh` | `{pageId?, overrideCooldown?, limit?}` | 202 with run ids. 422 `guard_violation` for a locked page or cooldown. 409 if a run is already active. |
-| `POST /runs/:runId/hunks/:hunkId/review` | `{action: "approve"\|"edit"\|"reject", editedText?, reason?, note?}` | Approval and edits require a current saved page. A rejection creates a `proposed_rules` row and an `eval_cases` regression entry. |
-| `POST /runs/:runId/bulk-approve` | `{hunkIds?, override?}` | `{approved[], refused[{hunkId, reasons}], overridden[]}` |
-| `POST /runs/:runId/reject` | `{reason, note?}` | Rejects the whole run |
+| `POST /runs/:runId/hunks/:hunkId/review` | `{action: "approve"\|"edit"\|"reject", reviewVersion, editedText?, reason?, note?, confirmation?}` | Approval and edits require a current saved page. A rejection creates a `proposed_rules` row and an `eval_cases` regression entry. |
+| `POST /runs/:runId/bulk-approve` | `{hunkIds?, override?}` | `{approved[], refused[{hunkId, reasons}], overridden: []}`. A true `override` returns 400. |
+| `POST /runs/:runId/reject` | `{reason, note?, versions}` | Send an object mapping each edit ID to its review version. A stale version returns 409 and creates no rule. |
 | `POST /runs/:runId/close-stale` | `{expectedPageHash, confirmed: true}` | Moves a stale run to Rejected without proposing a rule or creating an evaluation case. Returns 409 if the saved page changed again or the draft is still current. |
 | `POST /runs/:runId/publish` | `{adapterType?, previewToken?, resolvedBranch?, leaveOutUnfinished?}` | An unfinished review requires the current preview token and `leaveOutUnfinished: true`. Return the resolved branch when present. Changed or unconfirmed selections return 409. Success returns 202 `{runId, jobId, idempotencyKey, state, alreadyPublished}`. A repeat request returns 200 with `alreadyPublished: true`. |
 | `POST /runs/:runId/rollback` | `{publicationId?}` | Real `git revert` or webhook rollback, plus a `page_versions` restore |
@@ -73,16 +74,15 @@ the Zod issues in `details`.
 **Rejection reasons:** `factual_error`, `off_brand_voice`, `wrong_intent`, `unverified_claim`, `locked_cta_touched`,
 `too_aggressive`, `cannibalization_risk`.
 
-## Approval gate (stricter in M2)
+## Reviewing a draft
 
-A hunk is clean-approvable only when all three hold:
+Use `GET /runs/:runId` before acting. Include the edit’s current `reviewVersion` with an edit, approval or rejection. Omitted versions default to zero. After a 409, fetch the latest review and compare the wording before resubmitting. Saving an edit and approving the exact saved `editedText` are two separate requests.
 
-1. All 6 invariants pass on a live re-check of what would ship.
-2. It has 0 ungrounded claims.
-3. A judge verdict exists and is not `reject`.
+Bulk approval applies to pending edits that pass the current invariant checks, have no unresolved claims, and have an explicit judge acceptance. Stale pages, failed target scans and retired facts also block eligibility. Review refused edits individually.
 
-The run-detail badge and `bulk-approve` use the same function, `runApprovalEligibility`, so they cannot disagree.
-`override: true` approves refused hunks anyway and lists them in `overridden`.
+When `exception.required` is true, approval requires `confirmation: {fingerprint, reason}`. Use the server’s current fingerprint and a trimmed reason of 1–500 characters. The server binds the decision to this site, run, edit, wording and evidence. Changed evidence can invalidate a previous receipt. Inspect `exception.receipt.current` before delivery. Acknowledgment does not change any evidence verdict or bypass a failed target scan. Keep the private reason out of outbound files and delivery payloads.
+
+A failed scan retains the last good page. `page.latestFetchFailure` describes the failed target, and `sourceFailure` describes an affected claim source. The inbox refreshes on both failed and successful crawl events. Request a targeted crawl to check again. A new page hash makes the old draft stale.
 
 ## Health and alerts
 
