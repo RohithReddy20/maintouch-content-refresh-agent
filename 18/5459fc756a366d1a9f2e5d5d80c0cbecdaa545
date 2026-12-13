@@ -1,0 +1,49 @@
+packages/shared/src/text.test.ts
+  s_cc3bddea1f9096::t_138e1c819e51c6 35-41
+  s_36d0cdaca960ec::t_fc83220fd65f87 229-241
+packages/shared/src/claim-scope.ts
+  s_cc3bddea1f9096::t_9216dfbb7cd416 14,70-77,91-101,125-128,141-144,146
+  s_cc3bddea1f9096::t_6ea693be0b9c41 7
+  s_cc3bddea1f9096::t_b15e346d43d873 6,90
+  s_cc3bddea1f9096::t_4f0ca5a4906bb0 1-5,8-13,15-62,65-69,78-89,102-120,124,129-140,145,147-151
+  s_cc3bddea1f9096::t_f212c3fe849b6b 63-64,121-123
+packages/shared/src/claims.test.ts
+  s_cc3bddea1f9096::t_622a97d0b71fa3 463-511,514-518,527-559
+  s_cc3bddea1f9096::t_b9a896193cb334 512-513,519-526
+  s_36d0cdaca960ec::t_c5dbc606b28db1 205-215
+  s_cc3bddea1f9096::t_138e1c819e51c6 8,302-315
+  s_cc3bddea1f9096::t_f17c295e5ad367 293,300-301,408,458
+packages/shared/src/claims.ts
+  s_cc3bddea1f9096::t_1af459f78e0b5c 369
+  s_cc3bddea1f9096::t_f17c295e5ad367 13,277,285,293,312,315-318,353,414,454,463,501-505,511-514,522-538,547,549
+  s_cc3bddea1f9096::t_11134f489a98d8 327-328,379-381,396-400,451
+  s_36d0cdaca960ec::t_c5dbc606b28db1 341-347
+  s_cc3bddea1f9096::t_138e1c819e51c6 10-11,405,506-510,515-521
+packages/shared/src/text.ts
+  s_36d0cdaca960ec::t_fc83220fd65f87 417,428-430,435-439,441
+  s_cc3bddea1f9096::t_138e1c819e51c6 165,170-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "185459fc756a366d1a9f2e5d5d80c0cbecdaa545",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
