@@ -1,0 +1,43 @@
+apps/api/src/refresh/drafter.test.ts
+  s_cc3bddea1f9096::t_bf509d31578c26 5,11-17
+  s_cc3bddea1f9096::t_4d8733a2dd75d3 73
+  s_cc3bddea1f9096::t_490d4b54335b42 18
+packages/shared/src/claims.ts
+  s_cc3bddea1f9096::t_aa16d3197845c7 516-521
+packages/shared/src/plan-evidence.ts
+  s_cc3bddea1f9096::t_c8bad6f1c2ff5a 1-28,30-49,51-61
+  s_cc3bddea1f9096::t_c336a401ecdcd6 29,50
+packages/shared/src/evidence-context.test.ts
+  s_cc3bddea1f9096::t_75d4b6a2c97b6e 1-27,29-36,46-58
+  s_cc3bddea1f9096::t_b49963cdb0de85 28,37-45
+packages/shared/src/evidence-context.ts
+  s_cc3bddea1f9096::t_28508f3352adfa 1-25,27-28,30-31,37-38,40-76
+  s_cc3bddea1f9096::t_b49963cdb0de85 26,29,32-36,39
+packages/shared/src/claim-scope.ts
+  s_cc3bddea1f9096::t_c336a401ecdcd6 10,69,113-124,127-130,150-159,163,184-187,190
+  s_cc3bddea1f9096::t_2d731ff7daa10d 125
+  s_cc3bddea1f9096::t_36411ea60399b9 2,11,45-58,66-68,160-161,166-167,172-173,188-189
+apps/api/src/refresh/prompts.ts
+  s_cc3bddea1f9096::t_4d8733a2dd75d3 40-41,406-407
+packages/shared/src/scope-pairs.test.ts
+  s_cc3bddea1f9096::t_1451cd16215bf7 1-97
+  s_cc3bddea1f9096::t_58bc3ba2f7e1d1 98-142
+packages/shared/src/index.ts
+  s_cc3bddea1f9096::t_7b12b928121bb1 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab3f77e6f73366352b0ec923c07e227ecf326773",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
