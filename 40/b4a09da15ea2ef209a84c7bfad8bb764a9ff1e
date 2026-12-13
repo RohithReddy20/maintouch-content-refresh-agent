@@ -1,0 +1,125 @@
+apps/web/src/lib/ui/PixelStrip.svelte
+  s_cc3bddea1f9096::t_d09699d6abbaaa 42,59,78,172-175
+apps/web/src/lib/router.test.ts
+  s_36d0cdaca960ec::t_a1da6ed11c9257 13
+apps/web/src/lib/ui/Button.svelte
+  s_36d0cdaca960ec::t_9b5c8998b26b57 56-59
+  s_cc3bddea1f9096::t_77291d68f6e00c 43,47,52,66-67,75
+  s_cc3bddea1f9096::t_c29a45358f9d17 60
+apps/web/src/lib/format.test.ts
+  s_36d0cdaca960ec::t_343895415eba52 2,5-11
+apps/web/src/lib/api/types/gsc.ts
+  s_cc3bddea1f9096::t_8a5e0b53808678 16-17
+  s_cc3bddea1f9096::t_62890ab17e1f23 22
+apps/web/src/lib/api/types/signals.ts
+  s_cc3bddea1f9096::t_9376d98cdd9ebe 444
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 41,78,110
+  s_cc3bddea1f9096::t_89a044fa985f29 306-311,313
+  s_36d0cdaca960ec::t_8befefcbcbee87 251
+apps/web/src/lib/api/types/common.ts
+  s_36d0cdaca960ec::t_8befefcbcbee87 28,31
+apps/web/build-sample.mjs
+  s_cc3bddea1f9096::t_3798166f29e6a2 1-46
+apps/web/index.html
+  s_36d0cdaca960ec::t_2c1637b4d795a5 7
+apps/web/src/lib/api/signals.ts
+  s_cc3bddea1f9096::t_89a044fa985f29 9,35-36
+  s_36d0cdaca960ec::t_c7d6ec11039a1a 5,44-56,58-62,67
+  s_cc3bddea1f9096::t_b901ed1e8cd8da 57,63-66
+  s_cc3bddea1f9096::t_014da7c3eeba38 37
+apps/web/src/views/runs/CallLimit.svelte
+  s_cc3bddea1f9096::t_687f9132e72854 5,27,33
+  s_cc3bddea1f9096::t_2da460a11f5fcc 1-2,4,6-26,28-32,34-49,51-87
+  s_cc3bddea1f9096::t_2996759585f547 3,50
+apps/web/src/lib/api/brand.ts
+  s_cc3bddea1f9096::t_6d495232d6d71c 28
+  s_cc3bddea1f9096::t_e41dbea0aea48f 38-40
+  s_cc3bddea1f9096::t_a1fbfa1061bd06 30-33
+  s_cc3bddea1f9096::t_425f3f68d661df 34-37
+  s_cc3bddea1f9096::t_e61fdb3c21fd27 29
+apps/web/src/sample.ts
+  s_cc3bddea1f9096::t_b35f0d3a861d5e 1-5
+apps/web/src/lib/format.ts
+  s_36d0cdaca960ec::t_4a61d8f8c9a676 78,81-87
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 98
+  s_36d0cdaca960ec::t_343895415eba52 76-77,79-80
+  s_36d0cdaca960ec::t_5db0c9398f817c 99
+apps/web/src/lib/ui/ExternalLink.svelte
+  s_36d0cdaca960ec::t_343895415eba52 5-6
+  s_36d0cdaca960ec::t_4a61d8f8c9a676 3,9-16
+apps/web/src/views/onboarding/SampleReview.svelte
+  s_cc3bddea1f9096::t_7868a1c01783af 1-172
+apps/web/src/lib/ui/Modal.svelte
+  s_36d0cdaca960ec::t_6483683d3680ed 2,24,28-31,34-37,51
+  s_36d0cdaca960ec::t_9b5c8998b26b57 164-165
+  s_36d0cdaca960ec::t_76973ef349fb54 166
+apps/web/src/lib/api/events.ts
+  s_cc3bddea1f9096::t_a1fbfa1061bd06 12,32
+  s_cc3bddea1f9096::t_caceeb7a2cf88d 13,31
+apps/web/src/lib/api/workspaces.ts
+  s_cc3bddea1f9096::t_687f9132e72854 85
+  s_cc3bddea1f9096::t_5c4cb1e0c4592c 28
+  s_36d0cdaca960ec::t_343895415eba52 53
+  s_36d0cdaca960ec::t_c34ba527f115fe 3,66-68,70-72,74-83,96-97
+  s_36d0cdaca960ec::t_1c5ff1e48bb0bd 99
+  s_cc3bddea1f9096::t_62890ab17e1f23 42-43
+  s_36d0cdaca960ec::t_4ee73741125910 4-5
+  s_cc3bddea1f9096::t_40544db21a2a3b 69,73,84,86-95,98
+apps/web/package.json
+  s_36d0cdaca960ec::t_9b5c8998b26b57 13-14
+  s_cc3bddea1f9096::t_0149925d847e5c 8-9
+apps/web/src/lib/ui/Segmented.svelte
+  s_36d0cdaca960ec::t_9b5c8998b26b57 15-38,41-42,47,50-51,98
+apps/web/src/lib/api/types/brand.ts
+  s_cc3bddea1f9096::t_425f3f68d661df 37,84-87
+  s_cc3bddea1f9096::t_6d495232d6d71c 101
+apps/web/src/styles/base.css
+  s_cc3bddea1f9096::t_c197075f7152fb 333-335
+apps/web/src/lib/sse.svelte.ts
+  s_36d0cdaca960ec::t_3036bdd7bed1a5 28,31-33,35
+apps/web/src/lib/api/gsc.ts
+  s_cc3bddea1f9096::t_8a5e0b53808678 10-12
+apps/web/src/styles/tokens.css
+  s_cc3bddea1f9096::t_77291d68f6e00c 14,18-19,23-25,88-89,93,117-118,120
+apps/web/src/lib/router.svelte.ts
+  s_36d0cdaca960ec::t_a1da6ed11c9257 30-32,34
+  s_36d0cdaca960ec::t_ad62a957b4318d 51,57,61-64,76-78
+apps/web/src/lib/ui/SectionNav.svelte
+  s_cc3bddea1f9096::t_b31c70193fae5e 1-46
+apps/web/src/lib/api/types/runs.ts
+  s_36d0cdaca960ec::t_8f317decfb2866 58,115
+  s_cc3bddea1f9096::t_abfc21f877e660 207-208
+  s_36d0cdaca960ec::t_6196e118d0761f 83
+  s_cc3bddea1f9096::t_425f3f68d661df 235
+  s_cc3bddea1f9096::t_b99791624ebfbf 213
+  s_cc3bddea1f9096::t_fe0bd2d935caf8 281
+  s_cc3bddea1f9096::t_f0ae8fa05c1d31 353-356
+  s_cc3bddea1f9096::t_4f451981295c6e 236,240,254,403
+  s_cc3bddea1f9096::t_a73200d91fdc26 48
+  s_cc3bddea1f9096::t_d37046f4c872e8 512-513
+  s_cc3bddea1f9096::t_0b9b634dc01494 529-531
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40b4a09da15ea2ef209a84c7bfad8bb764a9ff1e",
+  "prompts": {},
+  "sessions": {
+    "s_36d0cdaca960ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2648a-cab6-7252-8f5f-7e47b8896ae9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    },
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
