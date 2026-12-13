@@ -218,3 +218,63 @@ describe("Cloudflare email obfuscation", () => {
     expect(decodeCfEmail(encode("not-an-email", 0x10))).toBeNull();
   });
 });
+
+describe("arbitrary website routes", () => {
+  const article = (head: string) => `<html><head>${head}</head><body><main><h1>Brewing coffee</h1><p>Read our <a href="filters">filter guide</a>.</p></main></body></html>`;
+
+  it.each([
+    '<meta property="og:type" content="article">',
+    '<script type="application/ld+json">{"@graph":[{"@type":["BlogPosting"]}]}</script>',
+    '<script type="application/ld+json">{"@type":"https://schema.org/Article"}</script>',
+  ])("recognizes editorial metadata on an otherwise unknown URL", head => {
+    expect(parsePage(article(head), SITE + "/how-to-brew", SITE).pageType).toBe("blog");
+    expect(parsePage(article(head), SITE + "/pricing", SITE).pageType).toBe("pricing");
+    expect(parsePage(article(head), SITE + "/terms", SITE).locked).toBe(true);
+  });
+
+  it("resolves links and canonical metadata against the returned document while retaining its requested identity", () => {
+    const head = '<base href="../reference/"><link rel="canonical" href="coffee">';
+    const page = parsePage(article(head), SITE + "/short", SITE, SITE + "/guides/brewing/");
+    expect(page.url).toBe(SITE + "/short");
+    expect(page.canonicalUrl).toBe(SITE + "/guides/reference/coffee");
+    expect(page.internalLinks.map(l => l.href)).toContain(SITE + "/guides/reference/filters");
+    const locked = parsePage(article(""), SITE + "/outdated", SITE, SITE + "/pricing/");
+    expect(locked).toMatchObject({ path: "/outdated", pageType: "pricing", locked: true });
+  });
+});
+
+describe("international editorial pages", () => {
+  it("keeps the semantic article's headline, section text, and original marker-like content", () => {
+    const html = '<title>Une histoire</title><h1>Magazine</h1><div>Subscribe to our magazine</div>' +
+      '<article><h1>Les forêts</h1><p>Intro.</p><h2>Source</h2><p data-mtsec="81">Original MTSECMARK0X <a href="/auteur">crédit</a>.</p></article>';
+    const page = parsePage(html, SITE + "/fr/blog/forets", SITE);
+    expect(page.h1).toBe("Les forêts");
+    expect(page.markdown).toContain("Original MTSECMARK0X");
+    expect(page.markdown).not.toContain("Subscribe");
+    expect(page.internalLinks).toEqual([expect.objectContaining({ anchor: "source", text: "crédit" })]);
+    expect(parsePage(html, SITE + "/fr/blog/forets", SITE).contentHash).toBe(page.contentHash);
+  });
+
+  it("counts words in articles with unspaced scripts and preserves English hyphenated counts", () => {
+    expect(countWords("日本の文化について紹介します。")).toBeGreaterThan(3);
+    expect(countWords("การเรียนภาษาไทย")).toBeGreaterThan(1);
+    expect(countWords("Learn [on-page SEO](/article).")).toBe(3);
+  });
+
+  it("retains the real port for links outside the crawl origin and preserves HTTPS after upgrades", () => {
+    const html = '<p><a href="https://example.com:8443/docs">docs</a><a href="https://www.example.com/blog/new">new</a></p>';
+    const page = parsePage(html, "http://example.com/post", "http://example.com", "https://www.example.com/post");
+    expect(page.externalLinks).toContain("https://example.com:8443/docs");
+    expect(page.internalLinks.map(l => l.href)).toContain("https://example.com/blog/new");
+  });
+});
+
+it("uses a headline from this document and ignores article metadata belonging to a linked page", () => {
+  const site = "https://example.com";
+  const graph = (node: object) => '<script type="application/ld+json">' + JSON.stringify({ "@graph": [node] }) + "</script>";
+  const other = { "@type": "NewsArticle", url: site + "/a-story", headline: "Another story", datePublished: "2025-03-04" };
+  const listing = parsePage(graph(other) + '<meta property="og:title" content="Our stories"><p>Recent stories.</p>', site + "/latest", site);
+  expect(listing).toMatchObject({ pageType: "other", title: "Our stories", publishedAt: null });
+  const detail = parsePage(graph(other) + "<article><p>Story detail.</p></article>", site + "/a-story", site);
+  expect(detail).toMatchObject({ pageType: "blog", title: "Another story", publishedAt: "2025-03-04T00:00:00.000Z" });
+});

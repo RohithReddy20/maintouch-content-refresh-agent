@@ -46,3 +46,18 @@ describe("robots.txt", () => {
     expect(isAllowed(parseRobots(""), UA, "/anything")).toBe(true);
   });
 });
+
+it("merges named groups, preserves encoded separators and matches anchored literal segments", () => {
+  const robots = parseRobots([
+    "User-agent: MaintouchRefreshAgent", "Disallow: /%70rivate", "Crawl-delay: 1",
+    "User-agent: MaintouchRefreshAgent", "Disallow: /a%2Fb", "Disallow: /docs/*/part$",
+    "Disallow: /caf\u00e9", "Crawl-delay: 3",
+  ].join("\n"));
+  expect(isAllowed(robots, UA, "/private/one")).toBe(false);
+  expect(isAllowed(robots, UA, "/a/b")).toBe(true);
+  expect(isAllowed(robots, UA, "/a%2fb")).toBe(false);
+  expect(isAllowed(robots, UA, "/docs/lesson/part")).toBe(false);
+  expect(isAllowed(robots, UA, "/docs/lesson/part-two")).toBe(true);
+  expect(isAllowed(robots, UA, "/caf%C3%A9")).toBe(false);
+  expect(crawlDelayMs(robots, UA)).toBe(3000);
+});

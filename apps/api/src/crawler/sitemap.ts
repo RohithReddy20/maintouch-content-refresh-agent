@@ -1,3 +1,4 @@
+import { isSameCrawlSite } from "./public-url.js";
 import * as cheerio from "cheerio";
 import type { PoliteFetcher } from "./fetcher.js";
 
@@ -58,17 +59,23 @@ export function toFetchableUrl(loc: string): string | null {
 export async function fetchSitemapEntries(
   fetcher: PoliteFetcher,
   sitemapUrl: string,
-  opts: { maxDepth?: number; log?: (msg: string) => void } = {},
+  opts: { maxDepth?: number; maxSitemaps?: number; maxEntries?: number; log?: (msg: string) => void } = {},
 ): Promise<SitemapEntry[]> {
   const maxDepth = opts.maxDepth ?? 2;
   const seen = new Set<string>();
+  const visited = new Set<string>();
+  const maxSitemaps = opts.maxSitemaps ?? 30;
+  const maxEntries = opts.maxEntries ?? 10_000;
   const out: SitemapEntry[] = [];
   const visit = async (url: string, depth: number): Promise<void> => {
+    if (visited.has(url) || visited.size >= maxSitemaps || out.length >= maxEntries) return;
+    visited.add(url);
     const res = await fetcher.fetch(url);
     if (!res.ok) throw new Error(`sitemap ${url} returned HTTP ${res.status}`);
     const parsed = parseSitemap(res.body);
     opts.log?.(`sitemap ${url}: ${parsed.kind} (${parsed.urls.length} urls, ${parsed.sitemaps.length} children)`);
     for (const u of parsed.urls) {
+      if (out.length >= maxEntries) break;
       if (seen.has(u.loc)) continue;
       seen.add(u.loc);
       out.push(u);
@@ -76,7 +83,11 @@ export async function fetchSitemapEntries(
     if (depth < maxDepth) {
       for (const child of parsed.sitemaps) {
         const href = toFetchableUrl(child.loc);
-        if (href) await visit(href, depth + 1);
+        // Sitemap indexes cannot turn a crawl into an arbitrary cross-site fetch.
+        if (href && isSameCrawlSite(href, res.finalUrl)) {
+          try { await visit(href, depth + 1); }
+          catch (err) { opts.log?.(`sitemap ${href} skipped: ${err instanceof Error ? err.message : String(err)}`); }
+        }
       }
     }
   };

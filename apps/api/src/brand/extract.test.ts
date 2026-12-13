@@ -174,6 +174,19 @@ describe("sanitizeProfile", () => {
     expect(profile.voice.toneDescriptors).toEqual(["direct", "operator-minded"]);
   });
 
+  it("uses an evidenced business name independently of a workspace label and never accepts a different domain", () => {
+    const context = {
+      pageTextByUrl: new Map([["https://example.com/", "# Cedar Books\n\nCedar Books is an independent bookshop."]]),
+      lockedPagePaths: ["/"], lockedSections: [], knownAnchors: new Map<string, Set<string>>(),
+      brandName: "Production website", domain: "example.com",
+    };
+    const extracted = sanitizeProfile({ ...base, brandName: "Cedar Books", domain: "invented.example.org" }, context).profile;
+    expect(extracted.brandName).toBe("Cedar Books");
+    expect(extracted.domain).toBe("example.com");
+    const invented = sanitizeProfile({ ...base, brandName: "Invented Business" }, context).profile;
+    expect(invented.brandName).toBe("Production website");
+  });
+
   it("forces locked pages/sections and generic banned-claim guardrails", () => {
     for (const p of AUTO_LOCKED_PATHS) expect(profile.lockedPages).toContain(p);
     expect(profile.lockedPages).toContain("/resources/othership-demo-promo-terms");
@@ -239,6 +252,15 @@ describe("source page selection & voice excerpts", () => {
       "/integrations/sitecore",
     ]);
     expect(selectBrandSourcePages(pages, 3).map((p) => p.path)).toEqual(["/", "/about", "/pricing"]);
+  });
+
+  it("can use unconventional business pages when no recognized brand source exists", () => {
+    const sources = selectBrandSourcePages([
+      { url: "https://example.com/our-work", path: "/our-work", pageType: "other" as const },
+      { url: "https://example.com/blog/news", path: "/blog/news", pageType: "blog" as const },
+      { url: "https://example.com/privacy", path: "/privacy", pageType: "legal" as const },
+    ]);
+    expect(sources.map((p) => p.path)).toEqual(["/our-work"]);
   });
 
   it("voiceExcerpt trims at a paragraph boundary", () => {

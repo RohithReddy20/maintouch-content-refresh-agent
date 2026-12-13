@@ -1,19 +1,24 @@
+import type { CrawlCoverage } from "./coverage.js";
 import { and, eq, sql } from "drizzle-orm";
-import { isInternalUrl, normalizeUrl } from "@maintouch/shared";
+import * as cheerio from "cheerio";
+import { normalizeUrl } from "@maintouch/shared";
 import { PAGE_TYPES, type PageType, type ParsedPage } from "@maintouch/shared/schemas";
 import type { Db } from "../db/client.js";
 import { pages, pageVersions, workspaces } from "../db/schema.js";
-import { classifyPath } from "./classify.js";
+import { classifyPath, routePath } from "./classify.js";
 import { PoliteFetcher, RobotsDisallowedError } from "./fetcher.js";
-import { parsePage } from "./parse.js";
+import { isSameCrawlSite } from "./public-url.js";
+import { documentBaseUrl, parsePage } from "./parse.js";
 import { fetchSitemapEntries, toFetchableUrl, type SitemapEntry } from "./sitemap.js";
 
 export interface CrawlOptions {
+  /** Hard page cap for bounded first-time crawls (default 250). */
+  maxPages?: number;
   /** Max blog posts (default: all). */
   maxBlogs?: number;
   /** Max integration detail pages (default 25; the /integrations index is always a core page). */
   maxIntegrations?: number;
-  /** Max resource detail pages (default 40). */
+  /** Max resource detail pages (default: all within the site limit). */
   maxResources?: number;
   /** Restrict the crawl to these page types. */
   includeTypes?: PageType[];
@@ -28,7 +33,8 @@ export interface CrawlFailure {
 }
 
 export interface CrawlReport {
-  /** URLs selected from the sitemap (after robots filtering). */
+  coverage: CrawlCoverage;
+  /** Page URLs selected from sitemaps or discovered links after robots filtering. */
   selected: number;
   /** Pages fetched with HTTP 200 HTML. */
   fetched: number;
@@ -53,47 +59,82 @@ export interface SelectedUrl {
   lastmod: string | null;
 }
 
-/**
- * Choose what to crawl from sitemap entries:
- * all core/product pages (everything except blog/integration/resource detail pages), all blog posts
- * (up to maxBlogs), up to maxIntegrations integration detail pages and up to maxResources resources,
- * in sitemap order. Off-site and duplicate URLs are dropped.
- */
-export function selectCrawlUrls(
-  entries: SitemapEntry[],
-  siteOrigin: string,
-  opts: Pick<CrawlOptions, "maxBlogs" | "maxIntegrations" | "maxResources" | "includeTypes"> = {},
-): SelectedUrl[] {
-  const maxBlogs = opts.maxBlogs ?? Number.POSITIVE_INFINITY;
-  const maxIntegrations = opts.maxIntegrations ?? 25;
-  const maxResources = opts.maxResources ?? 40;
-  const include = opts.includeTypes ? new Set(opts.includeTypes) : null;
+/** Discovery includes navigation links; article parsing intentionally removes that furniture. */
+export function discoverPageLinks(html: string, pageUrl: string): string[] {
+  const $ = cheerio.load(html);
+  const base = documentBaseUrl($, pageUrl);
+  const links = new Set<string>();
+  $("a[href]").each((_, el) => {
+    const href = $(el).attr("href") ?? "";
+    if (isSameCrawlSite(href, pageUrl)) {
+      const url = normalizeUrl(href, base);
+      if (url && isSameCrawlSite(url, pageUrl)) links.add(url);
+    }
+  });
+  return [...links];
+}
 
+type SelectionOptions = Pick<CrawlOptions, "maxPages" | "maxBlogs" | "maxIntegrations" | "maxResources" | "includeTypes">;
+type PageGroup = "core" | "blog" | "integration" | "resource";
+const BINARY_OR_DATA_PATH = /\.(?:pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|svg|webp|avif|ico|zip|gz|tar|xml|json|css|js|map|woff2?|mp4|webm|mp3|wav)$/i;
+
+function pageGroup(item: SelectedUrl): PageGroup {
+  if (item.pageType === "integration" && routePath(item.path) !== "/integrations") return "integration";
+  if (item.pageType === "blog" || item.pageType === "resource") return item.pageType;
+  return "core";
+}
+
+function typeSlots(opts: SelectionOptions): Record<PageGroup, number> {
+  return { core: Infinity, blog: opts.maxBlogs ?? Infinity, integration: opts.maxIntegrations ?? 25, resource: opts.maxResources ?? Infinity };
+}
+
+function crawlCandidate(loc: string, siteOrigin: string, lastmod: string | null, includeTypes?: PageType[]): SelectedUrl | undefined {
+  const href = toFetchableUrl(loc);
+  if (!href || !isSameCrawlSite(href, siteOrigin)) return;
+  const url = normalizeUrl(href, siteOrigin);
+  if (!url) return;
+  const path = new URL(url).pathname;
+  if (BINARY_OR_DATA_PATH.test(path)) return;
+  const pageType = classifyPath(path);
+  if (includeTypes && !includeTypes.includes(pageType)) return;
+  return { url, path, pageType, lastmod };
+}
+
+/** The caller already verified the scheme, host alias and port against this workspace. */
+function sameSitePath(url: string): string {
+  const u = new URL(url);
+  return u.pathname + u.search;
+}
+
+/** Preserve sitemap order inside each section and prioritize brand sources on oversized sites. */
+function rankedCrawlCandidates(entries: SitemapEntry[], siteOrigin: string, opts: SelectionOptions): SelectedUrl[] {
   const seen = new Set<string>();
-  const core: SelectedUrl[] = [];
-  const blogs: SelectedUrl[] = [];
-  const integrations: SelectedUrl[] = [];
-  const resources: SelectedUrl[] = [];
-  for (const e of entries) {
-    const href = toFetchableUrl(e.loc);
-    const url = href ? normalizeUrl(href, siteOrigin) : null;
-    if (!url || !isInternalUrl(url, siteOrigin) || seen.has(url)) continue;
-    seen.add(url);
-    const path = new URL(url).pathname || "/";
-    const pageType = classifyPath(path);
-    if (include && !include.has(pageType)) continue;
-    const item: SelectedUrl = { url, path, pageType, lastmod: e.lastmod };
-    if (pageType === "blog") blogs.push(item);
-    else if (pageType === "integration" && path !== "/integrations") integrations.push(item);
-    else if (pageType === "resource") resources.push(item);
-    else core.push(item);
+  const groups: Record<PageGroup, SelectedUrl[]> = { core: [], blog: [], integration: [], resource: [] };
+  for (const entry of entries) {
+    const item = crawlCandidate(entry.loc, siteOrigin, entry.lastmod, opts.includeTypes);
+    if (!item) continue;
+    const key = sameSitePath(item.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groups[pageGroup(item)].push(item);
   }
-  return [
-    ...core,
-    ...blogs.slice(0, maxBlogs),
-    ...integrations.slice(0, maxIntegrations),
-    ...resources.slice(0, maxResources),
-  ];
+  const critical = new Set<PageType>(["home", "about", "pricing", "platform", "solution"]);
+  if (seen.size <= (opts.maxPages ?? 250)) return [...groups.core, ...groups.blog, ...groups.integration, ...groups.resource];
+  const result = groups.core.filter(p => critical.has(p.pageType));
+  // Give each editorial section a turn before an oversized list can exhaust the budget.
+  const lists = [groups.blog, groups.resource, groups.core.filter(p => !critical.has(p.pageType)), groups.integration];
+  for (let i = 0; i < Math.max(...lists.map(l => l.length)); i++) {
+    for (const list of lists) if (list[i]) result.push(list[i]!);
+  }
+  return result;
+}
+
+/** Preview selection without making requests. In a live crawl disallowed pages consume no slots. */
+export function selectCrawlUrls(entries: SitemapEntry[], siteOrigin: string, opts: SelectionOptions = {}): SelectedUrl[] {
+  const remaining = typeSlots(opts);
+  return rankedCrawlCandidates(entries, siteOrigin, opts)
+    .filter(item => remaining[pageGroup(item)]-- > 0)
+    .slice(0, opts.maxPages ?? 250);
 }
 
 function emptyByType(): Record<PageType, number> {
@@ -141,31 +182,38 @@ export async function storeParsedPage(
       rawHtmlBytes: fetchMeta.rawHtmlBytes,
       lastCrawledAt: fetchMeta.crawledAt,
     };
-    const [existing] = await tx
-      .select({ id: pages.id, contentHash: pages.contentHash })
-      .from(pages)
-      .where(and(eq(pages.workspaceId, workspaceId), eq(pages.url, page.url)))
-      .limit(1);
-
+    // An onboarding crawl and a targeted refresh may discover the same URL concurrently.
+    // Insert once, then serialize snapshot changes on the same row lock used by the publisher.
+    const [inserted] = await tx
+      .insert(pages)
+      .values(values)
+      .onConflictDoNothing({ target: [pages.workspaceId, pages.url] })
+      .returning({ id: pages.id });
     let pageId: string;
-    if (!existing) {
-      const [row] = await tx.insert(pages).values(values).returning({ id: pages.id });
-      if (!row) throw new Error(`insert pages returned no row for ${page.url}`);
-      pageId = row.id;
+    let previousHash: string | undefined;
+    if (inserted) {
+      pageId = inserted.id;
     } else {
+      const [existing] = await tx
+        .select({ id: pages.id, contentHash: pages.contentHash, lastCrawledAt: pages.lastCrawledAt })
+        .from(pages)
+        .where(and(eq(pages.workspaceId, workspaceId), eq(pages.url, page.url)))
+        .for("no key update");
+      if (!existing) throw new Error(`Page was removed during crawl: ${page.url}`);
       pageId = existing.id;
+      if (existing.lastCrawledAt && existing.lastCrawledAt > fetchMeta.crawledAt) {
+        return { pageId, outcome: "unchanged" as const, version: null };
+      }
+      previousHash = existing.contentHash;
       const { workspaceId: _ws, url: _url, ...updatable } = values;
-      await tx
-        .update(pages)
-        .set({ ...updatable, updatedAt: sql`now()` })
-        .where(eq(pages.id, pageId));
+      await tx.update(pages).set({ ...updatable, updatedAt: sql`now()` }).where(eq(pages.id, pageId));
     }
 
     const [{ maxVersion } = { maxVersion: 0 }] = await tx
       .select({ maxVersion: sql<number>`coalesce(max(${pageVersions.version}), 0)::int` })
       .from(pageVersions)
       .where(eq(pageVersions.pageId, pageId));
-    const changed = !existing || existing.contentHash !== page.contentHash || maxVersion === 0;
+    const changed = previousHash !== page.contentHash || maxVersion === 0;
     if (!changed) return { pageId, outcome: "unchanged" as const, version: null };
 
     const version = maxVersion + 1;
@@ -176,7 +224,7 @@ export async function storeParsedPage(
       contentHash: page.contentHash,
       source: "crawl",
     });
-    return { pageId, outcome: existing ? ("changed" as const) : ("new" as const), version };
+    return { pageId, outcome: inserted ? ("new" as const) : ("changed" as const), version };
   });
 }
 
@@ -192,7 +240,11 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
   const siteOrigin = new URL(ws.siteUrl).origin;
   const fetcher = opts.fetcher ?? new PoliteFetcher({ log });
 
+  const coverage: CrawlCoverage = {
+    startedAt: new Date(started).toISOString(), discovered: 0, stored: 0, failed: 0, blocked: 0, omitted: 0, issues: [],
+  };
   const report: CrawlReport = {
+    coverage,
     selected: 0,
     fetched: 0,
     upserted: 0,
@@ -204,21 +256,77 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
     durationMs: 0,
   };
 
-  const entries = await fetchSitemapEntries(fetcher, ws.sitemapUrl, { log });
-  const candidates = selectCrawlUrls(entries, siteOrigin, opts);
+  let entries: SitemapEntry[] = [];
+  try { entries = await fetchSitemapEntries(fetcher, ws.sitemapUrl, { log }); }
+  catch (err) { log(`sitemap unavailable: ${err instanceof Error ? err.message : String(err)}; trying site discovery`); }
+  if (!entries.length) {
+    const robots = await fetcher.loadRobots(siteOrigin);
+    for (const declared of (robots?.sitemaps ?? []).slice(0, 5)) {
+      if (!isSameCrawlSite(declared, siteOrigin)) continue;
+      const sitemap = new URL(declared, siteOrigin).href;
+      if (sitemap === ws.sitemapUrl) continue;
+      try { entries.push(...await fetchSitemapEntries(fetcher, sitemap, { log })); }
+      catch (err) { log(`declared sitemap unavailable: ${err instanceof Error ? err.message : String(err)}`); }
+      if (entries.length) break;
+    }
+  }
+
+  // Home is the main source of brand context, even when a sitemap lists only articles.
+  const home = `${siteOrigin}/`;
+  if (!entries.some(entry => crawlCandidate(entry.loc, siteOrigin, null)?.url === home)) {
+    entries.unshift({ loc: home, lastmod: null });
+  }
+  const maxPages = opts.maxPages ?? 250;
+  const remaining = typeSlots(opts);
   const selected: SelectedUrl[] = [];
-  for (const c of candidates) {
-    if (await fetcher.isAllowed(c.url)) selected.push(c);
-    else report.robotsSkipped.push(c.url);
+  const seen = new Set<string>();
+  async function consider(item: SelectedUrl): Promise<void> {
+    const group = pageGroup(item);
+    const key = sameSitePath(item.url);
+    if (seen.has(key)) return;
+    seen.add(key);
+    coverage.discovered++;
+    if (remaining[group] <= 0 || selected.length >= maxPages) {
+      coverage.omitted++;
+      if (coverage.issues.length < 25) coverage.issues.push({ url: item.url, reason: "Crawl limit" });
+      return;
+    }
+    if (await fetcher.isAllowed(item.url)) {
+      selected.push(item);
+      remaining[group]--;
+    } else report.robotsSkipped.push(item.url);
+  }
+
+  const candidates = rankedCrawlCandidates(entries, siteOrigin, opts);
+  // A supplied article is a seed, not evidence that a sitemap exists. Keep link discovery on.
+  const seed = ws.startUrl && crawlCandidate(ws.startUrl, siteOrigin, null, opts.includeTypes);
+  if (seed) await consider(seed);
+  for (const item of candidates) {
+    await consider(item);
+  }
+  const discoverLinks = !selected.some(item => sameSitePath(item.url) !== "/" && (!seed || item.url !== seed.url));
+  async function discoverFrom(html: string, finalUrl: string): Promise<void> {
+    for (const link of discoverPageLinks(html, finalUrl)) {
+      const item = crawlCandidate(link, siteOrigin, null, opts.includeTypes);
+      if (item) await consider(item);
+    }
+  }
+  // A filtered --types crawl can still use home as a navigation seed without storing that page.
+  if (discoverLinks && !selected.length && maxPages > 0 && opts.includeTypes && !opts.includeTypes.includes("home")) {
+    try {
+      const res = await fetcher.fetch(home);
+      if (res.ok && /html/i.test(res.contentType)) await discoverFrom(res.body, res.finalUrl);
+    } catch (err) {
+      log(`homepage discovery unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
   report.selected = selected.length;
-  log(
-    `sitemap: ${entries.length} entries → ${selected.length} selected (${report.robotsSkipped.length} disallowed by robots.txt)`,
-  );
+  log(`sitemap: ${entries.length} entries → ${selected.length} selected (${report.robotsSkipped.length} disallowed by robots.txt)`);
 
   for (const [i, item] of selected.entries()) {
     const tag = `[${i + 1}/${selected.length}] ${item.pageType} ${item.url}`;
     try {
+      const crawledAt = new Date();
       const res = await fetcher.fetch(item.url);
       if (res.status !== 200) {
         report.failed.push({ url: item.url, error: `HTTP ${res.status}` });
@@ -231,17 +339,23 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
       }
       report.fetched += 1;
       if (normalizeUrl(res.finalUrl, siteOrigin) !== item.url) log(`${tag} redirected to ${res.finalUrl}`);
-      const parsed = parsePage(res.body, item.url, siteOrigin);
+      const parsed = parsePage(res.body, item.url, siteOrigin, res.finalUrl);
       const stored = await storeParsedPage(db, workspaceId, parsed, {
         httpStatus: res.status,
         rawHtmlBytes: res.bytes,
         sitemapLastmod: item.lastmod,
-        crawledAt: new Date(),
+        crawledAt,
       });
       if (stored.outcome === "unchanged") report.unchanged += 1;
       else report.upserted += 1;
       report.byType[parsed.pageType] += 1;
       if (parsed.locked) report.lockedPaths.push(parsed.path);
+      // Bounded breadth-first discovery makes sites without XML sitemaps usable too.
+      if (discoverLinks && selected.length < maxPages) {
+        seen.add(sameSitePath(normalizeUrl(res.finalUrl, siteOrigin) ?? item.url));
+        await discoverFrom(res.body, res.finalUrl);
+        report.selected = selected.length;
+      }
       log(
         `${tag} → ${res.status} ${Math.round(res.bytes / 1024)}KB, ${parsed.sections.length} sections, ${parsed.wordCount} words, ${stored.outcome}${parsed.locked ? " [locked]" : ""}`,
       );
@@ -252,7 +366,17 @@ export async function crawlSite(db: Db, workspaceId: string, opts: CrawlOptions 
     }
   }
 
-  await db.update(workspaces).set({ lastCrawlAt: new Date(), updatedAt: sql`now()` }).where(eq(workspaces.id, workspaceId));
+  coverage.stored = report.upserted + report.unchanged;
+  coverage.failed = report.failed.length;
+  coverage.blocked = report.robotsSkipped.length;
+  coverage.issues = [
+    ...report.failed.slice(0, 25).map(f => ({ url: f.url, reason: f.error.slice(0, 180) })),
+    ...report.robotsSkipped.slice(0, 25).map(url => ({ url, reason: "Blocked by robots.txt" })),
+    ...coverage.issues,
+  ].map(issue => ({ ...issue, url: issue.url.slice(0, 500) }));
+  await db.update(workspaces).set({
+    crawlCoverage: coverage, ...(coverage.stored ? { lastCrawlAt: new Date() } : {}), updatedAt: sql`now()`,
+  }).where(eq(workspaces.id, workspaceId));
   report.durationMs = Date.now() - started;
   return report;
 }

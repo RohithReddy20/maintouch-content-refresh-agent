@@ -71,7 +71,7 @@ const SOURCE_PRIORITY: Partial<Record<PageType, number>> = {
 
 /** Priority rank of a page as a brand-context source, or null when it is not a source (blogs, legal, resources, ...). */
 export function brandSourceRank(page: Pick<BrandSourcePage, "path" | "pageType">): number | null {
-  if (page.path === "/marketing-agents") return 3;
+  if (/^\/(?:marketing-agents|features|product|products|services|how-it-works)(\/|$)/.test(page.path)) return 3;
   if (page.pageType === "integration") return page.path === "/integrations" ? 7 : 9;
   return SOURCE_PRIORITY[page.pageType] ?? null;
 }
@@ -85,12 +85,15 @@ export function selectBrandSourcePages<T extends Pick<BrandSourcePage, "path" | 
   all: T[],
   maxPages = Number.POSITIVE_INFINITY,
 ): T[] {
-  return all
+  const ranked = all
     .map((p) => ({ p, rank: brandSourceRank(p) }))
     .filter((x): x is { p: T; rank: number } => x.rank !== null)
     .sort((a, b) => a.rank - b.rank || a.p.url.localeCompare(b.p.url))
-    .slice(0, maxPages)
     .map((x) => x.p);
+  // A site with unconventional routes may have no recognized product/about pages. Use its own
+  // non-editorial pages as evidence sources; verbatim fact grounding still applies to every fact.
+  const sources = ranked.length ? ranked : all.filter((p) => p.pageType === "other").sort((a, b) => a.url.localeCompare(b.url));
+  return sources.slice(0, maxPages);
 }
 
 /* ------------------------------------------------------------------ */
@@ -277,8 +280,11 @@ export function sanitizeProfile(
 
   const clean: BrandProfile = {
     ...profile,
-    brandName: profile.brandName.trim() || ctx.brandName,
-    domain: profile.domain.trim() || ctx.domain,
+    // A workspace label can be "Production" or a hostname. Accept a model-extracted brand name
+    // only when the site's own text contains it; the source domain is never model-controlled.
+    brandName: profile.brandName.trim() && [...ctx.pageTextByUrl.values()].some((text) => snippetIsVerbatim(text, profile.brandName.trim()))
+      ? profile.brandName.trim() : ctx.brandName,
+    domain: ctx.domain,
     voice: {
       toneDescriptors: uniq(profile.voice.toneDescriptors),
       guidelines: uniq(profile.voice.guidelines),
@@ -305,6 +311,8 @@ export function sanitizeProfile(
 /* ------------------------------------------------------------------ */
 
 export interface ExtractBrandOptions {
+  /** Explicit selection made in the import preview. Never fall back to unselected pages. */
+  sourceIds?: string[];
   /** Cap on source pages sent to the LLM (default 50; integration detail pages are dropped first). */
   maxPages?: number;
   /** Concurrent per-page fact extraction calls (default 4). */
@@ -353,6 +361,7 @@ export async function extractBrandContext(
   const allPages = await db
     .select({
       id: pages.id,
+      lastCrawledAt: pages.lastCrawledAt,
       url: pages.url,
       path: pages.path,
       pageType: pages.pageType,
@@ -364,7 +373,14 @@ export async function extractBrandContext(
     })
     .from(pages)
     .where(eq(pages.workspaceId, workspaceId));
-  const sources = selectBrandSourcePages(allPages, opts.maxPages ?? 50);
+  const since = Date.parse(ws.crawlCoverage?.startedAt ?? "") || 0;
+  const sources = opts.sourceIds ? opts.sourceIds.slice(0, opts.maxPages ?? 50).map(id => {
+    const p = allPages.find(row => row.id === id);
+    if (!p || !p.markdown.trim() || p.lastCrawledAt.getTime() < since) {
+      throw new Error("A selected source is no longer available. Review the imported pages again.");
+    }
+    return p;
+  }) : selectBrandSourcePages(allPages, opts.maxPages ?? 50);
   if (sources.length === 0) throw new Error("extractBrandContext: no crawled brand source pages — run the crawl first");
   log(`fact extraction over ${sources.length} source pages (of ${allPages.length} crawled)`);
 
@@ -374,6 +390,7 @@ export async function extractBrandContext(
   let rejectedNonVerbatim = 0;
   let rejectedOther = 0;
   let succeeded = 0;
+  const failures: string[] = [];
   const accepted: GatedFact[] = [];
   await Promise.all(
     sources.map((page) =>
@@ -390,13 +407,15 @@ export async function extractBrandContext(
             `facts ${page.path}: ${gate.proposed} proposed, ${gate.accepted.length} verbatim-grounded, ${gate.rejected.length} rejected`,
           );
         } catch (err) {
-          log(`facts ${page.path}: FAILED ${err instanceof Error ? err.message : String(err)}`);
+          const message = err instanceof Error ? err.message : String(err);
+          failures.push(`${page.path}: ${message.slice(0, 300)}`);
+          log(`facts ${page.path}: FAILED ${message}`);
         }
       }),
     ),
   );
   if (succeeded < Math.ceil(sources.length * 0.5)) {
-    throw new Error(`extractBrandContext: only ${succeeded}/${sources.length} source pages succeeded (< 50%)`);
+    throw new Error(`Brand extraction completed only ${succeeded}/${sources.length} source pages (< 50%). ${failures.slice(0, 2).join("; ")}`);
   }
 
   // Stable order (source priority, then extraction order within a page) before de-duplication.
@@ -453,6 +472,9 @@ export async function extractBrandContext(
   /* ---- persist ---- */
   const extractionModel = [...models].join(",");
   const profileId = await db.transaction(async (tx) => {
+    // Rule acceptance also locks this row before versioning. Serialize publication of new
+    // profiles so concurrent extraction cannot allocate the same version or leave two active.
+    await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).for("update");
     const [{ maxVersion } = { maxVersion: 0 }] = await tx
       .select({ maxVersion: sql<number>`coalesce(max(${brandProfiles.version}), 0)::int` })
       .from(brandProfiles)

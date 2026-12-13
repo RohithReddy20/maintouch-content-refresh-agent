@@ -1,13 +1,15 @@
+import { randomUUID } from "node:crypto";
 import * as cheerio from "cheerio";
 import TurndownService from "turndown";
 import { strikethrough, tables } from "turndown-plugin-gfm";
-import { isInternalUrl, normalizeUrl, normalizeWhitespace, sha256Hex } from "@maintouch/shared";
+import { normalizeUrl, normalizeWhitespace, sha256Hex, urlKey } from "@maintouch/shared";
 import {
   ParsedPageSchema,
   type InternalLink,
   type PageSection,
   type ParsedPage,
 } from "@maintouch/shared/schemas";
+import { isSameCrawlSite } from "./public-url.js";
 import { classifyPath, detectLockedSections, lockForPath } from "./classify.js";
 
 /* ------------------------------------------------------------------ */
@@ -99,9 +101,6 @@ const BLOCK_TAGS = new Set([
 const CTA_BUTTON_RE =
   /^(book (a )?(demo|call)|get (a )?demo|request (a )?demo|get started|start (now|free|for free|your free trial|free trial)|try (it )?(now|free)|sign up|talk to (sales|us)|contact (sales|us))\b/i;
 
-const MARKER_PREFIX = "MTSECMARK";
-const MARKER_SPLIT_RE = /MTSECMARK(\d+)X/;
-
 export function slugify(text: string): string {
   return text
     .normalize("NFKD")
@@ -120,7 +119,10 @@ function toIso(value: unknown): string | null {
 }
 
 /** Walk JSON-LD (objects, arrays, @graph) and return the first article-ish datePublished/dateModified. */
-function jsonLdDates($: cheerio.CheerioAPI): { published: string | null; modified: string | null } {
+function jsonLdMetadata($: cheerio.CheerioAPI, contentUrl: string, canonicalUrl: string) {
+  let article = false;
+  let headline = "";
+  const documentKeys = new Set([urlKey(contentUrl, contentUrl), urlKey(canonicalUrl, contentUrl)]);
   const candidates: Record<string, unknown>[] = [];
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) {
@@ -129,8 +131,19 @@ function jsonLdDates($: cheerio.CheerioAPI): { published: string | null; modifie
     }
     if (!node || typeof node !== "object") return;
     const obj = node as Record<string, unknown>;
-    if ("datePublished" in obj || "dateModified" in obj) candidates.push(obj);
     if (obj["@graph"]) visit(obj["@graph"]);
+    // Some listing pages embed articles from their cards in the same graph as the listing.
+    const entity = obj.mainEntityOfPage;
+    const entityUrl = entity && typeof entity === "object" && "@id" in entity ? entity["@id"] : entity;
+    const identity = entityUrl ?? obj.url ?? obj["@id"];
+    if (typeof identity === "string" && /^(?:https?:|\/|#)/i.test(identity) && !documentKeys.has(urlKey(identity, contentUrl))) return;
+    const types = Array.isArray(obj["@type"]) ? obj["@type"] : [obj["@type"]];
+    if (types.some(type => typeof type === "string" &&
+      /^(?:https?:\/\/schema\.org\/)?(?:Article|BlogPosting|NewsArticle|TechArticle|ScholarlyArticle)$/i.test(type))) {
+      article = true;
+      if (!headline && typeof obj.headline === "string") headline = obj.headline;
+    }
+    if ("datePublished" in obj || "dateModified" in obj) candidates.push(obj);
   };
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
@@ -145,7 +158,7 @@ function jsonLdDates($: cheerio.CheerioAPI): { published: string | null; modifie
     return Array.isArray(t) ? t.join(" ") : typeof t === "string" ? t : "";
   };
   const best = candidates.find((c) => articleRe.test(typeOf(c))) ?? candidates[0];
-  return { published: toIso(best?.["datePublished"]), modified: toIso(best?.["dateModified"]) };
+  return { article, headline, published: toIso(best?.["datePublished"]), modified: toIso(best?.["dateModified"]) };
 }
 
 function tidyMarkdown(md: string): string {
@@ -168,9 +181,17 @@ function markdownToPlain(md: string): string {
     .replace(/[*_`|>~]/g, " ");
 }
 
+const UNSEGMENTED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const wordSegmenter = new Intl.Segmenter("und", { granularity: "word" });
+
 export function countWords(md: string): number {
-  const tokens = markdownToPlain(md).split(/\s+/);
-  return tokens.filter((t) => /[\p{L}\p{N}]/u.test(t)).length;
+  let count = 0;
+  for (const token of markdownToPlain(md).split(/\s+/)) {
+    if (UNSEGMENTED_SCRIPT.test(token)) {
+      for (const segment of wordSegmenter.segment(token)) if (segment.isWordLike) count++;
+    } else if (/[\p{L}\p{N}]/u.test(token)) count++;
+  }
+  return count;
 }
 
 function createTurndown(): TurndownService {
@@ -239,12 +260,11 @@ function blockAwareText(node: TextNodeLike): string {
   return BLOCK_TAGS.has(name) ? ` ${inner} ` : inner;
 }
 
-/** Internal URLs are stored on the site's canonical scheme + host (www./http variants of the same site collapse). */
+/** Store canonical host aliases consistently and retain HTTPS upgrades. */
 function toSiteHost(absUrl: string, siteOrigin: string): string {
   const u = new URL(absUrl);
   const site = new URL(siteOrigin);
   if (u.host === site.host && u.protocol === site.protocol) return absUrl;
-  u.protocol = site.protocol;
   u.host = site.host;
   return normalizeUrl(u.href, u.href) ?? absUrl;
 }
@@ -291,27 +311,42 @@ interface HeadingMarker {
 /* parsePage                                                           */
 /* ------------------------------------------------------------------ */
 
+/** Keep directory slashes and honor the first HTML base element when resolving relative links. */
+export function documentBaseUrl($: cheerio.CheerioAPI, contentUrl: string): string {
+  const href = $("base[href]").first().attr("href");
+  if (!href) return contentUrl;
+  try {
+    const base = new URL(href, contentUrl);
+    return base.protocol === "http:" || base.protocol === "https:" ? base.href : contentUrl;
+  } catch {
+    return contentUrl;
+  }
+}
+
 /**
  * Parse a server-rendered HTML page into the ParsedPage contract.
  *
  * Content root: the largest article container (`.prose` etc., see ARTICLE_CONTAINER_SELECTORS) inside
- * <main> when it holds real content (blogs, research, resources on maintouch.com), otherwise <main>
- * itself (product/marketing pages), otherwise <body>. Chrome (nav/header/footer/aside, forms, buttons,
+ * <main> when it holds real content, a single semantic <article> on an editorial route,
+ * otherwise <main> or <body>. Chrome (nav/header/footer/aside, forms, buttons,
  * aria-hidden duplicates, cookie banners, related-post widgets) is removed before conversion.
  */
-export function parsePage(html: string, url: string, siteOrigin: string): ParsedPage {
+export function parsePage(html: string, url: string, siteOrigin: string, contentUrl = url): ParsedPage {
   const $ = cheerio.load(html);
   const pageUrl = normalizeUrl(url, url) ?? url;
   const path = new URL(pageUrl).pathname || "/";
+  const baseUrl = documentBaseUrl($, contentUrl);
 
   /* ---- head metadata ---- */
-  const title = normalizeWhitespace($("head title").first().text() || $("title").first().text());
   const metaDescription = normalizeWhitespace(
     $('meta[name="description"]').attr("content") ?? $('meta[property="og:description"]').attr("content") ?? "",
   );
   const canonicalHref = $('link[rel~="canonical"]').first().attr("href");
-  const canonicalUrl = (canonicalHref ? normalizeUrl(canonicalHref, pageUrl) : null) ?? pageUrl;
-  const ld = jsonLdDates($);
+  const canonicalUrl = (canonicalHref ? normalizeUrl(canonicalHref, baseUrl) : null) ?? normalizeUrl(contentUrl, contentUrl) ?? pageUrl;
+  const ld = jsonLdMetadata($, contentUrl, canonicalUrl);
+  const title = normalizeWhitespace($("head title").first().text() || $("title").first().text() ||
+    $('meta[property="og:title"]').attr("content") || $('meta[name="twitter:title"]').attr("content") || ld.headline);
+  const article = ld.article || $('meta[property="og:type"]').attr("content")?.trim().toLowerCase() === "article";
   const publishedAt =
     toIso($('meta[property="article:published_time"]').attr("content")) ??
     ld.published ??
@@ -325,9 +360,6 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
 
   /* ---- content root ---- */
   const scope = $("main").first().length ? $("main").first() : $("body").first();
-  const h1El = scope.find("h1").first().length ? scope.find("h1").first() : $("h1").first();
-  const h1 = normalizeWhitespace(h1El.text());
-
   let root = scope;
   let bestLen = 0;
   for (const sel of ARTICLE_CONTAINER_SELECTORS) {
@@ -340,7 +372,15 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
     });
     if (bestLen >= 200) break;
   }
-  if (bestLen < 200) root = scope;
+  if (bestLen < 200) {
+    const articles = scope.find("article");
+    const route = classifyPath(new URL(contentUrl).pathname);
+    root = articles.length === 1 && (article || route === "blog" || route === "resource") ? articles.first() : scope;
+  }
+  // A template can put the site masthead in <h1> before the editorial headline.
+  const h1El = root.find("h1").first().length ? root.find("h1").first()
+    : scope.find("h1").first().length ? scope.find("h1").first() : $("h1").first();
+  const h1 = normalizeWhitespace(h1El.text());
 
   /* ---- strip chrome ---- */
   root.find("*").addBack().contents().filter((_, n) => n.type === "comment").remove();
@@ -442,6 +482,9 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
 
   /* ---- headings → section markers ---- */
   const markers: HeadingMarker[] = [];
+  // Article text and source HTML may legitimately contain marker-like strings or attributes.
+  const markerPrefix = `MTSECMARK${randomUUID().replaceAll("-", "")}I`;
+  const markerAttribute = `data-mtsec-${markerPrefix.toLowerCase()}`;
   root.find("h1, h2, h3, [role='heading'][aria-level='2'], [role='heading'][aria-level='3']").each((_, el) => {
     const h = $(el);
     if (h.parents("h1, h2, h3, [role='heading']").length > 0) return; // nested heading markup: outer one wins
@@ -459,25 +502,25 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
     const rawId = idCandidate && !AUTO_ID_RE.test(idCandidate) ? idCandidate : null;
     const index = markers.length;
     markers.push({ index, level, heading: text, rawId });
-    h.replaceWith(`<p data-mtsec="${index}">${MARKER_PREFIX}${index}X</p>`);
+    h.replaceWith(`<p ${markerAttribute}="${index}">${markerPrefix}${index}X</p>`);
   });
 
   /* ---- links per section (document order; markers delimit sections) ---- */
   const linksBySection = new Map<number, { href: string; text: string }[]>(); // key -1 = intro
   const external = new Set<string>();
   let currentSection = -1;
-  root.find("p[data-mtsec], a[href]").each((_, el) => {
+  root.find(`p[${markerAttribute}], a[href]`).each((_, el) => {
     const node = $(el);
-    const marker = node.attr("data-mtsec");
+    const marker = node.attr(markerAttribute);
     if (marker !== undefined) {
       currentSection = Number(marker);
       return;
     }
     const rawHref = (node.attr("href") ?? "").trim();
     if (!rawHref || rawHref.startsWith("#")) return;
-    const abs = normalizeUrl(rawHref, pageUrl);
+    const abs = normalizeUrl(rawHref, baseUrl);
     if (!abs) return;
-    if (isInternalUrl(abs, siteOrigin)) {
+    if (isSameCrawlSite(abs, siteOrigin)) {
       const href = toSiteHost(abs, siteOrigin);
       const text = normalizeWhitespace(node.text()) || normalizeWhitespace(node.find("img").attr("alt") ?? "");
       const list = linksBySection.get(currentSection) ?? [];
@@ -490,7 +533,7 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
 
   /* ---- convert + split ---- */
   const md = turndown(root.html() ?? "");
-  const pieces = md.split(MARKER_SPLIT_RE);
+  const pieces = md.split(new RegExp(`${markerPrefix}(\\d+)X`));
   const introMd = tidyMarkdown(pieces[0] ?? "");
   const bodies = new Map<number, string>();
   for (let i = 1; i < pieces.length; i += 2) {
@@ -502,10 +545,13 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
   const sections: PageSection[] = [];
   const sectionLinks: { anchorIndex: number; links: { href: string; text: string }[] }[] = [];
   const usedAnchors = new Set<string>([INTRO_ANCHOR]);
+  const nextSuffix = new Map<string, number>();
   const uniqueAnchor = (base: string): string => {
-    let anchor = base || "section";
-    let n = 2;
-    while (usedAnchors.has(anchor)) anchor = `${base || "section"}-${n++}`;
+    const stem = base || "section";
+    let anchor = stem;
+    let n = nextSuffix.get(stem) ?? 2;
+    while (usedAnchors.has(anchor)) anchor = `${stem}-${n++}`;
+    nextSuffix.set(stem, n);
     usedAnchors.add(anchor);
     return anchor;
   };
@@ -515,21 +561,19 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
     sectionLinks.push({ anchorIndex: 0, links: linksBySection.get(-1) ?? [] });
   }
   let skippingRelated = false;
+  const contentByHeading = new Map<string, string[]>();
   for (const m of markers) {
     if (m.level === 2) skippingRelated = RELATED_HEADING_RE.test(m.heading);
     if (skippingRelated) continue;
     // Carousel/marquee clones: same heading + body already contained in an earlier same-named section.
     const body = bodies.get(m.index) ?? "";
-    const clone =
-      body.length >= 40 &&
-      sections.some(
-        (s) =>
-          s.level === m.level &&
-          s.heading === m.heading &&
-          s.markdown.length >= 40 &&
-          (s.markdown.includes(body) || body.includes(s.markdown)),
-      );
-    if (clone) continue;
+    if (body.length >= 40) {
+      const key = `${m.level}:${m.heading}`;
+      const earlier = contentByHeading.get(key) ?? [];
+      if (earlier.some(text => text.includes(body) || body.includes(text))) continue;
+      earlier.push(body);
+      contentByHeading.set(key, earlier);
+    }
     const anchor = uniqueAnchor(m.rawId?.trim() || slugify(m.heading));
     sections.push({
       heading: m.heading,
@@ -554,8 +598,11 @@ export function parsePage(html: string, url: string, siteOrigin: string): Parsed
   }
 
   const markdown = renderPageMarkdown(h1, sections);
-  const pageType = classifyPath(path);
-  const lock = lockForPath(path);
+  const finalPath = new URL(contentUrl).pathname;
+  const routeType = classifyPath(finalPath);
+  const pageType = routeType === "other" && article ? "blog" : routeType;
+  const originalLock = lockForPath(path);
+  const lock = originalLock.locked ? originalLock : lockForPath(finalPath);
   const lockedSections = detectLockedSections(sections, pageType).map((f) => f.anchor);
 
   return ParsedPageSchema.parse({

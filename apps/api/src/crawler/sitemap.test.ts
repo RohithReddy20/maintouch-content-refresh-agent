@@ -1,7 +1,27 @@
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { parseSitemap, toFetchableUrl } from "./sitemap.js";
+import { fetchSitemapEntries, parseSitemap, toFetchableUrl } from "./sitemap.js";
+import { PoliteFetcher } from "./fetcher.js";
 
 describe("parseSitemap", () => {
+  it("bounds cyclic sitemap indexes, ignores other origins and keeps healthy children", async () => {
+    const requests: string[] = [];
+    const fetcher = new PoliteFetcher({ minDelayMs: 0, maxRetries: 0, fetchImpl: async (url) => {
+      requests.push(url);
+      if (url.endsWith("robots.txt")) return new Response(null, { status: 404 });
+      if (url.endsWith("sitemap.xml")) return new Response(`<sitemapindex>
+        <sitemap><loc>https://example.com/sitemap.xml</loc></sitemap>
+        <sitemap><loc>https://other.example.com/foreign.xml</loc></sitemap>
+        <sitemap><loc>https://example.com/broken.xml</loc></sitemap>
+        <sitemap><loc>https://example.com/pages.xml</loc></sitemap></sitemapindex>`);
+      if (url.endsWith("broken.xml")) return new Response(null, { status: 404 });
+      return new Response(`<urlset><url><loc>https://example.com/about</loc></url><url><loc>https://example.com/blog/hello</loc></url></urlset>`);
+    } });
+    expect(await fetchSitemapEntries(fetcher, "https://example.com/sitemap.xml", { maxEntries: 1 })).toEqual([
+      { loc: "https://example.com/about", lastmod: null },
+    ]);
+    expect(requests).toEqual(["https://example.com/robots.txt", "https://example.com/sitemap.xml", "https://example.com/broken.xml", "https://example.com/pages.xml"]);
+  });
   it("parses a urlset with lastmod (entities decoded, whitespace trimmed)", () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -41,4 +61,15 @@ describe("parseSitemap", () => {
     );
     expect(toFetchableUrl("not a url")).toBeNull();
   });
+});
+
+
+it("reads gzip sitemap downloads within the decoded document limit", async () => {
+  const xml = "<urlset><url><loc>https://example.com/blog</loc></url></urlset>";
+  const fetcher = new PoliteFetcher({ minDelayMs: 0, maxRetries: 0, maxResponseBytes: 100,
+    fetchImpl: async url => url.endsWith("/robots.txt") ? new Response(null, { status: 404 }) :
+      new Response(new Uint8Array(gzipSync(url.endsWith("large.gz") ? xml.repeat(4) : xml))),
+  });
+  expect(await fetchSitemapEntries(fetcher, "https://example.com/sitemap.xml.gz")).toHaveLength(1);
+  await expect(fetchSitemapEntries(fetcher, "https://example.com/large.gz")).rejects.toThrow(/exceeds 100 bytes/);
 });

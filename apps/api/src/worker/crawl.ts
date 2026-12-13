@@ -3,10 +3,11 @@
  * same robots-aware, rate-limited PoliteFetcher as the M1 crawl.
  */
 import { and, eq } from "drizzle-orm";
-import { isInternalUrl, normalizeUrl } from "@maintouch/shared";
+import { normalizeUrl } from "@maintouch/shared";
 import type { Db } from "../db/client.js";
 import { pages, workspaces } from "../db/schema.js";
 import { crawlSite, storeParsedPage, type CrawlReport } from "../crawler/crawl.js";
+import { isSameCrawlSite } from "../crawler/public-url.js";
 import { PoliteFetcher } from "../crawler/fetcher.js";
 import { parsePage } from "../crawler/parse.js";
 import { NonRetryableError } from "../refresh/state-machine.js";
@@ -32,23 +33,25 @@ async function siteOriginOf(db: Db, workspaceId: string): Promise<string> {
 export async function validateCrawlUrls(db: Db, workspaceId: string, urls: string[]): Promise<string[]> {
   const origin = await siteOriginOf(db, workspaceId);
   const out: string[] = [];
-  const bad: string[] = [];
-  for (const u of urls) {
+  const bad: number[] = [];
+  for (const [index, u] of urls.entries()) {
     const norm = normalizeUrl(u, origin);
-    if (!norm || !isInternalUrl(norm, origin)) bad.push(u);
+    if (!norm || !isSameCrawlSite(u, origin)) bad.push(index + 1);
     else if (!out.includes(norm)) out.push(norm);
   }
-  if (bad.length) throw new NonRetryableError(`refusing to crawl off-site URL(s) for this workspace: ${bad.join(", ")}`);
+  if (bad.length) throw new NonRetryableError(`Use on-site URLs without credentials on the configured port. Check URL entries ${bad.join(", ")}.`);
   return out;
 }
 
 /** Re-fetch + re-parse one on-site page (robots-respecting) and upsert it (+ a page_versions row if it changed). */
 export async function recrawlUrl(db: Db, workspaceId: string, url: string, fetcher: PoliteFetcher): Promise<void> {
   const origin = await siteOriginOf(db, workspaceId);
+  if (!isSameCrawlSite(url, origin)) throw new NonRetryableError("The selected URL is outside this workspace’s website.");
+  const crawledAt = new Date();
   const res = await fetcher.fetch(url);
   if (res.status !== 200) throw new Error(`recrawl of ${url} failed with HTTP ${res.status}`);
   if (!/html/i.test(res.contentType)) throw new Error(`recrawl of ${url}: unexpected content-type ${res.contentType || "(none)"}`);
-  const parsed = parsePage(res.body, url, origin);
+  const parsed = parsePage(res.body, url, origin, res.finalUrl);
   const [existing] = await db
     .select({ lastmod: pages.sitemapLastmod })
     .from(pages)
@@ -57,7 +60,7 @@ export async function recrawlUrl(db: Db, workspaceId: string, url: string, fetch
     httpStatus: res.status,
     rawHtmlBytes: res.bytes,
     sitemapLastmod: existing?.lastmod?.toISOString() ?? null,
-    crawledAt: new Date(),
+    crawledAt,
   });
 }
 
@@ -74,7 +77,14 @@ export async function runCrawlJob(
   const log = opts.log ?? (() => {});
   if (!opts.urls?.length) {
     const report = await crawlSite(db, workspaceId, { log, fetcher: opts.fetcher });
-    return { mode: "full", pages: report.fetched, failed: report.failed, report };
+    const stored = report.upserted + report.unchanged;
+    if (!stored) {
+      const problem = report.failed[0];
+      const reason = problem ? `${problem.url} (${problem.error})` :
+        report.robotsSkipped.length ? "robots.txt disallows the discovered pages" : "no crawlable HTML pages were discovered";
+      throw new Error(`Could not import any pages. ${reason}.`);
+    }
+    return { mode: "full", pages: stored, failed: report.failed, report };
   }
   const urls = await validateCrawlUrls(db, workspaceId, opts.urls);
   const failed: { url: string; error: string }[] = [];

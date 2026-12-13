@@ -1,24 +1,29 @@
 import { AUTO_LOCKED_PATHS, type PageSection, type PageType } from "@maintouch/shared/schemas";
 
+/** Route matching ignores a leading language, script or region prefix such as /fr-CA. */
+export function routePath(path: string): string {
+  return normalizePath(path).toLowerCase().replace(/^\/[a-z]{2}(?:-[a-z]{4})?(?:-[a-z]{2}|-\d{3})?(?=\/)/, "");
+}
+
 /**
  * Path → PageType. Paths are expected without a trailing slash (except "/").
  * Index/listing pages for blogs and resources ("/blogs", "/resources") are "other" so they are never
  * picked as refresh candidates; "/integrations" (index) counts as an integration page.
  */
 export function classifyPath(path: string): PageType {
-  const p = normalizePath(path);
+  const p = routePath(path);
   if (p === "/") return "home";
-  if (p === "/pricing") return "pricing";
-  if (p === "/privacy-policy" || p === "/terms-of-service") return "legal";
-  if (p === "/contact") return "contact";
-  if (p === "/demo") return "demo";
-  if (p === "/about") return "about";
-  if (p === "/platform" || p.startsWith("/platform/")) return "platform";
+  if (/^\/(pricing|plans|preise|precios|tarifs|prezzi|precos|preços|pre%c3%a7os|prijzen)(\/|$)/.test(p)) return "pricing";
+  if (/^\/(privacy|privacy-policy|datenschutz|impressum|agb|privacidad|politica-de-privacidad|aviso-legal|mentions-legales|confidentialite|terms|terms-of-service|terms-and-conditions|legal|cookies|cookie-policy)(\/|$)/.test(p)) return "legal";
+  if (/^\/(contact|contact-us|kontakt|contacto|contatti|contato)(\/|$)/.test(p)) return "contact";
+  if (/^\/(demo|book-a-demo|request-demo)(\/|$)/.test(p)) return "demo";
+  if (/^\/(about|about-us|company)(\/|$)/.test(p)) return "about";
+  if (/^\/(platform|product|products|features)(\/|$)/.test(p)) return "platform";
   if (p === "/solutions" || p.startsWith("/solutions/")) return "solution";
   if (p === "/customers" || p.startsWith("/customers/")) return "customer";
-  if (p.startsWith("/integrations")) return "integration";
-  if (p.startsWith("/blogs/")) return "blog";
-  if (p.startsWith("/resources/")) return "resource";
+  if (/^\/integrations(\/|$)/.test(p)) return "integration";
+  if (/^\/(blogs?|articles?|news|insights)\/.+/.test(p) || /^\/20\d{2}\/\d{1,2}\/.+/.test(p)) return "blog";
+  if (/^\/(resources|guides|docs|documentation)\/.+/.test(p)) return "resource";
   if (p === "/research" || p.startsWith("/research/")) return "research";
   return "other";
 }
@@ -46,8 +51,12 @@ export function lockForPath(path: string): PageLock {
   const p = normalizePath(path);
   const fixed = (AUTO_LOCKED_PATHS as readonly string[]).includes(p);
   if (fixed) return { locked: true, lockReason: AUTO_LOCK_REASONS[p as (typeof AUTO_LOCKED_PATHS)[number]] };
+  const pageType = classifyPath(p);
+  if (["pricing", "legal", "contact", "demo"].includes(pageType)) {
+    return { locked: true, lockReason: `auto-locked: ${pageType} page (high-risk core page)` };
+  }
   const slug = p.split("/").filter(Boolean).pop() ?? "";
-  if (classifyPath(p) !== "blog" && LEGAL_SLUG_RE.test(slug)) return { locked: true, lockReason: "auto-locked: legal/terms content" };
+  if (pageType !== "blog" && LEGAL_SLUG_RE.test(slug)) return { locked: true, lockReason: "auto-locked: legal/terms content" };
   return { locked: false, lockReason: null };
 }
 
@@ -56,10 +65,10 @@ export function lockForPath(path: string): PageLock {
 /* ------------------------------------------------------------------ */
 
 const CTA_PHRASE_RE =
-  /\b(book (a |your )?(free )?(demo|call|consultation|strategy call)|get (a )?(free )?demo|request (a )?demo|schedule (a )?(demo|call)|get started|start (now|your (free )?trial|(a )?free trial)|start for free|try (it |maintouch )?(now|(for )?free)|talk to (sales|us|an expert)|contact (sales|us)|sign up( free| for free)?|see (it|maintouch) in action|get (a )?plan|get bulk pricing)\b/i;
+  /\b(book (a |your )?(free )?(demo|call|consultation|strategy call)|get (a )?(free )?demo|request (a )?demo|schedule (a )?(demo|call)|get started|start (now|your (free )?trial|(a )?free trial)|start for free|try (?:[\w-]+ ){0,3}(now|(for )?free)|talk to (sales|us|an expert)|contact (sales|us)|sign up( free| for free)?|see (?:[\w-]+ ){1,3}in action|get (a )?plan|get bulk pricing)\b/i;
 /** Headings that announce a conversion block ("Ready to win AI search?", "Start your free trial"). */
 const CTA_HEADING_RE =
-  /^(ready to|want to (see|try|grow|win)|see (it|maintouch|how) in action|try maintouch|get started|start (now|today|growing|winning)|what to do next|next steps?)\b/i;
+  /^(ready to|want to (see|try|grow|win)|see (?:[\w-]+ ){1,3}in action|try [\w-]+|get started|start (now|today|growing|winning)|what to do next|next steps?)\b/i;
 const CTA_TARGET_RE = /\/(demo|contact|pricing|signup|sign-up|register|get-started|trial)(\/|$|\?|#)/i;
 const MD_LINK_RE = /\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 const PRICE_RE = /(?:[$€£]\s?\d[\d,.]*\s*(?:\/\s*(?:mo|month|yr|year|user|seat)|per (?:month|year|user|seat))|\b(?:per|\/)\s?month\b)/i;

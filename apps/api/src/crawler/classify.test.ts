@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { AUTO_LOCKED_PATHS } from "@maintouch/shared/schemas";
 import { classifyPath, detectLockedSections, isCtaBlock, lockForPath } from "./classify.js";
 
+it.each(["/de/preise", "/es/precios", "/fr-CA/tarifs", "/pt-BR/pre%C3%A7os", "/de/impressum", "/es/contacto"])(
+  "protects localized core pages during import (%s)", path => expect(lockForPath(path).locked).toBe(true),
+);
+
 describe("classifyPath", () => {
   it.each([
     ["/", "home"],
@@ -20,6 +24,22 @@ describe("classifyPath", () => {
     ["/integrations/sitecore", "integration"],
     ["/blogs/geo-vs-seo-difference-why-it-matters", "blog"],
     ["/blogs", "other"],
+    ["/blog/first-post", "blog"],
+    ["/articles/first-post", "blog"],
+    ["/insights/first-post", "blog"],
+    ["/2026/12/first-post", "blog"],
+    ["/products/editor", "platform"],
+    ["/features/automation", "platform"],
+    ["/about-us", "about"],
+    ["/privacy", "legal"],
+    ["/legal/terms", "legal"],
+    ["/contact-us", "contact"],
+    ["/plans", "pricing"],
+    ["/docs/getting-started", "resource"],
+    ["/zh-Hant-TW/docs/getting-started", "resource"],
+    ["/fr-CA/blog/cafe", "blog"],
+    ["/en-GB/pricing", "pricing"],
+    ["/integrations-guide", "other"],
     ["/resources/webhooks", "resource"],
     ["/resources", "other"],
     ["/research", "research"],
@@ -32,6 +52,9 @@ describe("classifyPath", () => {
 });
 
 describe("lockForPath", () => {
+  it.each(["/plans", "/privacy", "/legal/terms", "/contact-us", "/request-demo", "/fr-CA/plans", "/en/privacy-policy"])("locks common core route %s", (path) => {
+    expect(lockForPath(path).locked).toBe(true);
+  });
   it("auto-locks every AUTO_LOCKED_PATHS entry with a reason", () => {
     for (const p of AUTO_LOCKED_PATHS) {
       const lock = lockForPath(p);
