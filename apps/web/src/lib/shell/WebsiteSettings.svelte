@@ -4,6 +4,7 @@
   import RefreshSettings from "../../views/brand/SettingsForm.svelte";
   import { issuesToFieldErrors, valuesFromWorkspace, settingsPatch, validateSettings, type FieldErrors, type SettingsField } from "../../views/brand/settings-form";
   import { ApiError, errorMessage, getCmsHealth, updateSettings, type GithubTarget, type SettingsPatch, type WorkspaceDetail } from "$lib/api";
+  import { router } from "$lib/router.svelte";
   import { toast } from "$lib/toast.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Modal from "$lib/ui/Modal.svelte";
@@ -136,6 +137,13 @@
         <span aria-hidden="true">→</span>
       </button>
     </div>
+    <div class="archive">
+      <div><strong>Archive website</strong>
+        <p class="hint">{dirty ? "Save or discard your changes first." : "Pause automatic work and keep the review history."}</p>
+      </div>
+      <Button disabled={dirty || saving} aria-haspopup="dialog" data-testid="archive-open"
+        onclick={() => router.setQuery({ settings: "archive", ...(router.query.section === "settings" ? { section: null } : {}) })}>Archive…</Button>
+    </div>
     {:else if panel === "Publishing"}
     <label for="{uid}-default">Default delivery
       <select id="{uid}-default" bind:value={values.cmsAdapter}>
@@ -218,6 +226,7 @@
   .switcher button[aria-pressed="true"] { color: var(--ink); border-color: currentColor; }
   .switcher button:hover, .overview button:hover { color: var(--ink); background: var(--wash); }
   .dot { width: 5px; height: 5px; background: var(--review); border-radius: 50%; position: absolute; top: 5px; right: 2px; }
+  .archive { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
   .overview { border-top: 1px solid var(--line); }
   .overview button { width: 100%; text-align: left; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-2) 0; }
   .overview button + button { border-top: 1px solid var(--line); }

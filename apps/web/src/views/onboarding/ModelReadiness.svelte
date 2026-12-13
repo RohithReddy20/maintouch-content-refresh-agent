@@ -3,17 +3,18 @@
   import { resource } from "$lib/resource.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
 
-  let { blocked = $bindable(false) }: { blocked?: boolean } = $props();
+  import { availability } from "$lib/workflow";
+  let { blocked = $bindable(false), purpose = "profile" }: {
+    blocked?: boolean; purpose?: "profile" | "scan" | "refresh";
+  } = $props();
   const health = resource(getApiHealth);
   $effect(() => { void health.load(); });
   const provider = $derived(health.data?.llm);
   const readiness = $derived(provider?.readiness);
   const names: Record<string, string> = { cli: "Claude CLI", claude: "Claude CLI", codex: "Codex CLI", gemini: "Gemini CLI", anthropic: "Anthropic API", mock: "Test provider" };
   const stateLabel = $derived(readiness?.status === "ready" ? "Ready" : readiness?.status === "unavailable" ? "Unavailable" : "Unverified");
-  const worker = $derived(health.data?.worker);
-  const queueOffline = $derived(worker && (!worker.enabled || worker.started === false));
-  $effect(() => { blocked = !!queueOffline || (!worker?.started || worker.workersRunning !== false) && readiness?.status === "unavailable"; });
-  const separateWorker = $derived(worker?.started && worker.workersRunning === false);
+  const { queueOffline, separateWorker, modelUnavailable } = $derived(availability(health.data));
+  $effect(() => { blocked = queueOffline || (purpose !== "scan" && modelUnavailable); });
 </script>
 
 <div class="model" data-testid="model-readiness">
@@ -28,8 +29,8 @@
     {#if readiness && readiness.status !== "ready"}
       <p>{readiness.detail}</p>
     {/if}
-    {#if queueOffline}<p class="worker">Start the workflow engine to queue website setup.</p>
-    {:else if separateWorker}<p class="worker">The API queues setup for a separate background worker.</p>{/if}
+    {#if queueOffline}<p class="worker">Start the workflow engine to queue {purpose === "refresh" ? "a refresh" : "website setup"}.</p>
+    {:else if separateWorker}<p class="worker">A separate background worker handles queued jobs.</p>{/if}
     {#if queueOffline || separateWorker || readiness?.status !== "ready"}
       <button class="again" type="button" onclick={health.load} disabled={health.loading}>Check again</button>
     {/if}

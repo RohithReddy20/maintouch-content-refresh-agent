@@ -12,7 +12,9 @@
   import StatusMark from "./StatusMark.svelte";
   import type { CrawlStarted, RefreshStarted } from "./types";
 
+  import { availability } from "$lib/workflow";
   let { c }: { c: RunsConsole } = $props();
+  const { queueOffline, modelUnavailable } = $derived(availability(c.apiHealth.data));
   const uid = $props.id();
 
   const MAX_CRAWL_URLS = 50;
@@ -32,8 +34,10 @@
 
   /* ---------------- crawl ---------------- */
 
-  let crawlMode = $state<"sitemap" | "urls">("sitemap");
-  let crawlText = $state("");
+  const scanPath = untrack(() => router.query.scan?.startsWith("/") && !router.query.scan.startsWith("//") &&
+    !/[\r\n]/.test(router.query.scan) ? router.query.scan : "");
+  let crawlMode = $state<"sitemap" | "urls">(scanPath ? "urls" : "sitemap");
+  let crawlText = $state(scanPath);
   const crawlUrls = $derived(parseUrlList(crawlText));
   let crawlBusy = $state(false);
   let crawlResult = $state<CrawlStarted | null>(null);
@@ -44,7 +48,7 @@
 
   async function submitCrawl(e: SubmitEvent) {
     e.preventDefault();
-    if (crawlInvalid || crawlBusy) return;
+    if (queueOffline || crawlInvalid || crawlBusy) return;
     crawlBusy = true;
     crawlError = null;
     crawlResult = null;
@@ -99,7 +103,7 @@
 
   async function submitRefresh(e: SubmitEvent) {
     e.preventDefault();
-    if (refreshBusy || unavailableTarget) return;
+    if (queueOffline || modelUnavailable || refreshBusy || unavailableTarget) return;
     refreshError = null;
     refreshResult = null;
     let body: Parameters<typeof startRefresh>[1];
@@ -183,8 +187,15 @@
 <section class="r-section" aria-labelledby="{uid}-h">
   <header class="r-head">
     <h2 id="{uid}-h">Manual triggers</h2>
+    {#if queueOffline || modelUnavailable}
+      <div class="offline" role="status">
+        <span>{queueOffline ? "Start the workflow engine to queue crawls or refreshes." : "The model is unavailable. You can still crawl the website."}</span>
+        <Button size="sm" disabled={c.apiHealth.loading} onclick={c.apiHealth.load}>Check again</Button>
+      </div>
+    {/if}
     <p class="r-sub">
-      {#if move === null && awaiting}
+      {#if queueOffline}Saved pages and reviews are still available.
+      {:else if move === null && awaiting}
         {plural(awaiting, "run")} already {awaiting === 1 ? "waits" : "wait"} for your review. <a href={router.href("inbox")}>Review {awaiting === 1 ? "it" : "them"} in the inbox</a> before
         starting more.
       {:else if move === null && executing}
@@ -232,7 +243,7 @@
         </li>
       </ul>
       <div class="go">
-        <Button type="submit" variant={move === "crawl" ? "primary" : "secondary"} busy={crawlBusy} disabled={crawlInvalid} data-testid="crawl-start">
+        <Button type="submit" variant={move === "crawl" ? "primary" : "secondary"} busy={crawlBusy} disabled={queueOffline || crawlInvalid} data-testid="crawl-start">
           {crawlMode === "urls" ? `Crawl ${plural(crawlUrls.length, "URL")}` : "Crawl the sitemap"}
         </Button>
       </div>
@@ -358,7 +369,7 @@
           type="submit"
           variant={move === "refresh" ? "primary" : "secondary"}
           busy={refreshBusy}
-          disabled={unavailableTarget}
+          disabled={queueOffline || modelUnavailable || unavailableTarget}
           data-testid="refresh-start"
         >
           {runsToStart > 1 ? `Refresh ${runsToStart} pages` : "Refresh 1 page"}
@@ -396,6 +407,7 @@
 </section>
 
 <style>
+  .offline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--review); }
   .trigger {
     display: grid;
     gap: var(--s-3);

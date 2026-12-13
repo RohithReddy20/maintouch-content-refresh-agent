@@ -444,6 +444,7 @@ export interface CmsAdapterHealth {
 
 /** GET /workspaces/:ws/cms/health */
 export interface CmsHealthReport {
+  queueAvailable?: boolean;
   workspaceId: string;
   activeAdapter: CmsAdapterType;
   /** The active adapter is healthy. */
@@ -489,6 +490,7 @@ export interface ApiHealth {
 /* ------------------------------------------------------------------ */
 
 export interface SettingsPatch {
+  gscAutoSync?: boolean;
   name?: string;
   sitemapUrl?: string | null;
   github?: GithubTarget;

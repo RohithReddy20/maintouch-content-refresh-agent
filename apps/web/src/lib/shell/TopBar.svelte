@@ -25,7 +25,7 @@
     {#if !hasSites}
       <Mark /><strong>Content Refresh</strong>
     {:else}
-      <button class="mobile-only switch" type="button" aria-label="Switch or add a website" title="Switch or add a website" aria-haspopup="dialog" onclick={onpick}>
+      <button class="mobile-only switch" type="button" aria-label={`${ws?.name ?? "Websites"} · Switch or add a website`} title="Switch or add a website" aria-haspopup="dialog" onclick={onpick}>
         <Mark /><span class="crumb">{ws?.name ?? "Websites"}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
       </button>
@@ -33,7 +33,7 @@
         <span class="crumb ws-crumb desktop-only">{ws.name}</span>
         <span class="sep desktop-only" aria-hidden="true">/</span>
       {/if}
-      <span class="crumb view desktop-only">{setup ? "Website setup" : VIEW_LABELS[router.view]}</span>
+      <span class="crumb view desktop-only">{ws?.archivedAt ? "Archived" : setup ? "Website setup" : VIEW_LABELS[router.view]}</span>
     {/if}
   </div>
   <div class="status">

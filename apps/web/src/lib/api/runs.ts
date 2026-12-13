@@ -81,7 +81,7 @@ export const bulkApprove = (runId: string, body: { hunkIds?: string[] } = {}) =>
   post<BulkApproveResult>(`/runs/${runId}/bulk-approve`, body);
 
 /** Rejects every pending hunk and the run (awaiting_approval → rejected), seeding one rule + regression case. */
-export const rejectRun = (runId: string, body: { reason: RejectionReason; note?: string }) =>
+export const rejectRun = (runId: string, body: { reason: RejectionReason; note?: string; versions?: Record<string, number> }) =>
   post<RejectRunResult>(`/runs/${runId}/reject`, body);
 
 export const closeStaleDraft = (runId: string, expectedPageHash: string) =>

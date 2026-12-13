@@ -27,12 +27,13 @@
   </a>
 
   <div class="sites">
-  <button class="ws" type="button" aria-label="Switch or add a website" title="Switch or add a website" aria-haspopup="dialog" onclick={onpick}>
-    <span class="site-icon" aria-hidden="true">{ws?.name.slice(0, 1).toUpperCase() || "+"}</span>
+  <button class="ws" type="button" title="Switch or add a website" aria-haspopup="dialog" onclick={onpick}>
+    <span class="site-icon" aria-hidden="true" data-letter={ws?.name.slice(0, 1).toUpperCase() || "+"}></span>
     <span class="ws-line"><strong data-testid="workspace-name">{ws?.name ?? "Choose a website"}</strong>
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
     </span>
     {#if host}<span class="meta muted host">{host}</span>{/if}
+    <span class="visually-hidden">Switch or add a website</span>
   </button>
   {#if router.query.setup !== "new"}
     <a class="add" href={router.href(router.view, router.id, { ...router.query, setup: "new" })}><span aria-hidden="true">＋</span> Add website</a>
@@ -64,10 +65,10 @@
           <i style:opacity={Math.max(0, Math.min(1, (y - (4 + Math.sin(x / 3.1) * 2.7) + (i * 37 % 11) / 3) / 6))}></i>
         {/each}
       </div>
-      <a class="settings" href={router.href(router.view, router.id, { ...router.query, settings: "website" })}>
+      {#if !ws.archivedAt}<a class="settings" href={router.href(router.view, router.id, { ...router.query, settings: "website" })}>
         <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h5m4 0h5M2 13h2m4 0h8M11 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM8 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         Website settings
-      </a>
+      </a>{/if}
       <p class="muted num">{plural(ws.pages.total, "page")} · {plural(ws.runs.total, "run")}</p>
     </div>
   {/if}
@@ -120,6 +121,7 @@
     border-radius: 7px;
     font-weight: 600;
   }
+  .site-icon::before { content: attr(data-letter); }
   .ws-line { display: flex; align-items: center; gap: 4px; justify-content: space-between; }
   .ws-line strong, .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ws-line svg { flex-shrink: 0; }

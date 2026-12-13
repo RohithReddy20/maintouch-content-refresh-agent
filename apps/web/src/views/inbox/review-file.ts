@@ -36,6 +36,9 @@ function evidence(claim: ClaimView, index: number): string {
   if (claim.sourceUrl) {
     lines.push(publicLink(claim.sourceUrl), `Source last saved · ${saved(claim.sourceCrawledAt)}`);
   } else lines.push("No source linked");
+  if (claim.sourceFailure) {
+    lines.push(`Latest source scan failed${claim.sourceFailure.status ? " (HTTP " + claim.sourceFailure.status + ")" : ""} · ${saved(claim.sourceFailure.at)}`);
+  }
   if (claim.evidenceSnippet) {
     lines.push(`${claim.evidenceVerbatim ? "Saved quote" : "Unconfirmed quote"} · “${excerpt(claim.evidenceSnippet)}”`);
     if (claim.status !== "verified" && claim.evidenceVerbatim) lines.push("Check whether the quote supports this exact claim.");
@@ -46,6 +49,9 @@ function evidence(claim: ClaimView, index: number): string {
 function reviewStatus(detail: Review, edit: HunkView) {
   if (edit.reviewStatus === "rejected") return "Rejected";
   if (detail.run.state === "rejected") return "Review closed without delivery";
+  if (edit.reviewStatus === "approved" && detail.run.state === "awaiting_approval" && edit.exception?.required) {
+    return edit.exception.receipt ? "Previous sign-off is out of date" : "Approval recorded without the required sign-off";
+  }
   if (edit.reviewStatus === "approved") return edit.editedText !== null ? "Signed off by reviewer" : "Approved by reviewer";
   if (detail.run.state === "published" || detail.run.state === "publishing") return "Left out of delivery";
   return edit.reviewStatus === "edited" ? "Saved without sign-off" : "Awaiting review";
@@ -56,14 +62,19 @@ function checks(detail: Review, edit: HunkView) {
   const flags: string[] = [];
   const gate = edit.approvalEligibility;
   const failures = liveInvariantFailures(gate.reasons);
+  if (page.latestFetchFailure) flags.push("Page scan failed. Review and delivery paused.");
   if (page.snapshotChangedSinceRun || !run.baseContentHash) flags.push("Outdated or missing page snapshot.");
   if (page.locked) flags.push("The page is locked.");
   if (gate.retiredFact) flags.push("This edit cites a retired fact.");
   if (detail.approval.error) flags.push("Current approval checks unavailable.");
   if (failures.includes("locked_content_untouched")) flags.push("This edit touches protected content.");
   if (failures.some(id => id !== "locked_content_untouched")) flags.push("One or more editing rules failed.");
-  if (run.state === "awaiting_approval" && edit.reviewStatus !== "rejected" && !flags.length) {
-    flags.push(gate.eligible ? "Automatic checks passed for this edit." : "Individual review required.");
+  if (run.state === "awaiting_approval" && edit.reviewStatus !== "rejected") {
+    const receipt = edit.exception?.receipt;
+    if (edit.exception?.required) flags.push("Individual sign-off required before delivery.");
+    else if (receipt?.current) flags.push(`Individual sign-off recorded · ${saved(receipt.at)}. Evidence concerns remain.`);
+    else if (!flags.length && gate.eligible) flags.push("Automatic checks passed for this edit.");
+    else if (!flags.length && edit.reviewStatus !== "approved") flags.push("Individual review required.");
   }
   return flags;
 }

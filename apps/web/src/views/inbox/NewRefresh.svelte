@@ -6,6 +6,7 @@
   import { router } from "$lib/router.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import { reasonText, suggestedCheck } from "../aeo/priority";
+  import ModelReadiness from "../onboarding/ModelReadiness.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Loading from "$lib/ui/Loading.svelte";
@@ -18,6 +19,7 @@
   let q = $state("");
   let offset = $state(0);
   let busy = $state(false);
+  let queueBlocked = $state(false);
   let error = $state("");
   let disposed = false;
   let search = $state<HTMLInputElement>();
@@ -33,7 +35,7 @@
   const activeRun = $derived(page.data?.runs.find(run => !TERMINAL_RUN_STATES.includes(run.state)));
   const ready = $derived(page.data?.page.id === selected && !page.loading && !page.error);
   let overrideCooldown = $state(false);
-  const unavailable = $derived(!ready || !!activeRun || page.data?.locks.locked || (page.data?.cooldown.inCooldown && !overrideCooldown));
+  const unavailable = $derived(queueBlocked || !ready || !!activeRun || page.data?.locks.locked || (page.data?.cooldown.inCooldown && !overrideCooldown));
   $effect(() => {
     if (initial === "pick") void shortlist.load();
   });
@@ -86,6 +88,7 @@
 <Modal open title={selected ? "Confirm refresh" : "New refresh"} onclose={close} testid="new-refresh" width="570px">
   <div class="picker">
     {#if selected}
+      <ModelReadiness purpose="refresh" bind:blocked={queueBlocked} />
       {#if page.error}
         <ErrorNotice error={page.error} retry={page.load} />
       {:else if ready && page.data}

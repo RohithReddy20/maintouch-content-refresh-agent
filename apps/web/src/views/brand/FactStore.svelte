@@ -176,7 +176,9 @@
               {f.evidenceSnippet}
               {#snippet meta()}
                 {#if f.retired}<StatusMark tone="review">Retired</StatusMark>{/if}
-                {#if f.quoteMatch === "literal"}
+                {#if f.sourceUnavailable}
+                  <StatusMark tone="review">Source unavailable · rescan before restoring</StatusMark>
+                {:else if f.quoteMatch === "literal"}
                   <StatusMark tone="ok">Exact quote</StatusMark>
                 {:else if f.quoteMatch === "spacing"}
                   <StatusMark tone="idle">Spacing differs</StatusMark>

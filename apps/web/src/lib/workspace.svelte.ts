@@ -21,7 +21,7 @@ class WorkspaceState {
     }
   }
 
-  id = $derived<string | null>(router.query.ws ?? this.list.find((site) => site.id === this.#remembered)?.id ?? this.list[0]?.id ?? null);
+  id = $derived<string | null>(router.query.ws ?? this.list.find((site) => !site.archivedAt && site.id === this.#remembered)?.id ?? this.list.find(s => !s.archivedAt)?.id ?? this.list[0]?.id ?? null);
   current = $derived(this.#detail?.id === this.id ? this.#detail : null);
 
   load = async (): Promise<void> => {

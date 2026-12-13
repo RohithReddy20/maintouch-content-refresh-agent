@@ -2,14 +2,15 @@
   import { REJECTION_REASONS, type HunkReviewStatus, type InvariantReport, type RejectionReason } from "@maintouch/shared";
   import { tick } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { ApiError, errorMessage, reviewHunk, type EditWarning, type HunkView } from "$lib/api";
-  import { pathOf, plural } from "$lib/format";
+  import { ApiError, errorMessage, reviewHunk, type EditWarning, type HunkView, type ReviewConfirmation } from "$lib/api";
+  import { dateTime, pathOf, plural } from "$lib/format";
   import { pop } from "$lib/motion";
   import { router } from "$lib/router.svelte";
   import { toast } from "$lib/toast.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
+  import ExceptionModal from "./ExceptionModal.svelte";
   import ClaimList from "./ClaimList.svelte";
   import InvariantList from "./InvariantList.svelte";
   import {
@@ -40,9 +41,12 @@
     canReview,
     leftOut,
     stale,
+    scanFailed,
     report,
     onexport,
     onapprove,
+    registerForm,
+    onreload,
     onreviewed,
     ondecided,
   }: {
@@ -58,11 +62,14 @@
     canReview: boolean;
     leftOut: boolean;
     stale: boolean;
+    scanFailed: boolean;
     /** Drafting-time invariant report (final), for check details. */
     report: InvariantReport | null;
     /** Optimistic approve (the parent flips the status at once and reverts on error; this rejects with the error). */
-    onapprove: () => Promise<void>;
+    onapprove: (confirmation?: ReviewConfirmation) => Promise<void>;
     onexport: () => void;
+    registerForm: (position: number) => () => void;
+    onreload: () => void;
     /** A server-confirmed edit or reject: the parent records it and refetches. */
     onreviewed: (status: HunkReviewStatus) => void;
     /** Move focus to the next undecided edit. */
@@ -74,9 +81,51 @@
   let busy = $state<"edit" | "reject" | null>(null);
   let error = $state<{ what: string; err: unknown } | null>(null);
   let editText = $state("");
+  let baseVersion = $state(0);
+  type Revision = { reviewVersion: number; effectiveText: string; reviewStatus: string };
+  let conflict = $state<Revision | null>(null);
+  const latest = $derived<Revision>(conflict && conflict.reviewVersion > (hunk.reviewVersion ?? 0)
+    ? conflict : { reviewVersion: hunk.reviewVersion ?? 0, reviewStatus: hunk.reviewStatus, effectiveText: hunk.effectiveText });
+  const changed = $derived(mode !== "idle" && latest.reviewVersion !== baseVersion);
+  const hasUpdated = $derived(changed && !busy);
+  const matchesSaved = $derived(mode === "edit" && latest.effectiveText === editText);
+  const unconfirmed = $derived(error?.err instanceof ApiError && (error.err.isNetwork || error.err.status >= 500));
+
+  $effect(() => {
+    if (mode !== "idle") return registerForm(position);
+  });
+
+  function beginDecision() {
+    baseVersion = hunk.reviewVersion ?? 0;
+    conflict = null;
+    error = null;
+  }
+
+  function checkConflict(err: unknown) {
+    if (!(err instanceof ApiError)) return false;
+    if (err.isNetwork || err.status >= 500) onreload();
+    if (err.status !== 409) return false;
+    onreload();
+    const data = err.details as Partial<Revision> | undefined;
+    if (data && typeof data.reviewVersion === "number" && typeof data.effectiveText === "string" && typeof data.reviewStatus === "string") {
+      conflict = { reviewVersion: data.reviewVersion, effectiveText: data.effectiveText, reviewStatus: data.reviewStatus };
+      return true;
+    }
+    return false;
+  }
+
+  async function compare(useLatest: boolean) {
+    if (useLatest) editText = latest.effectiveText;
+    baseVersion = latest.reviewVersion;
+    error = null;
+    await tick();
+    if (mode === "edit") editArea?.focus();
+    else reasonSelect?.focus();
+  }
   let editWarnings = $state<EditWarning[]>([]);
   let rejectReason = $state<RejectionReason | "">("");
   let rejectNote = $state("");
+  let exceptionOpen = $state(false);
   let detailsOpen = $state(false);
   let reading = $state<"Changes" | "Original" | "Revised">("Changes");
   let showSources = $state(false);
@@ -91,8 +140,9 @@
   const decided = $derived(status === "approved" || rejected);
   const human = $derived(hunk.editedText !== null || status === "edited");
   const invariantBlocked = $derived(stale || gate.retiredFact || liveInvariantFailures(gate.reasons).length > 0);
-  const canApprove = $derived(canReview && status !== "approved" && !invariantBlocked && (status !== "edited" || hunk.editedText !== null));
-  const canReject = $derived(canReview && !rejected);
+  const renewal = $derived(status === "approved" && hunk.exception?.required);
+  const canApprove = $derived(canReview && mode === "idle" && (status !== "approved" || renewal) && !invariantBlocked && (status !== "edited" || hunk.editedText !== null));
+  const canReject = $derived(canReview && mode !== "edit" && !rejected);
 
   const after = $derived(hunk.effectiveText);
   const spans = $derived(sentenceSpans(after));
@@ -110,9 +160,11 @@
   const claimTotal = $derived(cs.verified + cs.needs_review + cs.ungrounded);
 
   const look = $derived.by(() => {
+    if (scanFailed && !rejected) return { word: "Review paused", tone: "review" };
     if (stale && !rejected) return { word: "Outdated", tone: "bad" };
     if (leftOut) return { word: "Left out", tone: "idle" };
     if (rejected) return { word: "Rejected", tone: "bad" };
+    if (renewal) return { word: "Review again", tone: "review" };
     if (status === "edited") return { word: "Needs sign-off", tone: "review" };
     if (status === "approved") return { word: human ? "Signed off by reviewer" : "Approved", tone: "ok" };
     if (!canReview) return { word: "Not decided", tone: "idle" };
@@ -140,6 +192,10 @@
 
   async function approve() {
     if (!canApprove) return;
+    if (hunk.exception?.required) {
+      exceptionOpen = true;
+      return;
+    }
     error = null;
     mode = "idle";
     const request = onapprove(); // flips the status synchronously
@@ -152,8 +208,8 @@
   }
 
   async function openEdit() {
-    if (stale || gate.retiredFact) return;
-    error = null;
+    if (stale || gate.retiredFact || mode !== "idle") return;
+    beginDecision();
     editText = hunk.effectiveText;
     mode = "edit";
     await tick();
@@ -161,24 +217,25 @@
   }
 
   async function saveEdit() {
-    if (!editText.trim() || busy) return;
+    if (!editText.trim() || busy || changed || stale || !canReview) return;
     busy = "edit";
     error = null;
     try {
-      const res = await reviewHunk(runId, hunk.id, { action: "edit", editedText: editText });
+      const res = await reviewHunk(runId, hunk.id, { action: "edit", editedText: editText, reviewVersion: baseVersion });
       editWarnings = res.warnings ?? [];
       mode = "idle";
       reading = "Changes";
       onreviewed("edited");
     } catch (err) {
-      error = { what: "save the edit", err };
+      if (!checkConflict(err)) error = { what: "save the edit", err };
     } finally {
       busy = null;
     }
   }
 
   async function openReject() {
-    error = null;
+    if (mode !== "idle") return;
+    beginDecision();
     rejectReason = hunk.judgeVerdict?.reasonCode ?? "";
     rejectNote = "";
     mode = "reject";
@@ -187,11 +244,11 @@
   }
 
   async function submitReject() {
-    if (!rejectReason || busy) return;
+    if (!rejectReason || busy || changed || !canReject) return;
     busy = "reject";
     error = null;
     try {
-      const res = await reviewHunk(runId, hunk.id, { action: "reject", reason: rejectReason, note: rejectNote.trim() || undefined });
+      const res = await reviewHunk(runId, hunk.id, { action: "reject", reviewVersion: baseVersion, reason: rejectReason, note: rejectNote.trim() || undefined });
       mode = "idle";
       onreviewed("rejected");
       const ruleId = res.rule?.id;
@@ -204,13 +261,15 @@
       });
       ondecided();
     } catch (err) {
-      error = { what: "reject the edit", err };
+      if (!checkConflict(err)) error = { what: "reject the edit", err };
     } finally {
       busy = null;
     }
   }
 
   function close() {
+    if (busy) return;
+    error = null;
     mode = "idle";
     card?.focus();
   }
@@ -292,10 +351,17 @@
     </p>
   {:else if leftOut}
     <p class="verdict muted" data-testid="hunk-eligibility">{human ? "Saved without sign-off." : "Review was unfinished."} This wording was excluded from delivery.</p>
+  {:else if scanFailed}
+    <p class="verdict muted" data-testid="hunk-eligibility">
+      {status === "approved" ? "Approval saved." : human ? "Edited wording saved." : "Awaiting review."}
+      Delivery is paused until the page can be checked.
+    </p>
   {:else if stale}
     <p class="verdict bad-text" data-testid="hunk-eligibility">The saved snapshot no longer supports this edit. Approval and delivery are blocked.</p>
   {:else if gate.retiredFact}
     <p class="verdict bad-text" data-testid="hunk-eligibility">Cannot publish. {gate.reasons[0]}</p>
+  {:else if renewal}
+    <p class="verdict review" data-testid="hunk-eligibility">The evidence or checks changed. Review this wording before delivery.</p>
   {:else if human && !invariantBlocked}
     <p class="verdict review" data-testid="hunk-eligibility">
       {status === "approved" ? "A reviewer signed off on this wording." : "Check the facts in your saved text before signing off."}
@@ -315,6 +381,32 @@
     </div>
   {/if}
 
+  {#if hunk.exception?.receipt && !leftOut}
+    <details class="receipt" data-testid="review-receipt">
+      <summary>{hunk.exception.receipt.current ? "Approved with reason" : "Prior sign-off"} · {dateTime(hunk.exception.receipt.at)}</summary>
+      <p>{hunk.exception.receipt.reason}</p>
+    </details>
+  {/if}
+
+  {#if hasUpdated}
+    <section class="conflict" aria-label="A newer revision is available" data-testid="review-conflict">
+      <strong role="alert">{matchesSaved ? "The saved version matches your text." : "A newer version of this edit was saved."}</strong>
+      <p class="hint">Latest saved wording · {latest.reviewStatus}</p>
+      <p class="latest">{latest.effectiveText}</p>
+      {#if matchesSaved}
+        <Button onclick={close}>Close editor</Button>
+      {:else if mode === "edit"}
+        <p>Your text is still below. Compare both versions before you save.</p>
+        <div class="row">
+          <Button onclick={() => compare(false)}>Continue with my text</Button>
+          <Button variant="ghost" onclick={() => compare(true)}>Use saved wording</Button>
+        </div>
+      {:else if latest.reviewStatus !== "rejected"}
+        <Button onclick={() => compare(false)}>Review my reason for this version</Button>
+      {/if}
+    </section>
+  {/if}
+
   {#if mode === "edit"}
     <form
       class="inline-form"
@@ -326,7 +418,7 @@
       <label for="{uid}-edit">Your version of this section <span class="hint">Saving clears previous approval. Check your facts before signing off.</span></label>
       <textarea id="{uid}-edit" bind:this={editArea} rows={Math.min(14, Math.max(4, editText.split("\n").length + 1))} bind:value={editText} data-testid="hunk-edit-text"></textarea>
       <div class="row">
-        <Button type="submit" variant="primary" busy={busy === "edit"} disabled={stale || !editText.trim()} data-testid="hunk-edit-save">Save edit</Button>
+        <Button type="submit" variant="primary" busy={busy === "edit"} disabled={changed || !canReview || stale || gate.retiredFact || !editText.trim()} data-testid="hunk-edit-save">Save edit</Button>
         <Button variant="ghost" disabled={busy !== null} onclick={close}>Cancel</Button>
         <span class="hint keys"><kbd>{submitKey}</kbd> saves, <kbd>Esc</kbd> cancels</span>
       </div>
@@ -352,9 +444,13 @@
     </p>
   {/if}
 
-  {#if error}
+  {#if error && !(unconfirmed && hasUpdated)}
     <div class="action-error" role="alert">
-      <p>Couldn't {error.what}: {sentence(errorMessage(error.err))}.{#if error.what === "approve"} The edit is still pending.{/if}</p>
+      {#if unconfirmed}
+        <p>We couldn’t confirm that change. {mode === "edit" ? "Your text is still here. " : ""}Check the saved version when you reconnect.</p>
+      {:else}
+        <p>Couldn’t {error.what}. {sentence(errorMessage(error.err))}</p>
+      {/if}
       {#if failedChecks.length}<p>Your text fails {failedChecks.map((c) => INVARIANT_LABELS[c].toLowerCase()).join(", ")}. Change it and save again.</p>{/if}
     </div>
   {/if}
@@ -408,16 +504,16 @@
         <Button
           variant={eligible && !rejected ? "primary" : "secondary"}
           data-testid="hunk-approve"
-          title={human ? "I checked this exact wording and approve it for publication" : eligible ? "Approve (A)" : rejected ? "Undo the rejection and approve (A)" : "The gate blocks this edit. Approving records your override (A)"}
+          title={hunk.exception?.required ? "Review unresolved evidence and record your reason" : human ? "I checked this exact wording and approve it for publication" : eligible ? "Approve (A)" : rejected ? "Undo the rejection and approve (A)" : "The gate blocks this edit. Approving records your override (A)"}
           aria-keyshortcuts="a"
           onclick={approve}
         >
-          {#if human}Sign off on my text{:else}{eligible ? "Approve" : rejected ? "Approve instead" : "Approve anyway"}<kbd>A</kbd>{/if}
+          {#if hunk.exception?.required}Review &amp; sign off{:else if human}Sign off on my text{:else}{eligible ? "Approve" : rejected ? "Approve instead" : "Approve anyway"}<kbd>A</kbd>{/if}
         </Button>
       {/if}
       <Button
         data-testid="hunk-edit"
-        disabled={busy !== null || stale || gate.retiredFact}
+        disabled={busy !== null || mode === "reject" || stale || gate.retiredFact}
         aria-expanded={mode === "edit"}
         title="Edit the text (E)"
         aria-keyshortcuts="e"
@@ -429,7 +525,7 @@
         <Button
           variant="danger"
           data-testid="hunk-reject"
-          disabled={busy !== null}
+          disabled={busy !== null || mode === "edit"}
           aria-expanded={mode === "reject"}
           title="Reject with a reason (R)"
           aria-keyshortcuts="r"
@@ -468,7 +564,7 @@
         </div>
       </div>
       <div class="row">
-        <Button type="submit" variant="danger" busy={busy === "reject"} disabled={!rejectReason} data-testid="reject-submit">Reject edit</Button>
+        <Button type="submit" variant="danger" busy={busy === "reject"} disabled={changed || !canReject || !rejectReason} data-testid="reject-submit">Reject edit</Button>
         <Button variant="ghost" disabled={busy !== null} onclick={close}>Cancel</Button>
         <span class="hint keys"><kbd>1</kbd>–<kbd>7</kbd> pick a reason, <kbd>{submitKey}</kbd> rejects</span>
       </div>
@@ -529,7 +625,24 @@
   {/if}
 </article>
 
+{#if exceptionOpen}
+  <ExceptionModal bind:open={exceptionOpen} {hunk} allowed={!!canApprove} submit={onapprove} {ondecided} />
+{/if}
+
 <style>
+  .conflict {
+    display: grid;
+    gap: var(--s-2);
+    border-left: 3px solid var(--review-ring);
+    border-radius: var(--r-1);
+    background: var(--review-tint);
+    padding: var(--s-3);
+    min-width: 0;
+  }
+  .latest { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30dvh; overflow: auto; }
+  .receipt { border-block: 1px solid var(--line); overflow-wrap: anywhere; }
+  .receipt summary { cursor: pointer; font-weight: 550; padding-block: 12px; }
+  .receipt p { white-space: pre-wrap; margin-bottom: var(--s-3); }
   .hunk {
     display: grid;
     gap: var(--s-3);

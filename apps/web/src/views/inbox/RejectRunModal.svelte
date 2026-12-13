@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { REJECTION_REASONS, type RejectionReason } from "@maintouch/shared";
   import { ApiError, closeStaleDraft, errorMessage, rejectRun, type RunDetail } from "$lib/api";
   import { plural } from "$lib/format";
@@ -17,6 +18,8 @@
   const stale = initiallyStale;
   // svelte-ignore state_referenced_locally
   const expectedPageHash = detail.page.contentHash;
+  const versions = untrack(() => Object.fromEntries(detail.hunks.map(h => [h.id, h.reviewVersion ?? 0])));
+  const changed = $derived(!stale && detail.hunks.some(h => versions[h.id] !== (h.reviewVersion ?? 0)));
   let reason = $state<RejectionReason | "">("");
   let note = $state("");
   let busy = $state(false);
@@ -24,7 +27,7 @@
   const pending = $derived(detail.hunks.filter((h) => h.reviewStatus === "pending").length);
 
   async function submit() {
-    if ((!reason && !stale) || busy) return;
+    if (changed || (!reason && !stale) || busy) return;
     busy = true;
     error = null;
     try {
@@ -37,7 +40,7 @@
         return;
       }
       if (!reason) return;
-      const res = await rejectRun(detail.run.id, { reason, note: note.trim() || undefined });
+      const res = await rejectRun(detail.run.id, { versions, reason, note: note.trim() || undefined });
       open = false;
       toast.push({
         tone: "info",
@@ -83,7 +86,9 @@
       <textarea id="{uid}-note" rows="3" bind:value={note} data-testid="reject-run-note"></textarea>
     </div>
     {/if}
-    {#if error}
+    {#if changed}
+      <p role="alert" class="bad-text">An edit changed. Close this window and check the latest review before rejecting the draft.</p>
+    {:else if error}
       <div class="api-error" role="alert">
         <p>Couldn't reject the run: {sentence(errorMessage(error))}.</p>
         {#if error instanceof ApiError && error.code}<p class="meta"><span class="num">{error.status || "No response"}</span> <code>{error.code}</code></p>{/if}
@@ -92,7 +97,7 @@
   </form>
   {#snippet footer()}
     <Button variant="ghost" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
-    <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={!stale && !reason} data-testid="reject-run-submit">{stale ? "Close draft" : "Reject run"}</Button>
+    <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={changed || (!stale && !reason)} data-testid="reject-run-submit">{stale ? "Close draft" : "Reject run"}</Button>
   {/snippet}
 </Modal>
 

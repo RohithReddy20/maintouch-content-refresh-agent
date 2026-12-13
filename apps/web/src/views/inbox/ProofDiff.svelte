@@ -141,7 +141,8 @@
     color: var(--surface);
   }
   .fold {
-    display: inline;
+    display: inline-block;
+    min-height: 28px;
     margin: 0 2px;
     padding: 0 6px;
     border: 1px dashed var(--line-strong);
@@ -153,6 +154,7 @@
     vertical-align: 1px;
   }
   .toggle {
+    min-height: 32px;
     border: 0;
     background: none;
     padding: 0;
@@ -162,6 +164,7 @@
     text-decoration-color: var(--line-strong);
     text-underline-offset: 3px;
   }
+  @media (pointer: coarse) { .toggle { min-height: 44px; } }
   @media (hover: hover) and (pointer: fine) {
     .fold:hover,
     .toggle:hover {

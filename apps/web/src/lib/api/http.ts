@@ -62,6 +62,7 @@ function isErrorBody(v: unknown): v is { error: { code: string; message: string;
 export async function request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, opts: RequestOptions = {}): Promise<T> {
   const url = apiUrl(path, opts.query);
   let res: Response;
+  let text: string;
   try {
     res = await fetch(url, {
       method,
@@ -69,11 +70,11 @@ export async function request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", pa
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       signal: opts.signal,
     });
+    text = await res.text();
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError(0, "network_error", `Can't reach the API at ${API_BASE || "/api"}. Start it with \`pnpm dev:api\`.`);
+    throw new ApiError(0, "network_error", "Couldn’t reach Content Refresh. Check your connection and try again.");
   }
-  const text = await res.text();
   let parsed: unknown = undefined;
   if (text) {
     try {

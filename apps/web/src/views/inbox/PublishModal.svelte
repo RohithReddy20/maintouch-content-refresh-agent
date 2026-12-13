@@ -124,12 +124,19 @@
     return () => clearInterval(timer);
   });
 
-  const canConfirm = $derived(!result && !requesting && !alreadyShipping && !preview.loading && !preview.error && preview.data?.adapterType === adapter && preview.data.ok && (!preview.data.pending || leavingOut) && healthOf(adapter)?.ok);
+  const canConfirm = $derived(!result && !requesting && !alreadyShipping && health.data?.queueAvailable !== false && !health.loading && !health.error && !preview.loading && !preview.error && preview.data?.adapterType === adapter && preview.data.ok && (!preview.data.pending || leavingOut) && healthOf(adapter)?.ok);
 </script>
 
 <Modal bind:open title="Publish this refresh" width="760px" testid="publish-modal">
   <div class="body">
-    {#if health.error}<ErrorNotice error={health.error} retry={health.load} />{/if}
+    {#if health.error}
+      <ErrorNotice error={health.error} retry={health.load} />
+    {:else if health.data?.queueAvailable === false}
+      <div class="queue-offline" role="status" data-testid="delivery-offline">
+        <span>The preview is available. Start the workflow engine to deliver these edits.</span>
+        <Button size="sm" onclick={health.load} disabled={health.loading}>Check again</Button>
+      </div>
+    {/if}
     <fieldset disabled={!!result || requesting}>
       <legend>Destination</legend>
       {#each ["github_pr", "webhook"] as const as type (type)}
@@ -257,6 +264,7 @@
 </Modal>
 
 <style>
+  .queue-offline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--review); }
   .body {
     display: grid;
     gap: var(--s-4);

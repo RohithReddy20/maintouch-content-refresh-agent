@@ -14,6 +14,7 @@
   let name = $state("");
   let sitemap = $state("");
   let practice = $state(false);
+  let queueBlocked = $state(false);
   let optionsOpen = $state(false);
   let busy = $state(false);
   let error = $state("");
@@ -38,7 +39,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || queueBlocked) return;
     error = "";
     existingId = null;
     busy = true;
@@ -96,11 +97,11 @@
         </div>
       {/if}
       <div class="provider">
-        <ModelReadiness />
+        <ModelReadiness purpose="scan" bind:blocked={queueBlocked} />
         <p class="hint">The scan uses no model calls. You’ll see imported pages and choose what to send to the model.</p>
       </div>
       <div class="actions">
-        <Button type="submit" variant="primary" {busy} data-testid="onboarding-create">{busy ? "Starting scan…" : "Create workspace"}</Button>
+        <Button type="submit" variant="primary" {busy} disabled={queueBlocked} data-testid="onboarding-create">{busy ? "Starting scan…" : "Create workspace"}</Button>
         {#if canCancel}<Button variant="ghost" disabled={busy} onclick={() => router.setQuery({ setup: null })}>Cancel</Button>{/if}
       </div>
       <button type="button" class="sample" aria-haspopup="dialog" disabled={busy} onclick={() => (practice = true)}>

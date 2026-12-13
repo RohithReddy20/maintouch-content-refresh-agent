@@ -11,7 +11,7 @@
    * This run's publications, newest first: the persistent record of what shipped (a toast only points here). Roll back
    * starts from the live row; its dialog says exactly what will happen (research-products.md "Publish and rollback").
    */
-  let { detail, onchanged }: { detail: RunDetail; onchanged: () => void } = $props();
+  let { detail, readOnly = false, onchanged }: { detail: RunDetail; readOnly?: boolean; onchanged: () => void } = $props();
 
   const pubs = $derived(detail.publications);
   const livePub = $derived(pubs.find((p) => p.status === "published") ?? null);
@@ -91,7 +91,7 @@
             </p>
           {/if}
         </div>
-        {#if livePub && p.id === livePub.id}
+        {#if !readOnly && livePub && p.id === livePub.id}
           <Button variant="danger" data-testid="rollback" disabled={busy} onclick={() => (confirmOpen = true)}>Roll back…</Button>
         {/if}
       </li>

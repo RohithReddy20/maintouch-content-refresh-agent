@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { HunkReviewStatus } from "@maintouch/shared";
   import { tick, untrack } from "svelte";
-  import { ApiError, bulkApprove, errorMessage, findWorkspaceRun, getRun, reviewHunk, type BulkApproveResult, type HunkView } from "$lib/api";
+  import { SvelteSet } from "svelte/reactivity";
+  import { ApiError, bulkApprove, errorMessage, findWorkspaceRun, getRun, reviewHunk, type BulkApproveResult, type HunkView, type ReviewConfirmation } from "$lib/api";
   import { humanize, plural, relTime, usd } from "$lib/format";
   import { router } from "$lib/router.svelte";
   import { resource } from "$lib/resource.svelte";
@@ -34,6 +35,7 @@
   let {
     runId,
     listed,
+    readOnly = false,
     narrow,
     backHref = null,
     focusOnLoad = false,
@@ -42,6 +44,7 @@
   }: {
     runId: string;
     listed: boolean;
+    readOnly?: boolean;
     /** ≤899px: list-then-detail with the decision bar after the active edit. */
     narrow: boolean;
     backHref?: string | null;
@@ -64,11 +67,25 @@
     detail.load();
   });
 
+  // A lost response can mean either a failed write or a saved change. A fresh read resolves it.
+  let checkingDecision = $state(false);
+  function checkDecision() {
+    checkingDecision = true;
+    void detail.load();
+  }
+
+  const forms = new SvelteSet<number>();
+  function registerForm(position: number) {
+    forms.add(position);
+    return () => { forms.delete(position); };
+  }
+  const firstOpen = $derived(forms.values().next().value);
+
   // Live: anything that touches this run (or a reconnect) refetches the detail, coalesced across bursts.
   const refresh = coalesce(() => detail.load(), 120);
   $effect(() =>
     live.subscribe(["run.state", "run.step", "hunk.reviewed", "brand.changed", "rule.decided", "offer.reviewed", "crawl", "publication", "rollback"], (e) => {
-      if (!e || (e.type === "offer.reviewed" && e.pageId === detail.data?.run.pageId) || (e.type === "crawl" && e.status === "finished") || e.type === "brand.changed" || e.type === "rule.decided" || ("runId" in e && e.runId === runId)) refresh();
+      if (!e || (e.type === "offer.reviewed" && e.pageId === detail.data?.run.pageId) || (e.type === "crawl" && e.status !== "started") || e.type === "brand.changed" || e.type === "rule.decided" || ("runId" in e && e.runId === runId)) refresh();
     }),
   );
   $effect(() => () => refresh.cancel());
@@ -78,7 +95,7 @@
   // Approve is optimistic (R2): the status flips at once, the request runs behind it, an error reverts it on the card.
   let overrides = $state<Record<string, { status: HunkReviewStatus; settled: boolean }>>({});
   $effect(() => {
-    void detail.data;
+    if (detail.data) checkingDecision = false;
     untrack(() => {
       for (const [id, o] of Object.entries(overrides)) if (o.settled) delete overrides[id];
     });
@@ -91,12 +108,16 @@
   const hunks = $derived(d ? [...d.hunks].sort((a, b) => a.ordinal - b.ordinal) : []);
   const statusOf = (h: Pick<HunkView, "id" | "reviewStatus">): HunkReviewStatus => overrides[h.id]?.status ?? h.reviewStatus;
   const statuses = $derived(hunks.map(statusOf));
-  const canReview = $derived(d?.run.state === "awaiting_approval");
+  const decisionPending = $derived(checkingDecision || Object.values(overrides).some(o => !o.settled));
+  const runActionsBlocked = $derived(firstOpen !== undefined || decisionPending || !!detail.error);
+  const targetFailure = $derived(!readOnly && d?.run.state === "awaiting_approval" ? d.page.latestFetchFailure : null);
+  const canReview = $derived(!readOnly && !targetFailure && d?.run.state === "awaiting_approval");
   const decided = $derived(statuses.filter((s) => s === "approved" || s === "rejected").length);
   const pending = $derived(hunks.length - decided);
   const delivery = $derived(d?.run.state === "publishing" || d?.run.state === "published");
   const stale = $derived(canReview && (!!d?.page.snapshotChangedSinceRun || d?.run.baseContentHash === null));
   const github = $derived(workspace.current?.github);
+  const needsSignoff = $derived(hunks.some(h => h.exception?.required && statusOf(h) === "approved"));
   const retiredApproved = $derived(hunks.some(h => h.approvalEligibility.retiredFact && statusOf(h) === "approved"));
   const shipping = $derived(statuses.filter((s) => s === "approved").length);
   const blockedPending = $derived(hunks.filter((h) => statusOf(h) === "edited" || (statusOf(h) === "pending" && !h.approvalEligibility.eligible)).length);
@@ -119,14 +140,15 @@
     onchanged();
   }
 
-  async function approveHunk(h: HunkView): Promise<void> {
+  async function approveHunk(h: HunkView, confirmation?: ReviewConfirmation): Promise<void> {
     overrides[h.id] = { status: "approved", settled: false };
     try {
-      await reviewHunk(runId, h.id, { action: "approve", editedText: h.editedText ?? undefined });
+      await reviewHunk(runId, h.id, { action: "approve", editedText: h.editedText ?? undefined, reviewVersion: h.reviewVersion, confirmation });
       overrides[h.id] = { status: "approved", settled: true };
       refreshAfterOwn();
     } catch (err) {
       delete overrides[h.id];
+      if (err instanceof ApiError && (err.status === 409 || err.isNetwork || err.status >= 500)) checkDecision();
       throw err;
     }
   }
@@ -182,7 +204,7 @@
   const position = (id: string) => hunks.findIndex((h) => h.id === id) + 1;
 
   async function doBulk() {
-    if (bulkBusy || bulkCount === 0) return;
+    if (runActionsBlocked || bulkBusy || bulkCount === 0) return;
     bulkBusy = true;
     bulkError = null;
     try {
@@ -200,6 +222,7 @@
       setTimeout(() => (flash = false), 700);
     } catch (err) {
       bulkError = err;
+      if (err instanceof ApiError && (err.isNetwork || err.status >= 500)) checkDecision();
     } finally {
       bulkBusy = false;
     }
@@ -225,7 +248,7 @@
 
   function onKey(e: KeyboardEvent) {
     // Shift+A approves every eligible edit (Graphite's "approve all"). Off while typing or with a dialog open.
-    if (!canReview || e.key !== "A" || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (runActionsBlocked || !canReview || e.key !== "A" || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector("dialog[open]")) return;
     e.preventDefault();
@@ -248,12 +271,18 @@
           />
         {/if}
         <p>
-          {#if canReview}
+          {#if canReview && firstOpen !== undefined}
+            <button type="button" class="jump resume" data-testid="return-to-edit" onclick={() => focusCard(firstOpen! - 1)}>Finish edit {firstOpen} first</button>
+          {:else if canReview && detail.error}
+            <button type="button" class="jump resume" onclick={detail.load}>Check latest decisions</button>
+          {:else if canReview && decisionPending}
+            Checking saved decisions…
+          {:else if canReview}
             {#if hunks.length === 1}
               <strong>{decided ? "Review complete" : "1 edit to review"}</strong>
             {:else}
               <strong class="num">{decided} of {hunks.length} edits</strong> decided
-            {/if}{#if pending === 0 && shipping > 0}<span class="muted">, {retiredApproved || stale ? "publication blocked" : `${shipping} approved`}</span>{/if}
+            {/if}{#if pending === 0 && shipping > 0}<span class="muted">, {retiredApproved || stale || needsSignoff ? "publication blocked" : `${shipping} approved`}</span>{/if}
           {:else if d.run.state === "publishing"}
             <strong>Publishing</strong> <span class="muted">the approved edits</span>
           {:else if d.run.state === "published"}
@@ -274,7 +303,7 @@
           <Button
             variant="primary"
             busy={bulkBusy}
-            disabled={bulkCount === 0}
+            disabled={runActionsBlocked || bulkCount === 0}
             data-testid="bulk-approve"
             title={bulkCount === 0
               ? "Review each remaining edit individually."
@@ -291,15 +320,15 @@
           <Button
               variant={canReview && pending === 0 && shipping > 0 ? "primary" : "secondary"}
               data-testid="publish-open"
-              disabled={retiredApproved || !shipping}
-              title={retiredApproved ? "An approved edit cites a retired fact" : canReview && !shipping ? "Approve an edit to preview it" : "Preview approved changes and choose a destination"}
+              disabled={runActionsBlocked || retiredApproved || needsSignoff || !shipping || !!d.approval.error}
+              title={retiredApproved ? "An approved edit cites a retired fact" : needsSignoff ? "An approved edit needs a new sign-off" : canReview && !shipping ? "Approve an edit to preview it" : "Preview approved changes and choose a destination"}
               onclick={() => (publishOpen = true)}
             >
               Preview &amp; publish
             </Button>
         {/if}
         {#if canReview}
-          <Button variant="danger" data-testid="reject-run-open" aria-haspopup="dialog" onclick={() => (rejectOpen = true)}>{stale ? "Close outdated draft" : "Reject draft"}</Button>
+          <Button variant="danger" disabled={runActionsBlocked} data-testid="reject-run-open" aria-haspopup="dialog" onclick={() => (rejectOpen = true)}>{stale ? "Close outdated draft" : "Reject draft"}</Button>
         {/if}
       </div>
     </div>
@@ -339,6 +368,13 @@
         <p class="muted small">Saved page {d.page.lastCrawledAt ? relTime(d.page.lastCrawledAt) : "date unknown"} · Public page not checked live</p>
       {/if}
     </header>
+    {#if targetFailure}
+      <div class="api-error" role="alert" data-testid="target-failure">
+        <strong>The latest page scan failed{targetFailure.status ? ` (HTTP ${targetFailure.status})` : ""}.</strong>
+        <p>Showing the last saved draft. Review and delivery are paused until a successful scan.</p>
+        <a href={router.href("runs", null, { section: "manual", scan: d.page.path })}>Set up a rescan of this page</a>
+      </div>
+    {/if}
     {#if canReview && !stale && github?.effectiveMode === "remote"}
       {#key JSON.stringify([runId, github, d.page.contentHash])}
         <SourceCheck {runId} repo={github.repo || "Configured repository"} configured={github.tokenConfigured} />
@@ -349,9 +385,20 @@
 
 
 
+    {#if canReview && needsSignoff && !stale && !retiredApproved}
+      <div class="api-error" role="status" data-testid="signoff-expired">
+        A previous approval needs a new decision before publishing.
+        {#each hunks as edit, i (edit.id)}
+          {#if edit.exception?.required && statusOf(edit) === "approved"}
+            <button type="button" class="jump" onclick={() => focusCard(i)}>Review edit {i + 1}</button>
+          {/if}
+        {/each}
+      </div>
+    {/if}
+
     {#if bulkError}
       <div class="api-error" role="alert">
-        <p>Couldn't approve in bulk: {sentence(errorMessage(bulkError))}. Nothing was changed; try again.</p>
+        <p>Couldn’t confirm bulk approval. {sentence(errorMessage(bulkError))} Check the latest decisions before trying again.</p>
       </div>
     {/if}
     {#if bulkResult}
@@ -387,10 +434,10 @@
     {/if}
 
     {#if d.publications.length}
-      <PublicationList detail={d} onchanged={refreshAfterOwn} />
+      <PublicationList {readOnly} detail={d} onchanged={refreshAfterOwn} />
     {/if}
 
-    {#if !narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
+    {#if !readOnly && !targetFailure && !narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
     {#if hunks.length > 1}
       <nav class="edit-nav" aria-label="Browse edits">
         <span>Edits</span>
@@ -412,7 +459,7 @@
         <section class="assessment" aria-label="Draft assessment">
           <h3 data-testid="run-state" data-state={d.run.state}>No edit proposed</h3>
           <p>{d.run.noChangeReason ?? "The run returned no suggested edits."}</p>
-          {#if d.offerReview}
+          {#if !readOnly && d.offerReview}
             {@const decision = d.offerReview.decision}
             <div class="offer-check" data-testid="offer-check">
               {#if decision === "unavailable"}
@@ -430,7 +477,7 @@
           {#if d.page.cooldown.inCooldown}
             <p class="muted">Automatic recheck paused for {plural(d.page.cooldown.daysRemaining, "day")}.{d.offerReview && d.offerReview.decision !== "unavailable" ? " You can review the offer now without using a model." : ""}</p>
           {/if}
-          <div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>
+          {#if !readOnly}<div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>{/if}
         </section>
       {:else if hunks.length === 0}
         <p class="muted">This run proposed no edits.</p>
@@ -447,9 +494,12 @@
           leftOut={delivery && (statuses[i] === "edited" || statuses[i] === "pending")}
           {canReview}
           {stale}
+          scanFailed={!!targetFailure}
           {report}
           onexport={() => { fileEdit = h.id; fileOpen = true; }}
-          onapprove={() => approveHunk(h)}
+          {registerForm}
+          onreload={checkDecision}
+          onapprove={confirmation => approveHunk(h, confirmation)}
           onreviewed={(s) => reviewed(h, s)}
           ondecided={() => focusNext(i)}
         />
@@ -464,7 +514,7 @@
         <Button disabled={currentEdit === hunks.length - 1} onclick={() => focusCard(currentEdit + 1)}>Next edit →</Button>
       </div>
     {/if}
-    {#if narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
+    {#if !readOnly && !targetFailure && narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
     <div class="folds">
       <Disclosure title="Why this page">
         {#snippet summary()}{priorityLabel(d.priority.score)}, signals, queries and AI-answer prompts{/snippet}
@@ -481,7 +531,7 @@
   {#if fileOpen && d.hunks.some(h => h.id === fileEdit)}
     <ReviewFileModal bind:open={fileOpen} detail={d} editId={fileEdit} />
   {/if}
-  {#if publishOpen}
+  {#if publishOpen && !targetFailure}
     <PublishModal bind:open={publishOpen} detail={d} onchanged={refreshAfterOwn} />
   {/if}
   {#if canReview}
@@ -625,6 +675,7 @@
     border: 1px solid var(--bad-line);
     color: var(--bad);
   }
+  .resume { min-height: 32px; text-align: left; }
   .jump,
   .dismiss {
     border: 0;
@@ -687,7 +738,7 @@
   .edit-nav { color: var(--text-2); font-size: 13px; font-weight: 500; }
   .edit-nav span { margin-right: 4px; }
   .edit-nav button { background: var(--surface); border-radius: 6px; border: 1px solid var(--line-strong); min-height: 30px; min-width: 30px; }
-  .edit-nav .step.done { background: var(--wash-strong); text-decoration: line-through; }
+  .edit-nav .step.done:not([aria-current]) { background: var(--wash-strong); color: var(--ink); }
   .edit-nav .mode { margin-left: auto; padding-inline: 8px; border-color: transparent; background: none; }
   .edit-nav button:hover { border-color: var(--ink); color: var(--ink); }
   .edit-nav button[aria-current] { background: var(--ink); color: white; border-color: var(--ink); }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { disconnectGsc, gscAuthorizeUrl, setGscMode, syncGsc } from "$lib/api";
+  import { disconnectGsc, gscAuthorizeUrl, setGscMode, syncGsc, updateSettings } from "$lib/api";
   import { dateTime, int, relTime, shortSha } from "$lib/format";
   import { live } from "$lib/sse.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -122,7 +122,25 @@
     }
   }
 
+  let scheduleBusy = $state(false);
+  async function toggleSchedule() {
+    if (scheduleBusy) return;
+    scheduleBusy = true;
+    syncError = null;
+    const enable = status.autoSync === false;
+    try {
+      await updateSettings(ws, { gscAutoSync: enable });
+      toast.push({ tone: "ok", title: enable ? "Daily search sync enabled" : "Daily search sync paused" });
+      onmodechanged();
+    } catch (err) {
+      syncError = err;
+    } finally {
+      scheduleBusy = false;
+    }
+  }
+
   async function sync() {
+    if (status.queueAvailable === false) return;
     syncBusy = true;
     syncError = null;
     try {
@@ -165,13 +183,30 @@
       <Button variant={connectIsYourMove ? "primary" : "secondary"} busy={connectBusy} onclick={connect} data-testid="gsc-connect">
         {status.connected ? "Reconnect GSC" : "Connect GSC"}
       </Button>
-      <Button busy={syncBusy} disabled={!status.connected || clearing} onclick={sync} data-testid="gsc-sync">Sync now</Button>
+      <Button busy={syncBusy} disabled={!status.connected || !status.propertyUrl || status.queueAvailable === false || clearing} onclick={sync} data-testid="gsc-sync">Sync now</Button>
       {#if status.connected}
         <Button variant="ghost" disabled={modeBusy || connectBusy || clearing} aria-haspopup="dialog"
           onclick={confirmDisconnect} data-testid="gsc-disconnect">Disconnect</Button>
       {/if}
     </div>
   </div>
+
+  {#if status.connected && status.queueAvailable === false}
+    <div class="daily" role="status">
+      <span>Start the workflow engine to sync search data.</span>
+      <Button size="sm" onclick={onmodechanged}>Check again</Button>
+    </div>
+  {:else if status.connected && !status.propertyUrl}
+    <p role="status">Reconnect to choose a verified property before syncing.</p>
+  {/if}
+  {#if status.connected && status.propertyUrl && status.mode === "live_oauth"}
+    <div class="daily">
+      <span>Daily sync is {status.autoSync === false ? "off" : "on"}. Manual sync is still available.</span>
+      <Button size="sm" busy={scheduleBusy} onclick={toggleSchedule} data-testid="gsc-schedule">
+        {status.autoSync === false ? "Enable daily sync" : "Pause daily sync"}
+      </Button>
+    </div>
+  {/if}
 
   <div class="explain">
     {#if status.mode === "fixture_replay" && rows.fixture_replay === 0}
@@ -358,6 +393,7 @@
     gap: var(--s-2);
     margin-left: auto;
   }
+  .daily { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
   .explain {
     display: grid;
     gap: var(--s-1);

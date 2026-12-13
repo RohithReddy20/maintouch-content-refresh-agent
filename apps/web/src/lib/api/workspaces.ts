@@ -7,6 +7,8 @@ export type { GithubTarget, GithubSettings } from "./types/adapter";
 export type CmsAdapterType = "github_pr" | "webhook";
 
 export interface WorkspaceSummary {
+  archivedAt?: string | null;
+  activityVersion?: number;
   id: string;
   name: string;
   siteUrl: string;
@@ -25,6 +27,8 @@ export interface WorkspaceSummary {
 }
 
 export interface WorkspaceDetail {
+  archivedAt?: string | null;
+  activityVersion?: number;
   crawlCoverage?: ImportPreview["coverage"];
   id: string;
   name: string;
@@ -39,6 +43,7 @@ export interface WorkspaceDetail {
   gscModeLabel: string;
   gsc: {
     mode: GscSource;
+    autoSync?: boolean;
     hasRows?: boolean;
     currentBatch?: boolean;
     label: string;
@@ -60,6 +65,9 @@ export interface WorkspaceDetail {
   latestAeoBatchId: string | null;
   runs: { total: number; byState: Partial<Record<RunState, number>> };
 }
+
+export const changeWebsiteActivity = (ws: string, archived: boolean, version: number) =>
+  post<{ workspace: WorkspaceDetail; schedulePending: boolean }>(`/workspaces/${ws}/activity`, { archived, version, confirmed: true });
 
 export const listWorkspaces = (signal?: AbortSignal) => get<{ items: WorkspaceSummary[] }>("/workspaces", undefined, signal);
 export const getWorkspace = (ws: string, signal?: AbortSignal) => get<WorkspaceDetail>(`/workspaces/${ws}`, undefined, signal);

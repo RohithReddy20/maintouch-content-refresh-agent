@@ -83,6 +83,7 @@ export interface FactItem {
   /** evidenceSnippet was found verbatim in the crawled source text. */
   retired: boolean;
   sourceHash: string | null;
+  sourceUnavailable?: boolean;
   crawledAt: string | null;
   quoteMatch: "literal" | "spacing" | "normalized" | "missing";
   verifiedVerbatim: boolean;

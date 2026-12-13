@@ -47,6 +47,8 @@ describe("one-edit evidence export", () => {
     edit.reviewStatus = "approved";
     expect(render()).toContain("Signed off by reviewer");
     expect(render()).toContain("Check it independently");
+    edit.approvalEligibility.eligible = true;
+    expect(render()).toContain("Automatic checks passed for this edit.");
   });
 
   it("labels locks, missing evidence, stale pages, retirement and omitted edits", () => {
@@ -71,6 +73,23 @@ describe("one-edit evidence export", () => {
     const text = render("file:///Users/PRIVATE /tmp/PRIVATE C:\\Users\\PRIVATE Bearer PRIVATE key https://user:PRIVATE@example.org/#PRIVATE \u202e");
     expect(text).not.toMatch(/PRIVATE|localhost|127\.0\.0\.1|\u202e/);
     expect(text).toContain("[article](https://example.org/site)");
+  });
+
+  it("distinguishes an acknowledged warning from an expired sign-off without exporting private reasons", () => {
+    const { render, edit } = fixture();
+    edit.reviewStatus = "approved";
+    const receipt = { at: date, reason: "PRIVATE", current: true };
+    edit.exception = { fingerprint: "PRIVATE", concerns: [], required: false, receipt };
+    expect(render()).toContain("Individual sign-off recorded · " + date);
+    expect(render()).toContain("Evidence concerns remain");
+    expect(render()).not.toMatch(/PRIVATE|Individual review required/);
+    receipt.current = false;
+    edit.exception.required = true;
+    expect(render()).toContain("Previous sign-off is out of date");
+    expect(render()).toContain("Individual sign-off required before delivery");
+    expect(render()).not.toMatch(/Approved by reviewer|PRIVATE/);
+    edit.exception.receipt = null;
+    expect(render()).toContain("Approval recorded without the required sign-off");
   });
 
   it("refuses an unknown edit instead of exporting a substitute", () => {

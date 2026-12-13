@@ -5,6 +5,7 @@ import type { ScheduleSyncResult } from "./common";
 export type GscModeLabel = "Fixture Replay" | "Live GSC OAuth";
 
 export interface GscStatus {
+  queueAvailable?: boolean;
   workspaceId: string;
   /** Which gsc_metrics source the prioritizer reads. */
   mode: GscSource;
@@ -13,6 +14,7 @@ export interface GscStatus {
   oauthConfigured: boolean;
   /** A refresh token is stored. */
   connected: boolean;
+  autoSync?: boolean;
   connectionVersion: number;
   retainedLiveRows: number;
   propertyUrl: string | null;

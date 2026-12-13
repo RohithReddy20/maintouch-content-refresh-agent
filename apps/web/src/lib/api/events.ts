@@ -2,6 +2,7 @@
 import type { RunState } from "@maintouch/shared";
 
 export type LiveEvent =
+  | { type: "website.activity"; workspaceId: string; archived: boolean; version: number }
   | { type: "run.created"; workspaceId: string; runId: string; pageId: string; trigger: string }
   | { type: "run.state"; workspaceId: string; runId: string; from: RunState; to: RunState; error?: string | null }
   | { type: "run.step"; workspaceId: string; runId: string; step: RunState; status: "running" | "succeeded" | "failed"; attempt: number; runStepId: string }
@@ -29,6 +30,7 @@ export const LIVE_EVENT_TYPES: readonly LiveEventType[] = [
   "rule.proposed",
   "rule.decided",
   "brand.changed",
+  "website.activity",
   "offer.reviewed",
   "crawl",
   "job",

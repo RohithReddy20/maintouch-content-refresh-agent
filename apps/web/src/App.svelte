@@ -8,6 +8,8 @@
   import { toast } from "$lib/toast.svelte";
   import { untrack, type Component } from "svelte";
   import WorkspacePicker from "$lib/shell/WorkspacePicker.svelte";
+  import WebsiteActivity from "$lib/shell/WebsiteActivity.svelte";
+  import ArchivedWebsite from "./views/ArchivedWebsite.svelte";
   import WebsiteSettings from "$lib/shell/WebsiteSettings.svelte";
   import WebsiteForm from "./views/onboarding/WebsiteForm.svelte";
   import SetupStatus from "./views/onboarding/SetupStatus.svelte";
@@ -59,13 +61,17 @@
     const id = workspace.current?.id ?? null;
     untrack(() => live.connect(id));
   });
+  $effect(() => live.subscribe(["website.activity"], event => {
+    if (!event || (event.type === "website.activity" && event.workspaceId === workspace.id)) void workspace.reload();
+  }));
   let pickerOpen = $state(false);
+  const archived = $derived(!!workspace.current?.archivedAt);
   const hasSites = $derived(workspace.list.length > 0);
   const legacySettings = $derived(router.view === "brand" && router.query.section === "settings");
   const adding = $derived(router.query.setup === "new");
   const needsSetup = $derived(!!workspace.current && workspace.current.runs.total === 0 && (!workspace.current.brandProfile || !workspace.current.pages.total));
   const showStatus = $derived(router.query.setup === "progress" || needsSetup);
-  const canNavigate = $derived(!!workspace.current && !adding && !showStatus);
+  const canNavigate = $derived(!!workspace.current && !adding && !showStatus && !archived);
 
   // A new view, selected item or workspace starts at the top.
   let mainEl = $state<HTMLElement | null>(null);
@@ -156,7 +162,9 @@
         {/if}
       {:else}
         {#key workspace.current.id}
-          {#if showStatus}
+          {#if archived}
+            <ArchivedWebsite site={workspace.current} />
+          {:else if showStatus}
             <SetupStatus site={workspace.current} />
           {:else if router.view === "inbox"}
             <InboxView />
@@ -175,7 +183,12 @@
   </div>
   {#if canNavigate}<TabBar />{/if}
   <WorkspacePicker bind:open={pickerOpen} />
-  {#if workspace.current && (router.query.settings === "website" || router.query.settings === "publishing" || legacySettings) && !adding}
+  {#if workspace.current && !adding && ((router.query.settings === "archive" && !archived) || (router.query.settings === "restore" && archived))}
+    {#key workspace.current.id}
+      <WebsiteActivity site={workspace.current} archive={!archived} />
+    {/key}
+  {/if}
+  {#if workspace.current && !archived && (router.query.settings === "website" || router.query.settings === "publishing" || legacySettings) && !adding}
     {#key workspace.current.id}
       <WebsiteSettings site={workspace.current}
         start={router.query.settings === "publishing" ? "Publishing" : legacySettings ? "Refreshes" : "Site"}

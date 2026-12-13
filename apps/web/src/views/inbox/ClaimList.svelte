@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { dateTime } from "$lib/format";
+  import { dateTime, pathOf } from "$lib/format";
   import type { Attachment } from "svelte/attachments";
   import type { ClaimView } from "$lib/api";
+  import { router } from "$lib/router.svelte";
+  import SavedContext from "./SavedContext.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import { CLAIM_STATUS_LABELS, CLAIM_TONE, shortUrl } from "./logic";
   import type { NumberedClaim } from "./proof";
@@ -44,18 +46,27 @@
           <span class="text"><span class="visually-hidden">Claim {n}: </span>{c.claim}</span>
         </p>
         {#if c.sourceUrl || c.evidenceSnippet}
-          <p class="source">
+          <div class="source">
             {#if c.sourceUrl}<span class="url"><ExternalLink href={c.sourceUrl}>{shortUrl(c.sourceUrl)}</ExternalLink></span>{/if}
-            {#if c.sourceCrawledAt}<span class="meta">Source saved {dateTime(c.sourceCrawledAt)}</span>{/if}
+            {#if c.sourceFailure}
+              <strong class="review" data-testid="source-failure">
+                Latest source scan failed{c.sourceFailure.status ? ` (HTTP ${c.sourceFailure.status})` : ""}{c.sourceFailure.at ? ` · ${dateTime(c.sourceFailure.at)}` : ""}
+              </strong>
+              {#if c.sourceUrl}<a href={router.href("runs", null, { section: "manual", scan: pathOf(c.sourceUrl) })}>Set up a source rescan</a>{/if}
+            {/if}
+            {#if c.sourceCrawledAt && (!c.context || c.sourceFailure)}<span class="meta">Source saved {dateTime(c.sourceCrawledAt)}</span>{/if}
             {#if c.evidenceSnippet}
-              {#if !c.evidenceVerbatim}
+              {#if !c.evidenceVerbatim && !c.sourceFailure}
                 <strong class="review">Could not confirm this quote in the source</strong>
-              {:else if c.downgradedFrom}
+              {:else if c.downgradedFrom && !c.sourceFailure}
                 <strong class="review">Quote found · Check what it supports</strong>
               {/if}
               <span class="snippet">“{c.evidenceSnippet}”</span>
+              {#if c.context && !c.sourceFailure}
+                <SavedContext context={c.context} quote={c.evidenceSnippet} at={c.sourceCrawledAt} />
+              {/if}
             {/if}
-          </p>
+          </div>
         {/if}
         {#if c.status !== "verified" && (c.reasoning || c.downgradedFrom || c.origin === "deterministic")}
           {@const [reason = "", ...notes] = c.reasoning.split(" Verifier said: ")}
@@ -180,6 +191,7 @@
     padding-block: 4px;
   }
   @media (max-width: 599px) {
+    .verdict { width: auto; }
     .head {
       display: grid;
       gap: 0;

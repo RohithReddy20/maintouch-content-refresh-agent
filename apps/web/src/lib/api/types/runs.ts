@@ -9,6 +9,7 @@ import type {
   ClaimStatus,
   ClaimType,
   FactCategory,
+  EvidenceContext,
   HunkReviewStatus,
   InvariantReport,
   JudgeOutput,
@@ -120,6 +121,7 @@ export interface RunRecord {
 }
 
 export interface RunPage {
+  latestFetchFailure?: { at: string; status: number | null } | null;
   id: string;
   url: string;
   path: string;
@@ -206,6 +208,9 @@ export interface ClaimView {
   evidenceSnippet: string | null;
   /** Latest saved crawl of the exact source URL in this workspace, when known. */
   sourceCrawledAt?: string | null;
+  sourceFailure?: { at: string | null; status: number | null } | null;
+  /** Neighbors from a unique match on the saved page, for inspection only. */
+  context?: EvidenceContext | null;
   /** The evidence snippet was found verbatim in the fact store / crawled source. */
   evidenceVerbatim: boolean;
   /** Set when deterministic checks changed the LLM's status (e.g. verified → needs_review). */
@@ -241,7 +246,19 @@ export interface ApprovalEligibility {
   warnings: string[];
 }
 
+export interface ReviewConfirmation {
+  fingerprint: string;
+  reason: string;
+}
+
 export interface HunkView {
+  reviewVersion?: number;
+  exception?: {
+    fingerprint: string;
+    required: boolean;
+    concerns: { text: string; reason: string; quote: string | null; sourceUrl: string | null }[];
+    receipt: { reason: string; at: string; current: boolean } | null;
+  } | null;
   id: string;
   ordinal: number;
   /** Index into the judge's hunkVerdicts / invariant reports. */
@@ -399,7 +416,9 @@ export interface RunPublications {
 export type ReviewAction = "approve" | "edit" | "reject";
 
 export interface ReviewHunkBody {
+  reviewVersion?: number;
   action: ReviewAction;
+  confirmation?: ReviewConfirmation;
   /** Required for edits and to approve the exact replacement text. */
   editedText?: string;
   /** Required for "reject". */
@@ -409,6 +428,7 @@ export interface ReviewHunkBody {
 
 /** A refresh_hunks row as the review endpoint returns it. */
 export interface HunkRecord {
+  reviewVersion: number;
   id: string;
   refreshRunId: string;
   pageId: string;
