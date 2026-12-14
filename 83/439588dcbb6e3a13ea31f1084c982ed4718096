@@ -1,0 +1,25 @@
+README.md
+  s_cc3bddea1f9096::t_a604a68637bce4 58-63,138-139,161
+docs/editorial-pilot.md
+  s_cc3bddea1f9096::t_d8e44eb9f44c4a 1-64
+docs/m2-api.md
+  s_cc3bddea1f9096::t_a604a68637bce4 36-37
+docs/one-page-trial.md
+  s_cc3bddea1f9096::t_a604a68637bce4 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83439588dcbb6e3a13ea31f1084c982ed4718096",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
