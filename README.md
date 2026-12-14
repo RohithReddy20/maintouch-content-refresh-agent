@@ -55,6 +55,12 @@ In **Website settings**, choose **Archive website** and confirm the site name. W
 
 Open the archived website from the website picker to read its history or restore it. Both schedules stay off after restoration. Enable them separately if needed. Use **Disconnect** before archiving if the saved Search Console credentials should be removed.
 
+### Check what the draft used
+
+Open **Check sources** on an edit and select **Compare wording** to see how the draft sentence differs from the saved quote. Look for missing conditions or limits. The comparison appears when a quote can be matched to a draft sentence and the two differ.
+
+**No edit proposed** shows the inputs supplied at draft time separately from the explanation. Older runs may have no recorded counts. If Search Console later provides enough weeks to compare, the latest assessment can show those periods alongside the original inputs. This does not start another refresh. **Check again** opens a confirmation before the app uses model requests.
+
 ### Ask someone to check one edit
 
 In the inbox, select **Export edit**. Add a question and inspect the text before downloading it. The file includes the original and proposed wording, the review status, and available evidence. The app checks the saved edit again before downloading. If it changed, review the updated preview first.
@@ -129,6 +135,8 @@ The API tests use real PostgreSQL with disposable workspaces and isolated job sc
 
 `pnpm audit:edits` replays 43 stored proposals and the diagnostic cases without calling a model. See [evidence checks](docs/evidence-checks.md) for the three stages and limitations.
 
+`pnpm pilot:review` builds an offline review of two [fictional articles tested with a live model](docs/editorial-pilot.md). The review file hides scores and expected decisions. Building it uses no model requests.
+
 `pnpm e2e:generalized` starts its own web server and uses network fixtures; it needs no database, original seed or model credentials. The CI workflow runs it alongside typechecking, the build and database tests against an empty PostgreSQL instance.
 
 See [Local backup and recovery](docs/local-recovery.md) before migrating an existing installation. `pnpm e2e:recovery` adds a restore rehearsal to the sample journey. It needs the PostgreSQL command-line tools.
@@ -150,5 +158,6 @@ Historical eval rounds and the Maintouch findings are example evidence, not resu
 - [Evaluation report](evals/report.md)
 - [API contract](docs/m2-api.md)
 - [One-page trial and measured token usage](docs/one-page-trial.md)
+- [Two-article pilot, measured usage through judging and editorial findings](docs/editorial-pilot.md)
 - [Local checks and remaining trial requirements](docs/verification-2026-12-13.md)
 - [Generalization changes and verification](docs/generalization.md)

@@ -33,7 +33,7 @@ The dollar column applies the project's [generic Codex reference rates](../apps/
 
 ## Changes after the trial
 
-The reviewer can inspect the unresolved offer without running a model. The original 28-day automatic pause still applies to this assessment while its page and profile are unchanged. A manual recheck needs confirmation. An offer note or an identical search sync does not reset the pause. A future improvement could flag newly available measured search evidence for manual reassessment.
+The reviewer can inspect the unresolved offer without running a model. The original 28-day automatic pause still applies to this assessment while its page and profile are unchanged. A manual recheck needs confirmation. An offer note or an identical search sync does not reset the pause. [Newer drafts](editorial-pilot.md) record the inputs and can flag a newly available Search Console comparison for manual reassessment. This earlier draft predates those records.
 
 A website can now set a daily model request limit at import or under **Runs & reliability → Costs**. It defaults to unlimited. Zero pauses new requests. The counter resets at 00:00 UTC and includes failed attempts, repairs and fallbacks. A ledger entry can aggregate several attempts. This is an application request limit. It cannot cap internal provider retries, token usage, charges or activity in other tools.
 
