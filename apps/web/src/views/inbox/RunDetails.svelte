@@ -2,6 +2,7 @@
   import type { RunDetail } from "$lib/api";
   import { dateTime, duration, humanize, int, pct, relTime, usd } from "$lib/format";
   import { evalReasonText, sentence } from "./logic";
+  import DraftEvidence from "./DraftEvidence.svelte";
 
   /** Cost, models, timings and the eval's scores: the machine behind the run, on demand. */
   let { detail }: { detail: RunDetail } = $props();
@@ -12,6 +13,9 @@
 </script>
 
 <div class="details">
+  {#if run.state !== "no_changes" && detail.steps.some(s => s.step === "drafting" && s.status === "succeeded")}
+    <DraftEvidence inputs={detail.draft.inputs} />
+  {/if}
   {#if ev}
     <section>
       <h4>Eval</h4>

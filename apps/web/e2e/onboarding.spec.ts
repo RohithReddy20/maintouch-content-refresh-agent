@@ -607,11 +607,67 @@ test("a finished no-change assessment shows its reason without review or publica
   const review = page.getByTestId("review-workspace");
   await expect(review.getByTestId("run-state")).toHaveText("No edit proposed");
   await expect(review.getByTestId("offer-check")).toHaveCount(0);
+  await expect(review.getByTestId("draft-inputs")).toContainText("not recorded");
+  await expect(review.getByTestId("new-search-comparison")).toHaveCount(0);
   await expect(review).toContainText("Automatic recheck paused for 28 days");
   await expect(review).toContainText(reason);
   for (const action of ["publish-open", "bulk-approve", "reject-run-open"]) {
     await expect(review.getByTestId(action)).toHaveCount(0);
   }
+});
+
+test("new search evidence stays separate from the original inputs and requires confirmation", async ({ page }, testInfo) => {
+  await mockSites(page, 1);
+  const { row, detail, id } = sampleRun();
+  const root = "/api/workspaces/" + FIRST;
+  const submitted: unknown[] = [];
+  const inputs = { facts: 2, searchSource: null, comparison: "none", strikingQueries: 0, prompts: 0, answerSamples: 0 } as const;
+  await page.route(u => u.pathname === root + "/runs", route => route.fulfill({ json: { items: [row], total: 1 } }));
+  await page.route(u => u.pathname === "/api/runs/" + id, route => route.fulfill({ json: {
+    ...detail, draft: { ...detail.draft, inputs }, newSearchComparison: {
+      prior: { clicks: 12.5, impressions: 980, from: "2026-09-14", through: "2026-11-08" },
+      recent: { clicks: 8, impressions: 1240, from: "2026-11-09", through: "2026-12-06" },
+    },
+  } satisfies RunDetail }));
+  await page.route(u => u.pathname === root + "/pages/" + row.page.id, route => route.fulfill({ json: {
+    page: detail.page, runs: [row], locks: { locked: false, lockedSections: [] }, cooldown: detail.page.cooldown,
+  } }));
+  await page.route(u => u.pathname === root + "/refresh", route => {
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({ json: { started: [], warnings: ["No worker in this test."] } });
+  });
+  await page.goto("/#/inbox/" + id + "?ws=" + FIRST + "&filter=all");
+  const assessment = page.getByRole("region", { name: "Draft assessment" });
+  const recorded = assessment.getByTestId("draft-inputs");
+  await expect(recorded).toContainText("No search data supplied");
+  await expect(recorded).toContainText("No answer samples supplied");
+  await expect(recorded).not.toContainText("1,240");
+  const comparison = assessment.getByTestId("new-search-comparison");
+  await expect(comparison.getByRole("cell")).toHaveText(["12.5", "8", "980", "1,240"]);
+  await expect(comparison).toContainText("scaled to four weeks");
+  for (const width of [1360, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(assessment).toBeVisible();
+    await assessment.screenshot({ path: testInfo.outputPath("assessment-" + width + ".png"), animations: "disabled" });
+    expect(await assessment.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  const open = assessment.getByRole("button", { name: /Check again/ });
+  const modal = page.getByTestId("new-refresh");
+  const start = modal.getByRole("button", { name: "Start refresh" });
+  await open.click();
+  await expect(modal.getByRole("checkbox")).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await modal.getByRole("checkbox").check();
+  await expect(start).toBeEnabled();
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await expect(modal).toBeHidden();
+  await open.click();
+  await expect(modal.getByRole("checkbox")).not.toBeChecked();
+  expect(submitted).toHaveLength(0);
+  await modal.getByRole("checkbox").check();
+  await start.click();
+  await expect(modal).toContainText("No worker in this test.");
+  expect(submitted).toEqual([{ pageId: row.page.id, overrideCooldown: true }]);
 });
 
 test("saved wording stays unverified on reload and requires individual sign-off", async ({ page }) => {
@@ -712,7 +768,7 @@ test("source check is opt-in and distinguishes changed files from stale local dr
 
 test("the inbox distinguishes a matching quote from a supported claim on a phone", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockSites(page, 1);
+  await mockSites(page, 2);
   const { row, detail, id } = sampleRun();
   const text = "Most stores open on Sundays.";
   let failure: { at: string; status: number } | null = null;
@@ -744,6 +800,18 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   await expect(claim.getByText(/Quote found/)).toBeVisible();
   await expect(claim.getByText("Check the word most.")).toBeVisible();
   await expect(claim.getByText("Sunday opening confirmed.")).toBeHidden();
+  await claim.getByRole("button", { name: "Compare wording" }).press("Enter");
+  const comparison = claim.getByTestId("quote-comparison");
+  await expect(comparison.locator("mark")).toHaveText(["Some", "Most"]);
+  await expect(comparison.locator("div > div > p")).toHaveText(["Some stores open on Sundays.", text]);
+  await comparison.screenshot({ path: testInfo.outputPath("compare-phone.png") });
+  // Removing the focused row during navigation dispatches focusout inside Svelte's DOM teardown.
+  await expect(claim.getByRole("button", { name: "Hide comparison" })).toBeFocused();
+  await page.goto("/#/inbox?ws=" + SECOND);
+  await expect(claim).toHaveCount(0);
+  await page.goto("/#/inbox/" + id + "?ws=" + FIRST + "&filter=all");
+  await expect(claim.getByRole("button", { name: "Compare wording" })).toBeVisible();
+  await expect(claim).not.toHaveClass(/\bon\b/);
   const context = claim.getByTestId("saved-context");
   await context.locator("summary").focus();
   await page.keyboard.press("Enter");
@@ -782,6 +850,7 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   await expect(page.getByTestId("bulk-approve")).toBeHidden();
   await expect(claim.getByTestId("source-failure")).toContainText("HTTP 404");
   await expect(claim.getByText(/Quote found/)).toBeHidden();
+  await expect(claim.getByRole("button", { name: "Compare wording" })).toHaveCount(0);
   await expect(context).toHaveCount(0);
   for (const link of [notice, claim]) {
     const href = await link.getByRole("link", { name: /Set up a/ }).getAttribute("href");

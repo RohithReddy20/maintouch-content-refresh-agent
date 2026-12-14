@@ -8,6 +8,7 @@ import type {
   ChangeType,
   ClaimStatus,
   ClaimType,
+  DraftInputs,
   FactCategory,
   EvidenceContext,
   HunkReviewStatus,
@@ -171,6 +172,7 @@ export interface RepairRecord {
 
 /** What the inbox shows from the persisted drafting-step output. */
 export interface DraftView {
+  inputs?: DraftInputs | null;
   promptVersion: string | null;
   summary: string | null;
   targetQueries: string[];
@@ -366,7 +368,15 @@ export interface RunCost {
   byPurpose: CostByPurpose[];
 }
 
+interface SearchPeriod {
+  clicks: number;
+  impressions: number;
+  from: string;
+  through: string;
+}
+
 export interface RunDetail {
+  newSearchComparison?: { prior: SearchPeriod; recent: SearchPeriod } | null;
   offerReview?: {
     decision: "valid" | "expired" | "unresolved" | "unreviewed" | "unavailable";
     offers: string[];

@@ -131,6 +131,21 @@
   let showSources = $state(false);
   let activeClaim = $state<string | null>(null);
   let card = $state<HTMLElement | null>(null);
+  let focusVersion = 0;
+
+  function highlightClaim(id: string | null) {
+    const version = ++focusVersion;
+    if (id !== null) {
+      activeClaim = id;
+      return;
+    }
+    // Removing a focused row or marker dispatches blur during a Svelte render.
+    // Clear after teardown, unless another claim has already taken focus.
+    queueMicrotask(() => {
+      if (card?.isConnected && version === focusVersion) activeClaim = null;
+    });
+  }
+
   let editArea = $state<HTMLTextAreaElement | null>(null);
   let reasonSelect = $state<HTMLSelectElement | null>(null);
 
@@ -471,7 +486,7 @@
           {cells}
           interactive
           active={activeClaim}
-          onfocuscell={(id) => (activeClaim = id)}
+          onfocuscell={highlightClaim}
           onselect={async (id) => {
             showSources = true;
             await tick();
@@ -492,7 +507,8 @@
       {/if}
     </div>
     {#if claimTotal && (showSources || cs.ungrounded || cs.needs_review)}
-      <ClaimList items={numbered} active={activeClaim} onactive={(id) => (activeClaim = id)} />
+      <ClaimList items={numbered} active={activeClaim} onactive={highlightClaim}
+        sentences={human || mode === "edit" ? [] : spans.map(s => after.slice(s.start, s.contentEnd))} />
     {/if}
   </section>
 

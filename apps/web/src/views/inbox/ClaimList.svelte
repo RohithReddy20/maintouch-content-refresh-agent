@@ -4,6 +4,7 @@
   import type { ClaimView } from "$lib/api";
   import { router } from "$lib/router.svelte";
   import SavedContext from "./SavedContext.svelte";
+  import QuoteComparison from "./QuoteComparison.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import { CLAIM_STATUS_LABELS, CLAIM_TONE, shortUrl } from "./logic";
   import type { NumberedClaim } from "./proof";
@@ -14,9 +15,10 @@
    */
   let {
     items,
+    sentences,
     active = null,
     onactive,
-  }: { items: NumberedClaim<ClaimView>[]; active?: string | null; onactive: (id: string | null) => void } = $props();
+  }: { items: NumberedClaim<ClaimView>[]; sentences: string[]; active?: string | null; onactive: (id: string | null) => void } = $props();
 
   const track =
     (id: string): Attachment<HTMLElement> =>
@@ -37,7 +39,7 @@
 </script>
 
 <ol class="claims">
-  {#each items as { claim: c, n } (c.id)}
+  {#each items as { claim: c, n, sentence } (c.id)}
     <li id={"claim-" + c.id} tabindex="-1" class="claim" class:on={active === c.id} data-testid="claim" data-status={c.status} {@attach track(c.id)}>
       <span class="n num" aria-hidden="true">{n}</span>
       <div class="body">
@@ -61,7 +63,8 @@
               {:else if c.downgradedFrom && !c.sourceFailure}
                 <strong class="review">Quote found · Check what it supports</strong>
               {/if}
-              <span class="snippet">“{c.evidenceSnippet}”</span>
+              <QuoteComparison quote={c.evidenceSnippet}
+                sentence={sentence === null || c.sourceFailure || !c.evidenceVerbatim ? null : sentences[sentence] ?? null} />
               {#if c.context && !c.sourceFailure}
                 <SavedContext context={c.context} quote={c.evidenceSnippet} at={c.sourceCrawledAt} />
               {/if}
@@ -172,11 +175,6 @@
     line-height: var(--lh-meta);
     color: var(--text-2);
     overflow-wrap: anywhere;
-  }
-  .snippet {
-    border-left: 2px solid var(--line-strong);
-    padding-left: 10px;
-    line-height: 1.55;
   }
   .why {
     padding-left: calc(92px + var(--s-2));

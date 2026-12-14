@@ -18,6 +18,8 @@
   import { workspace } from "$lib/workspace.svelte";
   import SourceCheck from "./SourceCheck.svelte";
   import GatePanel from "./GatePanel.svelte";
+  import DraftEvidence from "./DraftEvidence.svelte";
+  import SearchComparison from "./SearchComparison.svelte";
   import HunkCard from "./HunkCard.svelte";
   import { publicationLabel, andList, coalesce, displayTitle, nextUndecided, priorityLabel, REJECTION_LABELS, reasonText, runGate, sentence, whyLine } from "./logic";
   import PublicationList from "./PublicationList.svelte";
@@ -458,7 +460,11 @@
       {#if d.run.state === "no_changes"}
         <section class="assessment" aria-label="Draft assessment">
           <h3 data-testid="run-state" data-state={d.run.state}>No edit proposed</h3>
-          <p>{d.run.noChangeReason ?? "The run returned no suggested edits."}</p>
+          <p><strong>Draft explanation</strong> · {d.run.noChangeReason ?? "The run returned no suggested edits."}</p>
+          <DraftEvidence inputs={d.draft.inputs} />
+          {#if !readOnly && !targetFailure && d.newSearchComparison}
+            <SearchComparison comparison={d.newSearchComparison} />
+          {/if}
           {#if !readOnly && d.offerReview}
             {@const decision = d.offerReview.decision}
             <div class="offer-check" data-testid="offer-check">
@@ -477,7 +483,7 @@
           {#if d.page.cooldown.inCooldown}
             <p class="muted">Automatic recheck paused for {plural(d.page.cooldown.daysRemaining, "day")}.{d.offerReview && d.offerReview.decision !== "unavailable" ? " You can review the offer now without using a model." : ""}</p>
           {/if}
-          {#if !readOnly}<div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>{/if}
+          {#if !readOnly && !targetFailure}<div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>{/if}
         </section>
       {:else if hunks.length === 0}
         <p class="muted">This run proposed no edits.</p>
