@@ -1,0 +1,40 @@
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_3cecce6a425e4b 610-611,619-626,631-644,648-672,803-807,853
+  s_cc3bddea1f9096::t_70c9c899d52b2a 627-630,645-647
+  s_cc3bddea1f9096::t_4c7f1ebdbbd1db 771,808-814
+apps/web/src/views/inbox/ClaimList.svelte
+  s_cc3bddea1f9096::t_7efc1e7231ed50 7,18,21,42,66-67
+apps/web/src/views/inbox/QuoteComparison.svelte
+  s_cc3bddea1f9096::t_21d939edb34b3d 1-55
+apps/web/src/views/inbox/RunDetails.svelte
+  s_cc3bddea1f9096::t_7efc1e7231ed50 5,16-18
+apps/web/src/views/inbox/HunkCard.svelte
+  s_cc3bddea1f9096::t_4a035ffb870781 134-148,489,510
+  s_cc3bddea1f9096::t_7efc1e7231ed50 511
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_cc3bddea1f9096::t_7efc1e7231ed50 21,463-465,467,486
+  s_cc3bddea1f9096::t_70c9c899d52b2a 22,466
+apps/web/src/lib/api/types/runs.ts
+  s_cc3bddea1f9096::t_7efc1e7231ed50 11,175
+  s_cc3bddea1f9096::t_70c9c899d52b2a 371-377,379
+apps/web/src/views/inbox/DraftEvidence.svelte
+  s_cc3bddea1f9096::t_21d939edb34b3d 1-55
+apps/web/src/views/inbox/SearchComparison.svelte
+  s_cc3bddea1f9096::t_132d5aa019b6e0 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0faa0afc7b8803f7d86fc7a2275db8c35dbfc24",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
