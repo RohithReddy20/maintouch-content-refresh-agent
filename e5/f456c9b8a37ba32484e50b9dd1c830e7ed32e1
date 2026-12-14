@@ -1,0 +1,39 @@
+evals/editorial-pilot/review-template.html
+  s_cc3bddea1f9096::t_a9d79a2b8e510f 1-86
+apps/api/src/scripts/editorial-pilot.ts
+  s_cc3bddea1f9096::t_c4926123bbb569 1-123
+apps/web/playwright.generalized.config.ts
+  s_cc3bddea1f9096::t_26030f29779c5f 8
+package.json
+  s_cc3bddea1f9096::t_a9d79a2b8e510f 15
+evals/editorial-pilot/criteria.md
+  s_cc3bddea1f9096::t_0640a9838afaa6 1-9
+evals/editorial-pilot/cases.json
+  s_cc3bddea1f9096::t_0640a9838afaa6 1-40
+evals/editorial-pilot/observations.json
+  s_cc3bddea1f9096::t_cb5f3e88c9a04c 1-57
+evals/editorial-pilot/build-review.mjs
+  s_cc3bddea1f9096::t_a9d79a2b8e510f 1-40
+  s_cc3bddea1f9096::t_26030f29779c5f 41-50
+evals/editorial-pilot/SHA256SUMS
+  s_cc3bddea1f9096::t_0640a9838afaa6 1-2
+  s_cc3bddea1f9096::t_34bb7b0691efc9 3
+apps/web/e2e/pilot.spec.ts
+  s_cc3bddea1f9096::t_26030f29779c5f 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5f456c9b8a37ba32484e50b9dd1c830e7ed32e1",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
