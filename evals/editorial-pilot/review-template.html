@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Editorial review · Content Refresh</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1060px;padding:clamp(14px,4vw,48px);font:16px/1.55 system-ui,sans-serif;background:#fbfaf7;color:#202927;overflow-wrap:anywhere}
+.top,nav,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,nav{justify-content:space-between;border-bottom:1px solid #c9d0ca;padding-bottom:16px;font-size:14px}
+.brand:before{content:"";background:#125649;width:14px;height:14px;box-shadow:5px 5px 0 #a8d4c6;margin-right:4px}
+header{margin:28px 0 12px}
+header span,h3{font:600 12px/1.5 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#165d50}
+h1{font-size:15px;margin:0}
+h2{font:normal clamp(29px,4.4vw,47px)/1.13 Georgia,serif;letter-spacing:-.025em;margin:8px 0 22px}
+h3,h4,p{margin:0 0 8px}
+p+h3,h4{margin-top:20px}
+.columns{display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(20px,4vw,56px);align-items:start}
+aside{background:#edf2ee;border-left:3px solid #367460;padding:20px;font-size:15px}
+aside p{margin:10px 0}
+small,output{color:#475953;font-size:14px}
+.proposed{font-weight:500}
+details{margin-top:12px}
+summary{cursor:pointer;color:#15594c;line-height:44px;text-decoration:underline;text-underline-offset:3px;font-size:15px}
+fieldset{display:flex;gap:8px;flex-wrap:wrap;min-width:0;border:0;padding:0;margin:20px 0 16px}
+legend{padding:0;margin-bottom:10px;font-weight:600}
+fieldset label,button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-height:44px;background:#fff;color:inherit;border:1px solid #aab8af;padding:8px 16px;border-radius:5px;font:500 15px/1.4 system-ui}
+fieldset label:has(:checked),button.primary{background:#124e43;color:white;border-color:#124e43}
+input{accent-color:#124e43;margin:0;width:17px;height:17px}
+:focus-visible,label:has(input:focus-visible){outline:3px solid #b25b1a;outline-offset:3px}
+.notes{display:block;font-size:15px}
+textarea{display:block;width:100%;font:16px/1.5 system-ui;padding:8px 12px;border:1px solid #94a49c;border-radius:4px;margin-top:6px;resize:vertical}
+nav{border:0;margin:14px 0;padding:0}
+button:disabled{opacity:.48;cursor:default}
+button:not(:disabled):hover,fieldset label:hover{box-shadow:0 0 0 2px #528c7e}
+@media(max-width:720px){.columns{grid-template-columns:1fr;gap:10px}header{margin-top:14px}h2{margin-bottom:14px}aside{padding:12px}fieldset{display:grid;grid-template-columns:1fr 1fr}fieldset label{padding:8px}nav{gap:8px}nav button{padding:8px 12px}}
+</style>
+</head>
+<body>
+<div class="top"><h1 class="brand">Content Refresh · Editorial review</h1><output aria-live="polite"></output></div>
+<main><!--articles--></main>
+<nav aria-label="Article review"><button id="back">Previous</button><button id="next" class="primary">Next article →</button><button id="save" hidden>Download decisions</button></nav>
+<small>Two fictional websites. Decisions stay in this tab until you download them. Reloading clears the form. Nothing is sent or published.</small>
+<script>
+const articles = Array.from(document.querySelectorAll("article"));
+const back = document.getElementById("back"), next = document.getElementById("next"), save = document.getElementById("save");
+let index = 0;
+function decisions() {
+  return articles.map(el => ({
+    title: el.querySelector("h2").textContent,
+    decision: el.querySelector("input:checked")?.value ?? null,
+    note: el.querySelector("textarea").value
+  }));
+}
+function update() {
+  const count = decisions().filter(row => row.decision).length;
+  document.querySelector("output").textContent = count + " of " + articles.length + " reviewed";
+  back.disabled = index === 0;
+  next.hidden = index === articles.length - 1;
+  save.hidden = count !== articles.length;
+}
+function move(step) {
+  articles[index].hidden = true;
+  index += step;
+  articles[index].hidden = false;
+  articles[index].querySelector("h2").focus({preventScroll:true});
+  window.scrollTo(0,0);
+  update();
+}
+back.onclick = () => move(-1);
+next.onclick = () => move(1);
+save.onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(decisions(), null, 2)], {type:"application/json"}));
+  link.download = "editorial-decisions.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+};
+document.addEventListener("change",update);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+[
+  {
+    "title": "Send the shortlist to your client",
+    "explanation": null,
+    "edits": [
+      {
+        "originalText": "Open the shortlist and select Share. Pineframe review links expire after 14 days. To give the client more time, extend the existing link in the Share panel.",
+        "proposedText": "Open the shortlist and select Share. Pineframe review links expire after 7 days. If the client needs more time, create a new review link from the same shortlist."
+      }
+    ],
+    "calls": [
+      {
+        "purpose": "draft_hunks",
+        "inputTokens": 10865,
+        "outputTokens": 340,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "latencyMs": 13122,
+        "costUsd": 0.01698125
+      },
+      {
+        "purpose": "verify_claims",
+        "inputTokens": 9317,
+        "outputTokens": 228,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "latencyMs": 8608,
+        "costUsd": 0.01392625
+      },
+      {
+        "purpose": "judge",
+        "inputTokens": 9784,
+        "outputTokens": 445,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "latencyMs": 13048,
+        "costUsd": 0.01668
+      }
+    ]
+  },
+  {
+    "title": "Record a date you cannot verify",
+    "explanation": "Checked the page’s guidance, its 2019 historical example, the locked collection policy section, the Brand Fact Store, and the measured search and answer-engine evidence. The actionable advice already matches Quarrynote’s documented workflow, while the 2019 reference is historical; no evidence supports a safe, useful change.",
+    "edits": [],
+    "calls": [
+      {
+        "purpose": "draft_hunks",
+        "inputTokens": 10893,
+        "outputTokens": 143,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "latencyMs": 6822,
+        "costUsd": 0.01504625
+      }
+    ]
+  }
+]

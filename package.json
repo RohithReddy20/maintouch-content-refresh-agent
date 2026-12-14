@@ -12,6 +12,7 @@
     "dev:web": "pnpm --filter @maintouch/web run dev",
     "build": "pnpm -r run build",
     "audit:edits": "pnpm --filter @maintouch/api exec tsx src/scripts/editorial-audit.ts",
+    "pilot:review": "node evals/editorial-pilot/build-review.mjs",
     "sample": "pnpm --filter @maintouch/web run sample",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "test": "pnpm -r --workspace-concurrency=1 run test",

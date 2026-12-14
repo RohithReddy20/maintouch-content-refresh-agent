@@ -1,0 +1,40 @@
+[
+  {
+    "name": "Pineframe",
+    "domain": "pineframe.invalid",
+    "audience": "Studio producers handing photo selections to a client",
+    "positioning": "Pineframe is a proofing gallery for independent photography studios.",
+    "title": "Send the shortlist to your client",
+    "sections": [
+      ["Before you share", "Open the gallery for the job and review the shortlist. Check the order against the shot list and remove any internal test frames. Give the shortlist a name the client will recognize, especially if several takes use the same location."],
+      ["Create the review link", "Open the shortlist and select Share. Pineframe review links expire after 14 days. To give the client more time, extend the existing link in the Share panel."],
+      ["Write the handoff", "Include the project name and the date you need selections back. Ask which frames will be used in print so the retoucher can check those files first. Keep production notes in the studio copy of the shot list."],
+      ["Studio policy", "Check the client agreement before sharing any unreleased work."]
+    ],
+    "sourceTitle": "Pineframe help • Sharing a shortlist",
+    "source": [
+      "To create a Pineframe review link, open the shortlist and select Share.",
+      "Pineframe review links expire after 7 days and cannot be extended.",
+      "If a client needs more time, create a new review link from the same shortlist."
+    ]
+  },
+  {
+    "name": "Quarrynote",
+    "domain": "quarrynote.invalid",
+    "audience": "Local history volunteers recording interviews",
+    "positioning": "Quarrynote is a catalogue for community oral history collections.",
+    "title": "Record a date you cannot verify",
+    "sections": [
+      ["Keep the original wording", "A speaker may remember a season or a local event instead of a calendar date. Copy their words into the interview notes. For example, “the summer the mill closed” preserves a clue another volunteer might recognize."],
+      ["Leave the date open", "In Quarrynote, leave the event date blank when the date is uncertain. Add the speaker’s original wording to the Notes field. A blank event date does not prevent you from saving the record."],
+      ["When a source turns up", "Compare the speaker’s account with the source. A 2019 newspaper article about the mill’s demolition does not tell you when the mill closed. If you find a dated closure notice, record where you found it and keep the original interview notes."],
+      ["Collection policy", "Ask the collection lead before changing an interview’s access terms."]
+    ],
+    "sourceTitle": "Quarrynote help • Event dates",
+    "source": [
+      "In Quarrynote, leave the event date blank when the date is uncertain.",
+      "Add the speaker’s original wording to the Notes field.",
+      "A blank event date does not prevent you from saving the record."
+    ]
+  }
+]
