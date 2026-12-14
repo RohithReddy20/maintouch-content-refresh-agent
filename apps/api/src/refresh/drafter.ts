@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   checkInvariants,
   DraftOutputSchema,
+  type DraftInputs,
   findCannibalization,
   locateHunks,
   slugText,
@@ -67,6 +68,19 @@ export interface DraftHunksResult {
   initialLocateErrors: LocateError[];
   finalLocateErrors: LocateError[];
   repair: RepairRecord;
+}
+
+/** Record what was supplied after source and retirement checks. Never copy query text. */
+export function summarizeDraftInputs(ctx: RefreshContext): DraftInputs {
+  const strikingQueries = ctx.priority?.strikingQueries.length ?? 0;
+  return {
+    facts: ctx.facts.length,
+    searchSource: ctx.gsc?.source ?? (strikingQueries ? ctx.priority?.gscSource ?? ctx.workspace.gscMode : null),
+    comparison: !ctx.gsc ? "none" : ctx.gsc.comparable === false ? "incomplete" : "available",
+    strikingQueries,
+    prompts: ctx.aeoEvidence.length,
+    answerSamples: ctx.aeoEvidence.flatMap(p => p.perEngine).reduce((sum, engine) => sum + engine.runs, 0),
+  };
 }
 
 export function draftPromptInput(ctx: RefreshContext, now: Date): DraftPromptInput {

@@ -10,6 +10,7 @@ import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from "dri
 import pLimit from "p-limit";
 import {
   applyHunks,
+  DraftInputsSchema,
   evidenceContext,
   type EvidenceContext,
   InvariantReportSchema,
@@ -41,6 +42,8 @@ import {
   workspaces,
 } from "../../db/schema.js";
 import { lastNoChangeAt } from "../../refresh/cooldown.js";
+import { loadGscSummary } from "../../refresh/context.js";
+import { searchIsCurrent } from "../../gsc/windows.js";
 import { notFound } from "../errors.js";
 import { GATE_POLICY, liveEligibility, reviewWarnings, type ApprovalEligibility, type JudgeVerdict } from "../gate.js";
 import { cooldownStatus, iso, usd, windowTotal } from "../serialize.js";
@@ -270,6 +273,7 @@ function readDraftingOutput(output: unknown) {
   const cann = (o.cannibalization && typeof o.cannibalization === "object" ? o.cannibalization : {}) as Record<string, unknown>;
   const arr = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
   return {
+    inputs: DraftInputsSchema.safeParse(o.inputs).data ?? null,
     promptVersion: typeof o.promptVersion === "string" ? o.promptVersion : null,
     summary: typeof o.summary === "string" ? o.summary : null,
     targetQueries: arr<unknown>(o.targetQueries).filter((x): x is string => typeof x === "string"),
@@ -320,6 +324,31 @@ async function currentOfferReview(db: Db, workspaceId: string, pageId: string) {
     // Report an unavailable check without hiding a completed run.
     return { decision: "unavailable" as const, offers: [] };
   }
+}
+
+/** A new sync alone is not a reason to spend a model call. Surface the first usable
+ * live comparison for the latest unchanged assessment without changing the cooldown. */
+async function newSearchComparison(db: Db, run: typeof refreshRuns.$inferSelect) {
+  const { workspaceId, pageId } = run;
+  const [site] = await db.select({
+    gscLastSyncAt: workspaces.gscLastSyncAt,
+    gscBatchId: workspaces.gscBatchId,
+    latestRun: sql<string>`(select id from refresh_runs where workspace_id = ${workspaceId}
+      and page_id = ${pageId} order by created_at desc, id desc limit 1)`,
+  }).from(workspaces).where(and(
+    eq(workspaces.id, workspaceId), eq(workspaces.gscMode, "live_oauth"),
+    sql`${workspaces.archivedAt} is null and ${workspaces.gscRefreshTokenEnc} is not null
+      and ${workspaces.gscLastError} is null and ${workspaces.gscLastSyncAt} > ${run.createdAt.toISOString()}`,
+  ));
+  if (!site || site.latestRun !== run.id || !searchIsCurrent(site)) return null;
+  const summary = await loadGscSummary(db, pageId, { workspaceId, source: "live_oauth" });
+  if (!summary?.comparable || !summary.lastWindow.impressions) return null;
+  // The ranking engine scales an earlier period of 4–8 weeks to a four-week equivalent.
+  // Both "to" values in the GSC summary are week starts, not inclusive end dates.
+  const period = ({ clicks, impressions, from, to }: typeof summary.lastWindow) => ({
+    clicks, impressions, from, through: new Date(Date.parse(to) + 6 * 86400000).toISOString().slice(0, 10),
+  });
+  return { prior: period(summary.firstWindow), recent: period(summary.lastWindow) };
 }
 
 export async function getRunDetail(db: Db, runId: string) {
@@ -511,6 +540,11 @@ export async function getRunDetail(db: Db, runId: string) {
   const bulkApprovable = hunks.filter((h) => h.approvalEligibility.eligible && h.reviewStatus === "pending").map((h) => h.id);
 
   return {
+    newSearchComparison: run.state === "no_changes" && run.completedAt && draft.inputs &&
+      !(draft.inputs.searchSource === "live_oauth" && draft.inputs.comparison === "available") &&
+      page.lastNoChangeAt?.getTime() === run.completedAt.getTime() && !page.locked &&
+      !page.latestFetchFailure && page.httpStatus < 400 && run.baseContentHash === page.contentHash
+      ? await newSearchComparison(db, run) : null,
     offerReview: run.state === "no_changes" && page.pageType === "blog"
       ? await currentOfferReview(db, run.workspaceId, page.id) : null,
     run: {

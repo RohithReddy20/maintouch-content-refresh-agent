@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DraftOutput, RefreshHunk } from "@maintouch/shared";
 import { MockProvider } from "../llm/mock.js";
-import { draftHunks, draftPromptInput, type RepairOutput } from "./drafter.js";
+import { draftHunks, draftPromptInput, summarizeDraftInputs, type RepairOutput } from "./drafter.js";
 import { buildDraftPrompt, DRAFTER_SYSTEM, PROMPT_VERSION, VERIFIER_SYSTEM } from "./prompts.js";
 import { AEO_PROMPT_TEXT, cannedDraft, memoryContext, SNIPPETS, STRIKING_QUERY } from "./test-fixtures.js";
 
@@ -14,6 +14,18 @@ it("keeps quotation scope explicit for conditions, table headings and combined a
   expect(VERIFIER_SYSTEM).toContain("noncontiguous cells");
   expect(VERIFIER_SYSTEM).toContain("named plan at that price");
   expect(VERIFIER_SYSTEM).toContain("actions the source says a person reviews");
+});
+
+it("distinguishes incomplete sample data and matched prompts without successful samples", () => {
+  const ctx = memoryContext();
+  ctx.gsc = { ...ctx.gsc!, comparable: false };
+  ctx.aeoEvidence[0]!.perEngine = [];
+  expect(summarizeDraftInputs(ctx)).toMatchObject({
+    comparison: "incomplete", searchSource: "fixture_replay", prompts: 1, answerSamples: 0,
+  });
+  ctx.gsc = null;
+  ctx.priority = { ...ctx.priority!, gscSource: "live_oauth" };
+  expect(summarizeDraftInputs(ctx)).toMatchObject({ comparison: "none", searchSource: "live_oauth", strikingQueries: 1 });
 });
 
 describe("buildDraftPrompt", () => {

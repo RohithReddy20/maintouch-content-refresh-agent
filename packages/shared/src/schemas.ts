@@ -134,6 +134,17 @@ export type FactCategory = z.infer<typeof FactCategorySchema>;
 export const GscSourceSchema = z.enum(["fixture_replay", "live_oauth"]);
 export type GscSource = z.infer<typeof GscSourceSchema>;
 
+/** Counts from the actual draft context, independent of the model's explanation. */
+export const DraftInputsSchema = z.object({
+  facts: z.number().int().nonnegative(),
+  searchSource: GscSourceSchema.nullable(),
+  comparison: z.enum(["none", "incomplete", "available"]),
+  strikingQueries: z.number().int().nonnegative(),
+  prompts: z.number().int().nonnegative(),
+  answerSamples: z.number().int().nonnegative(),
+});
+export type DraftInputs = z.infer<typeof DraftInputsSchema>;
+
 /* ------------------------------------------------------------------ */
 /* Pages                                                               */
 /* ------------------------------------------------------------------ */

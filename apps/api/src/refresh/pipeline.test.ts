@@ -13,6 +13,7 @@ import {
   cmsPublications,
   evalCases,
   evalRuns,
+  gscMetrics,
   llmCostLedger,
   pages,
   refreshHunks,
@@ -35,6 +36,7 @@ import { pagePriority } from "../worker/priority.js";
 import { getRunDetail } from "../api/queries/runs.js";
 import { getCooldowns } from "../api/queries/signals.js";
 import { disconnectGsc } from "../gsc/status.js";
+import { GSC_DATA_LAG_DAYS, weekStarts } from "../gsc/windows.js";
 import { changeFact } from "../feedback/facts.js";
 import { startRun, crawlStep, prioritizeStep, draftStep, verifyClaimsStep, evaluateStep, executeRefreshRun } from "./pipeline.js";
 import { PROMPT_VERSION, RUBRIC_VERSION } from "./prompts.js";
@@ -143,6 +145,7 @@ it("does not send prior live ranking queries or saved GSC signals to a model aft
     expect(llm.calls).toHaveLength(3);
     expect(JSON.stringify(llm.calls)).not.toContain(privateQuery);
     const history = await getRunDetail(db, runId);
+    expect(history.draft.inputs).toMatchObject({ searchSource: null, comparison: "none", strikingQueries: 0 });
     expect(history.priority.breakdown?.strikingQueries[0]?.query).toBe(privateQuery);
     expect(history.hunks[2]?.evidenceSignals.join(" ")).toContain(privateQuery);
   } finally {
@@ -181,6 +184,7 @@ describe("fact decisions between refresh steps", () => {
       });
       const detail = await getRunDetail(db, runId);
       expect(detail.run.autoApprovable).toBe(false);
+      expect(detail.draft.inputs?.facts).toBe(when === "before drafting" ? 0 : 1);
       expect(detail.hunks[0]?.approvalEligibility.retiredFact).toBe(true);
       expect(detail.hunks[0]?.claims.find(c => c.factId === site.factId)).toMatchObject({ status: "needs_review" });
       const [saved] = await db.select().from(claimVerifications)
@@ -219,6 +223,9 @@ describe("executeRefreshRun (happy path)", () => {
       ["evaluating", "succeeded", 1],
     ]);
     const drafting = steps[2]!.output as Record<string, unknown>;
+    expect(drafting.inputs).toEqual({
+      facts: 1, searchSource: "fixture_replay", comparison: "available", strikingQueries: 1, prompts: 1, answerSamples: 6,
+    });
     expect(drafting.promptVersion).toBe(PROMPT_VERSION);
     expect((drafting.initialInvariantReport as { passed: boolean }).passed).toBe(true);
     expect((drafting.finalInvariantReport as { passed: boolean }).passed).toBe(true);
@@ -438,6 +445,75 @@ describe("executeRefreshRun (failure paths)", () => {
 describe("no-change assessments", () => {
   const reason = "The guide already explains the search metrics with current, sourced definitions.";
   const draft = { summary: "The guide is up to date.", noChangeReason: reason, targetQueries: [], hunks: [] };
+
+  it("offers a manual recheck only when this article gains a usable live comparison", async () => {
+    const site = await seedFixture(db);
+    const { workspaceId, targetPageId: pageId } = site;
+    const model = new FakeLlm(() => draft, ledger);
+    const input = { workspaceId, pageId, trigger: "manual" as const };
+    const settings = (patch: Partial<typeof workspaces.$inferInsert>) =>
+      db.update(workspaces).set(patch).where(eq(workspaces.id, workspaceId));
+    try {
+      await settings({ gscMode: "live_oauth" });
+      const id = await createRefreshRun(db, input);
+      expect(await executeRefreshRun(db, model, id)).toMatchObject({ state: "no_changes" });
+      const detail = () => getRunDetail(db, id);
+      const before = await detail();
+      expect(before.draft.inputs).toEqual({
+        facts: 1, searchSource: null, comparison: "none", strikingQueries: 0, prompts: 0, answerSamples: 0,
+      });
+      expect(before.newSearchComparison).toBeNull();
+
+      const batchId = crypto.randomUUID();
+      const sync = new Date();
+      await settings({ gscRefreshTokenEnc: "test", gscLastSyncAt: sync, gscBatchId: batchId });
+      const weeks = weekStarts(new Date(sync.getTime() - GSC_DATA_LAG_DAYS * 86400000), 8);
+      const rows = weeks.map(date => ({
+        workspaceId, pageId, date, batchId, url: site.site.urls.target, query: "private example",
+        clicks: 8, impressions: 100, ctr: 0.08, position: 5, source: "live_oauth" as const,
+      }));
+      await db.insert(gscMetrics).values(rows.slice(1));
+      expect((await detail()).newSearchComparison).toBeNull();
+      await db.insert(gscMetrics).values(rows[0]!);
+      const after = await detail();
+      const through = (start: string) => new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10);
+      const next = new Date(Date.parse(weeks[7]!) + 7 * 86400000).toISOString().slice(0, 10);
+      expect(after.newSearchComparison).toEqual({
+        prior: { clicks: 32, impressions: 400, from: weeks[0], through: through(weeks[4]!) },
+        recent: { clicks: 32, impressions: 400, from: weeks[4], through: through(next) },
+      });
+      const earlier = weekStarts(new Date(weeks[0]!), 4);
+      await db.insert(gscMetrics).values(earlier.map(date => ({ ...rows[0]!, date, clicks: 12 })));
+      expect((await detail()).newSearchComparison?.prior).toEqual({
+        clicks: 40, impressions: 400, from: earlier[0], through: through(weeks[4]!),
+      });
+      expect(after.draft.inputs).toEqual(before.draft.inputs);
+      expect(after.page.cooldown.inCooldown).toBe(true);
+      expect((await pagePriority(db, workspaceId, pageId))?.breakdown.excluded).toBe(true);
+      for (const patch of [
+        { gscBatchId: crypto.randomUUID() }, { gscLastSyncAt: new Date(Date.now() - 9 * 86400000) },
+        { gscRefreshTokenEnc: null }, { gscMode: "fixture_replay" as const }, { gscLastError: "Sync failed" },
+      ]) {
+        await settings(patch);
+        expect((await detail()).newSearchComparison).toBeNull();
+        await settings({ gscMode: "live_oauth", gscRefreshTokenEnc: "test", gscLastSyncAt: sync, gscBatchId: batchId, gscLastError: null });
+      }
+      expect(model.calls).toHaveLength(1);
+      const newerId = await createRefreshRun(db, { ...input, cooldownOverride: true });
+      expect((await detail()).newSearchComparison).toBeNull();
+      await executeRefreshRun(db, model, newerId);
+      await settings({ gscLastSyncAt: new Date() });
+      const newer = await getRunDetail(db, newerId);
+      expect(newer.draft.inputs).toMatchObject({ comparison: "available", searchSource: "live_oauth" });
+      expect(JSON.stringify(newer.draft.inputs)).not.toContain("private example");
+      expect(newer.newSearchComparison).toBeNull();
+      await db.update(runSteps).set({ output: { noChangeReason: reason } })
+        .where(and(eq(runSteps.refreshRunId, newerId), eq(runSteps.step, "drafting")));
+      expect(await getRunDetail(db, newerId)).toMatchObject({ draft: { inputs: null }, newSearchComparison: null });
+    } finally {
+      await cleanupFixture(db, workspaceId);
+    }
+  });
 
   it("requires an explicit reason and rejects edit targets on an unchanged page", () => {
     expect(DraftOutputSchema.safeParse(draft).success).toBe(true);

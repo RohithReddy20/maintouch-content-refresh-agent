@@ -50,7 +50,7 @@ import {
 import { checkRetiredClaim, citesRetiredFact } from "./retired.js";
 import { lockForPath } from "../crawler/classify.js";
 import { cooldownStartedAt, lastNoChangeAt } from "./cooldown.js";
-import { draftHunks, type StepMeta } from "./drafter.js";
+import { draftHunks, summarizeDraftInputs, type StepMeta } from "./drafter.js";
 import { GATE_MIN_DIMENSION, GATE_MIN_OVERALL, judgeRefresh } from "./judge.js";
 import { PROMPT_VERSION, RUBRIC_VERSION } from "./prompts.js";
 import {
@@ -410,6 +410,7 @@ export const draftStep: RefreshStepFn = async (db, llm, runId, deps) => {
       return {
         output: {
           promptVersion: PROMPT_VERSION,
+          inputs: summarizeDraftInputs(ctx),
           summary: result.draft.summary,
           noChangeReason,
           targetQueries,
