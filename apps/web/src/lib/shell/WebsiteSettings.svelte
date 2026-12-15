@@ -54,6 +54,19 @@
     return patch;
   });
   const dirty = $derived(Object.keys(changes).length > 0);
+  let release: (() => void) | undefined;
+  $effect(() => {
+    if (!dirty) return;
+    release = router.protect("settings");
+    return release;
+  });
+
+  // A successful save or explicit Discard is already a decision. Escape and
+  // the close button go through the same navigation check as browser Back.
+  function finish() {
+    release?.();
+    onclose();
+  }
 
   const remote = $derived(mode === "remote" || (mode === "inherit" && original?.effectiveMode === "remote"));
   const gitLabel = $derived(remote ? "GitHub pull request" : "Local Git mirror");
@@ -96,7 +109,7 @@
       const result = await updateSettings(initial.id, changes);
       await workspace.reload();
       toast.push({ tone: "ok", title: "Website settings saved", body: result.schedulesNote || initial.siteUrl });
-      if (!disposed && workspace.id === initial.id) onclose();
+      if (!disposed && workspace.id === initial.id) finish();
     } catch (err) {
       const issues = err instanceof ApiError && Array.isArray(err.details) ? err.details : [];
       serverErrors = issuesToFieldErrors(issues);
@@ -106,8 +119,8 @@
   }
 </script>
 
-<Modal bind:open title="Website settings" width="620px" {onclose} testid="website-settings">
-  <form id="{uid}-form" novalidate onsubmit={save} oninput={() => { error = ""; serverErrors = {}; }}>
+<Modal bind:open title="Website settings" width="620px" onrequestclose={() => { if (!saving) onclose(); }} testid="website-settings">
+  <form id="{uid}-form" inert={saving} novalidate onsubmit={save} oninput={() => { error = ""; serverErrors = {}; }}>
     <div class="header">
       <p class="site">{initial.siteUrl}</p>
       <div class="switcher" role="group" aria-label="Website settings sections">
@@ -207,7 +220,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}
-    <Button variant="ghost" disabled={saving} onclick={onclose}>{dirty ? "Discard" : "Cancel"}</Button>
+    <Button variant="ghost" disabled={saving} onclick={finish}>{dirty ? "Discard" : "Cancel"}</Button>
     <Button type="submit" form="{uid}-form" variant="primary" busy={saving} disabled={!dirty}>Save website settings</Button>
   {/snippet}
 </Modal>

@@ -4,6 +4,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { reviewFile } from "./review-file";
+  import { guardReviewDialog } from "./review-dialog.svelte";
 
   let { open = $bindable(), detail, editId }: {
     open: boolean; detail: RunDetail; editId: string;
@@ -19,6 +20,7 @@
   let busy = $state(false);
   let warning = $state("");
   let saved = $state(false);
+  const dismiss = guardReviewDialog(() => !saved && !!question.trim(), () => busy, () => (open = false));
   let message = $state<HTMLElement>();
   const text = $derived(reviewFile(snapshot, editId, question, preparedAt));
   const editNumber = $derived(snapshot.hunks.findIndex(h => h.id === editId) + 1);
@@ -60,7 +62,7 @@
   }
 </script>
 
-<Modal title="Export one edit" testid="review-file" width="680px" bind:open>
+<Modal title="Export one edit" testid="review-file" width="680px" bind:open onrequestclose={dismiss}>
   <div class="body">
     <p>Review the exact text below for private details before sharing. This saves a file on your device. Nothing is sent to the reviewer.</p>
     <label for="{uid}-ask">Question for the reviewer <span class="muted">Optional</span></label>
@@ -71,7 +73,7 @@
     {#if saved}<p class="ok-text" role="status">Download started. Your review is unchanged.</p>{/if}
   </div>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>{saved ? "Done" : "Cancel"}</Button>
+    <Button variant="ghost" disabled={busy} onclick={dismiss}>{saved ? "Done" : "Cancel"}</Button>
     <Button variant="primary" {busy} data-testid="download-edit" onclick={download}>Download .txt</Button>
   {/snippet}
 </Modal>

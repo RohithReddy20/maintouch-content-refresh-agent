@@ -124,7 +124,13 @@
   }
   let editWarnings = $state<EditWarning[]>([]);
   let rejectReason = $state<RejectionReason | "">("");
+  let initialReason = $state<RejectionReason | "">("");
   let rejectNote = $state("");
+  const unsaved = $derived(mode === "edit" ? !matchesSaved
+    : mode === "reject" && (rejectNote.length > 0 || rejectReason !== initialReason));
+  $effect(() => {
+    if (unsaved) return router.protect("review");
+  });
   let exceptionOpen = $state(false);
   let detailsOpen = $state(false);
   let reading = $state<"Changes" | "Original" | "Revised">("Changes");
@@ -252,6 +258,7 @@
     if (mode !== "idle") return;
     beginDecision();
     rejectReason = hunk.judgeVerdict?.reasonCode ?? "";
+    initialReason = rejectReason;
     rejectNote = "";
     mode = "reject";
     await tick();
@@ -284,6 +291,7 @@
 
   function close() {
     if (busy) return;
+    if (unsaved && !window.confirm(mode === "edit" ? "Discard your unsaved wording?" : "Discard your unsaved rejection details?")) return;
     error = null;
     mode = "idle";
     card?.focus();
@@ -431,7 +439,7 @@
       }}
     >
       <label for="{uid}-edit">Your version of this section <span class="hint">Saving clears previous approval. Check your facts before signing off.</span></label>
-      <textarea id="{uid}-edit" bind:this={editArea} rows={Math.min(14, Math.max(4, editText.split("\n").length + 1))} bind:value={editText} data-testid="hunk-edit-text"></textarea>
+      <textarea id="{uid}-edit" bind:this={editArea} readonly={!!busy} rows={Math.min(14, Math.max(4, editText.split("\n").length + 1))} bind:value={editText} data-testid="hunk-edit-text"></textarea>
       <div class="row">
         <Button type="submit" variant="primary" busy={busy === "edit"} disabled={changed || !canReview || stale || gate.retiredFact || !editText.trim()} data-testid="hunk-edit-save">Save edit</Button>
         <Button variant="ghost" disabled={busy !== null} onclick={close}>Cancel</Button>
@@ -569,14 +577,14 @@
       <div class="grid2">
         <div class="field">
           <label for="{uid}-reason">Reason</label>
-          <select id="{uid}-reason" bind:this={reasonSelect} bind:value={rejectReason} required data-testid="reject-reason">
+          <select id="{uid}-reason" bind:this={reasonSelect} bind:value={rejectReason} disabled={!!busy} required data-testid="reject-reason">
             <option value="" disabled>Choose a reason</option>
             {#each REJECTION_REASONS as r, i (r)}<option value={r}>{i + 1}. {REJECTION_LABELS[r]}</option>{/each}
           </select>
         </div>
         <div class="field">
           <label for="{uid}-note">Note <span class="hint">Optional. It seeds the proposed brand rule.</span></label>
-          <textarea id="{uid}-note" rows="2" bind:value={rejectNote} data-testid="reject-note"></textarea>
+          <textarea id="{uid}-note" rows="2" readonly={!!busy} bind:value={rejectNote} data-testid="reject-note"></textarea>
         </div>
       </div>
       <div class="row">

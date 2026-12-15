@@ -89,7 +89,7 @@
   $effect(() => {
     if (narrow.current || selectedId || stale || runs.loading) return;
     const first = displayIds[0];
-    if (first) window.location.replace(router.href("inbox", first, { ...router.query, filter: filterParam(filter) }));
+    if (first) router.replace(router.href("inbox", first, { ...router.query, filter: filterParam(filter) }));
   });
 
   function setFilter(f: QueueFilter) {
@@ -202,8 +202,7 @@
     if (next < 0 || next >= displayIds.length) return;
     e.preventDefault();
     const id = displayIds[next]!;
-    window.location.replace(router.href("inbox", id, { filter: filterParam(filter) }));
-    tick().then(() => focusRow(id));
+    if (router.replace(router.href("inbox", id, { filter: filterParam(filter) }))) tick().then(() => focusRow(id));
   }
 </script>
 

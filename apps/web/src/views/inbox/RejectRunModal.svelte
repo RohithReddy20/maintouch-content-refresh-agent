@@ -8,6 +8,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { REJECTION_LABELS, sentence } from "./logic";
+  import { guardReviewDialog } from "./review-dialog.svelte";
 
   /** Rejecting the whole run is terminal and teaches the agent, so it gets a dialog that says so (R16). */
   let { open = $bindable(), stale: initiallyStale, detail, onchanged }: { open: boolean; stale: boolean; detail: RunDetail; onchanged: () => void } = $props();
@@ -23,6 +24,7 @@
   let reason = $state<RejectionReason | "">("");
   let note = $state("");
   let busy = $state(false);
+  const dismiss = guardReviewDialog(() => !!reason || !!note.trim(), () => busy, () => (open = false));
   let error = $state<unknown>(null);
   const pending = $derived(detail.hunks.filter((h) => h.reviewStatus === "pending").length);
 
@@ -57,7 +59,7 @@
   }
 </script>
 
-<Modal bind:open title={stale ? "Close outdated draft?" : "Reject this run"} width="560px">
+<Modal bind:open title={stale ? "Close outdated draft?" : "Reject this run"} width="560px" onrequestclose={dismiss}>
   <form
     id="{uid}-form"
     class="form"
@@ -76,14 +78,14 @@
     </p>
     <div class="field">
       <label for="{uid}-reason">Reason</label>
-      <select id="{uid}-reason" bind:value={reason} required data-testid="reject-run-reason">
+      <select id="{uid}-reason" bind:value={reason} disabled={busy} required data-testid="reject-run-reason">
         <option value="" disabled>Choose a reason</option>
         {#each REJECTION_REASONS as r (r)}<option value={r}>{REJECTION_LABELS[r]}</option>{/each}
       </select>
     </div>
     <div class="field">
       <label for="{uid}-note">Note <span class="hint">Optional. It seeds the proposed rule.</span></label>
-      <textarea id="{uid}-note" rows="3" bind:value={note} data-testid="reject-run-note"></textarea>
+      <textarea id="{uid}-note" rows="3" bind:value={note} readonly={busy} data-testid="reject-run-note"></textarea>
     </div>
     {/if}
     {#if changed}
@@ -96,7 +98,7 @@
     {/if}
   </form>
   {#snippet footer()}
-    <Button variant="ghost" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
+    <Button variant="ghost" disabled={busy} onclick={dismiss}>Cancel</Button>
     <Button type="submit" form="{uid}-form" variant="danger" busy={busy} disabled={changed || (!stale && !reason)} data-testid="reject-run-submit">{stale ? "Close draft" : "Reject run"}</Button>
   {/snippet}
 </Modal>

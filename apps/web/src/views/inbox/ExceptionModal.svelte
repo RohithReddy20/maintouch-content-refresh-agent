@@ -4,6 +4,7 @@
   import Button from "$lib/ui/Button.svelte";
   import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import Modal from "$lib/ui/Modal.svelte";
+  import { guardReviewDialog } from "./review-dialog.svelte";
 
   let { open = $bindable(), hunk, allowed, submit, ondecided }: {
     open: boolean; hunk: HunkView; allowed: boolean;
@@ -14,6 +15,7 @@
   const decision = original.exception!;
   let reason = $state("");
   let saving = $state(false);
+  const dismiss = guardReviewDialog(() => !!reason.trim(), () => saving, () => (open = false));
   let error = $state<unknown>(null);
   const outdated = $derived(!allowed || original.reviewVersion !== hunk.reviewVersion || original.id !== hunk.id || hunk.effectiveText !== original.effectiveText ||
     !hunk.exception?.required || hunk.exception.fingerprint !== decision.fingerprint);
@@ -34,7 +36,7 @@
   }
 </script>
 
-<Modal title="Review disputed wording" width="680px" testid="exception-modal" bind:open>
+<Modal title="Review disputed wording" width="680px" testid="exception-modal" bind:open onrequestclose={dismiss}>
   <form id="{uid}-confirm" onsubmit={event => { event.preventDefault(); confirm(); }}>
     <div>
       <h3>Wording you would approve</h3>
@@ -64,7 +66,7 @@
     {/if}
   </form>
   {#snippet footer()}
-    <Button variant="ghost" disabled={saving} onclick={() => (open = false)}>Cancel</Button>
+    <Button variant="ghost" disabled={saving} onclick={dismiss}>Cancel</Button>
     <Button type="submit" form="{uid}-confirm" variant="primary" data-testid="exception-confirm"
       disabled={outdated || !reason.trim()} busy={saving}>Approve with reason</Button>
   {/snippet}

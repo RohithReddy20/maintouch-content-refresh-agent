@@ -47,7 +47,8 @@ Environment files are not loaded automatically: export `.env` as shown above in 
 - Open a claim to see its quote. If the saved page contains one exact match, expand the passage or compare the table columns. Check the wording against the source, particularly the plan, price, dates and who does the work.
 - **Review & sign off** asks what you checked. The note stays with the decision. A changed source, retired fact or edited sentence can require another sign-off. Approving an exception leaves the warning visible.
 - If the last page scan failed, choose **Set up a rescan of this page**, check the address and press **Crawl 1 URL**. The link alone makes no request to the website. A successful scan of the same content reopens review. Changed content requires a fresh draft.
-- A second tab can change the same edit. Compare both versions and choose whether to keep your text before saving again. Whole-draft approval, delivery and rejection pause while an edit form is open. Choose **Finish edit** to return to it. If a save loses its reply, the app checks the server for a matching version. Unsaved text lives on the open review screen. Copy it before switching drafts, closing the tab or reloading.
+- A second tab can change the same edit. Compare both versions and choose whether to keep your text before saving again. Whole-draft approval, delivery and rejection pause while an edit form is open. Choose **Finish edit** to return to it. If a save loses its reply, the app checks the server for a matching version.
+- Leaving an unfinished review or website settings asks you to confirm before discarding changes. Opening settings over a review keeps the draft in place. Unsaved text stays in this tab’s memory. Save or copy it before reloading or closing the tab, since browsers can suppress exit warnings.
 
 ### Archive or restore a website
 

@@ -44,17 +44,75 @@ export function buildHash(view: ViewName, id?: string | null, query: Record<stri
   return `#/${view}${id ? `/${encodeURIComponent(id)}` : ""}${q ? `?${q}` : ""}`;
 }
 
+type Form = "review" | "settings";
+export function leavesForm(form: Form, current: ParsedRoute, next: ParsedRoute): boolean {
+  if (current.query.ws !== next.query.ws || next.query.setup === "new") return true;
+  if (form === "settings") return next.query.settings !== "website" && next.query.settings !== "publishing"
+    && !(next.view === "brand" && next.query.section === "settings");
+  return next.view !== "inbox" || next.id !== current.id || next.query.setup === "progress";
+}
+
+function warnOnUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
 class Router {
   view = $state<ViewName>("inbox");
   id = $state<string | null>(null);
   query = $state<Record<string, string>>({});
   #previousHash: string | null = null;
+  #position = 0;
+  #restoring = false;
+  #forms = new Set<{ kind: Form }>();
 
   constructor() {
     if (typeof window === "undefined") return;
+    this.#position = history.state?.routePosition ?? 0;
+    history.replaceState({ ...history.state, routePosition: this.#position }, "");
     this.#sync();
-    window.addEventListener("hashchange", () => this.#sync());
-    window.addEventListener("popstate", () => this.#sync());
+    window.addEventListener("hashchange", () => this.#traverse());
+    window.addEventListener("popstate", () => this.#traverse());
+  }
+
+  /** One token per changed form, even when several passages are open. Never retain their contents. */
+  protect(kind: Form) {
+    const token = { kind };
+    this.#forms.add(token);
+    window.addEventListener("beforeunload", warnOnUnload);
+    return () => {
+      this.#forms.delete(token);
+      if (!this.#forms.size) window.removeEventListener("beforeunload", warnOnUnload);
+    };
+  }
+
+  #allow(hash: string) {
+    if (!this.#forms.size || this.#previousHash === hash) return true;
+    const from = parseHash(this.#previousHash ?? "");
+    const next = parseHash(hash);
+    const lost = new Set([...this.#forms].map(f => f.kind).filter(kind => leavesForm(kind, from, next)));
+    if (!lost.size) return true;
+    const what = lost.size > 1 ? "review changes and website settings" : lost.has("settings") ? "website settings" : "review changes";
+    return window.confirm(`Discard unsaved ${what} and leave this screen?`);
+  }
+
+  // Back and Forward change the URL before popstate. Undo a cancelled traversal without
+  // replacing the destination or asking again when hashchange follows popstate.
+  #traverse() {
+    const hash = window.location.hash;
+    if (this.#restoring) {
+      if (hash === this.#previousHash) this.#restoring = false;
+      return;
+    }
+    const position = history.state?.routePosition ?? this.#position + 1;
+    if (!this.#allow(hash)) {
+      this.#restoring = true;
+      history.go(this.#position - position);
+      return;
+    }
+    this.#position = position;
+    if (history.state?.routePosition == null) history.replaceState({ ...history.state, routePosition: position }, "");
+    this.#sync();
   }
 
   #sync(): void {
@@ -74,15 +132,22 @@ class Router {
   go = (view: ViewName, id?: string | null, query: Record<string, string | null | undefined> = {}): void => {
     const next = this.href(view, id, query);
     // Keep the route and the selected control in sync during rapid keyboard navigation.
-    if (window.location.hash !== next) history.pushState(null, "", next);
+    if (!this.#allow(next)) return;
+    if (window.location.hash !== next) history.pushState({ routePosition: ++this.#position }, "", next);
     this.#sync();
+  };
+
+  replace = (next: string): boolean => {
+    if (!this.#allow(next)) return false;
+    history.replaceState({ ...history.state, routePosition: this.#position }, "", next);
+    this.#sync();
+    return true;
   };
 
   /** Merge into the current query (null removes a key). Uses replaceState: filters shouldn't spam history. */
   setQuery = (patch: Record<string, string | null | undefined>): void => {
     const next = buildHash(this.view, this.id, { ...this.query, ...patch });
-    history.replaceState(null, "", next);
-    this.#sync();
+    this.replace(next);
   };
 }
 

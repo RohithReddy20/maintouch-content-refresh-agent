@@ -719,8 +719,8 @@ test("new search evidence stays separate from the original inputs and requires c
   expect(submitted).toEqual([{ pageId: row.page.id, overrideCooldown: true }]);
 });
 
-test("saved wording stays unverified on reload and requires individual sign-off", async ({ page }) => {
-  await mockSites(page, 1);
+async function editableRun(page: Page) {
+  await mockSites(page, 2);
   const { row, detail, id } = sampleRun();
   const hunkId = "f77c426a-b973-401d-8a48-45d2f44b3cdf";
   const text = "The store closes at noon on Saturdays.";
@@ -742,9 +742,82 @@ test("saved wording stays unverified on reload and requires individual sign-off"
     }],
     approval: { ...detail.approval, blocked: 1 },
   } satisfies RunDetail }));
+  return { id, hunkId, text, sign: () => { signed = true; }, isSigned: () => signed };
+}
+
+test("unsaved wording survives cancelled Back, in-app navigation, settings and website switches", async ({ page }) => {
+  const { id, text } = await editableRun(page);
+  const dialogs: string[] = [];
+  let accept = false;
+  page.on("dialog", async d => { dialogs.push(d.message()); await (accept ? d.accept() : d.dismiss()); });
+  const protectedOnReload = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  const original = "/#/inbox?ws=" + FIRST + "&filter=all";
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.goto(original);
+  await page.getByTestId("run-item").click();
+  await page.getByTestId("hunk-edit").click();
+  const area = page.getByTestId("hunk-edit-text");
+  const changed = text + " Bring proof of purchase.";
+  await expect(area).toHaveValue(text);
+  expect(await protectedOnReload()).toBe(false);
+  await area.fill(changed);
+  expect(await protectedOnReload()).toBe(true);
+  const url = page.url();
+  await area.press("Escape");
+  await expect(area).toHaveValue(changed);
+  expect(dialogs).toEqual(["Discard your unsaved wording?"]);
+  await page.goBack();
+  await expect.poll(() => dialogs.length).toBe(2);
+  await expect(page).toHaveURL(url);
+  await expect(area).toHaveValue(changed);
+  await page.getByRole("link", { name: "Back to queue" }).click();
+  await expect.poll(() => dialogs.length).toBe(3);
+  await expect(page).toHaveURL(url);
+  await expect(area).toHaveValue(changed);
+  const sites = page.getByRole("button", { name: "Switch or add a website" });
+  await sites.click();
+  await page.getByRole("button", { name: "Website settings", exact: true }).click();
+  const settings = page.getByTestId("website-settings");
+  await settings.getByLabel("Workspace name").fill("Unpublished name");
+  await page.keyboard.press("Escape");
+  await expect(settings.getByLabel("Workspace name")).toHaveValue("Unpublished name");
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(settings).toBeVisible();
+  expect(dialogs.slice(3)).toEqual(Array(2).fill("Discard unsaved website settings and leave this screen?"));
+  await settings.getByRole("button", { name: "Discard" }).click();
+  await expect(area).toHaveValue(changed);
+  expect(await protectedOnReload()).toBe(true);
+  await sites.click();
+  await page.getByRole("button", { name: /Field Notes/ }).click();
+  await expect(page).toHaveURL(url);
+  await expect(area).toHaveValue(changed);
+  expect(dialogs).toHaveLength(6);
+  await area.fill(text);
+  expect(await protectedOnReload()).toBe(false);
+  await area.press("Escape");
+  await page.getByTestId("hunk-reject").click();
+  const note = page.getByTestId("reject-note");
+  await note.fill("Check the posted notice first.");
+  await note.press("Escape");
+  await expect(note).toHaveValue("Check the posted notice first.");
+  expect(dialogs.at(-1)).toContain("rejection details");
+  accept = true;
+  await page.goBack();
+  await expect(page.getByTestId("run-item")).toBeVisible();
+  expect(await protectedOnReload()).toBe(false);
+  await page.goForward();
+  await expect(page.getByTestId("hunk-card")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(id));
+  await expect(note).toHaveCount(0);
+  expect(dialogs).toHaveLength(8);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(changed);
+});
+
+test("saved wording stays unverified on reload and requires individual sign-off", async ({ page }) => {
+  const { id, hunkId, text, sign, isSigned } = await editableRun(page);
   await page.route((u) => u.pathname === `/api/runs/${id}/hunks/${hunkId}/review`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: "approve", editedText: text });
-    signed = true;
+    sign();
     return route.fulfill({ json: {} });
   });
   await page.goto(`/#/inbox/${id}?ws=${FIRST}&filter=all`);
@@ -755,7 +828,7 @@ test("saved wording stays unverified on reload and requires individual sign-off"
   await expect(card).not.toContainText("judge accepts");
   await expect(page.getByTestId("bulk-override")).toHaveCount(0);
   await card.getByRole("button", { name: "Sign off on my text" }).click();
-  await expect.poll(() => signed).toBe(true);
+  await expect.poll(isSigned).toBe(true);
   await page.reload();
   await expect(card).toContainText("Signed off by reviewer");
   await expect(card).toContainText("have not been verified");
@@ -888,7 +961,16 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
     await page.screenshot({ path: testInfo.outputPath(`export-${width}.png`), animations: "disabled" });
     expect(await file.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
+  const prompts: string[] = [];
+  page.on("dialog", async d => { prompts.push(d.message()); await d.dismiss(); });
   await file.getByRole("button", { name: "Cancel" }).click();
+  await expect(file.getByLabel(/Question for the reviewer/)).toHaveValue("Which stores open on Sundays?");
+  const downloading = page.waitForEvent("download");
+  await file.getByTestId("download-edit").click();
+  await downloading;
+  await file.getByRole("button", { name: "Done" }).click();
+  await expect(file).toHaveCount(0);
+  expect(prompts).toEqual(["Discard your unsaved review details?"]);
   await expect(page.getByTestId("bulk-approve")).toBeDisabled();
 
   failure = { at: "2026-12-12T08:30:00Z", status: 404 };

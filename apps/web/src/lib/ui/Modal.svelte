@@ -7,6 +7,7 @@
     width = "640px",
     testid,
     onclose,
+    onrequestclose,
     children,
     footer,
   }: {
@@ -15,6 +16,8 @@
     width?: string;
     testid?: string;
     onclose?: () => void;
+    /** For route-controlled dialogs that can decline Escape or the close button. */
+    onrequestclose?: () => void;
     children: Snippet;
     footer?: Snippet;
   } = $props();
@@ -48,6 +51,7 @@
   });
 
   function close() {
+    if (onrequestclose) return onrequestclose();
     if (dialog?.open) dialog.close();
     open = false;
     onclose?.();
