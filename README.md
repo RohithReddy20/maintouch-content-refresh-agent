@@ -63,6 +63,8 @@ Open the archived website from the website picker to read its history or restore
 
 Open **Check sources** on an edit and select **Compare wording** to see how the draft sentence differs from the saved quote. Look for missing conditions or limits. The comparison appears when a quote can be matched to a draft sentence and the two differ.
 
+If a draft copies the start of a verified quote and stops just before an explicit limit, **Show this quote** takes you to the passage. A similar warning points out an explanation that refers to measuring search data or AI answers when the saved inputs contain none. These are narrow English wording checks. They can miss paraphrases or flag an innocent mention. Both leave the stored text and approval rules intact.
+
 **No edit proposed** shows the inputs supplied at draft time above the unverified explanation. The inbox and **Runs & reliability → Timeline** use the same saved counts. Older runs may have no record. If Search Console later provides enough weeks to compare, the latest assessment in the inbox can show those periods alongside the original inputs. This does not start another refresh. **Check again** opens a confirmation before the app uses model requests.
 
 ### Ask someone to check one edit

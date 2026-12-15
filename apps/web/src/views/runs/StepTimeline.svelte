@@ -5,7 +5,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
-  import DraftAssessment from "../inbox/DraftAssessment.svelte";
+  import RecordedAssessment from "../inbox/RecordedAssessment.svelte";
   import { buildTimeline, clock, runStateTone, stageLabel, timelineSummary, triggerLabel, usd2, type StageStatus, type Tone } from "./console";
   import type { RunsConsole } from "./runs-console.svelte";
   import StatusMark from "./StatusMark.svelte";
@@ -82,7 +82,7 @@
             {/if}
             {#if runState === "no_changes"}
               {#if steps}
-                <DraftAssessment inputs={steps.draftInputs} reason={run.noChangeReason} />
+                <RecordedAssessment inputs={steps.draftInputs} reason={run.noChangeReason} />
               {/if}
               <a href={router.href("inbox", run.id, { filter: "all" })}>Open assessment in the inbox</a>
             {/if}

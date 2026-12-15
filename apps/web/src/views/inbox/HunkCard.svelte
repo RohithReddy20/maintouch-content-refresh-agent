@@ -12,6 +12,7 @@
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
   import ExceptionModal from "./ExceptionModal.svelte";
   import ClaimList from "./ClaimList.svelte";
+  import { missingRestriction } from "./evidence-warnings";
   import InvariantList from "./InvariantList.svelte";
   import {
     CHANGE_TYPE_LABELS,
@@ -168,6 +169,19 @@
   const after = $derived(hunk.effectiveText);
   const spans = $derived(sentenceSpans(after));
   const numbered = $derived(numberClaims(hunk.claims, locateClaims(hunk.claims, after, spans)));
+  const sentences = $derived(human || mode === "edit" ? [] : spans.map(s => after.slice(s.start, s.contentEnd)));
+  const restrictions = $derived(numbered.flatMap(({ claim, sentence }) => {
+    const text = sentence === null ? null : missingRestriction(claim, sentences[sentence], after);
+    return text ? [{ id: claim.id, text }] : [];
+  }));
+
+  async function openClaim(id: string) {
+    showSources = true;
+    await tick();
+    const row = document.getElementById("claim-" + id);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }
   const markers = $derived.by(() => {
     const m = new Map<number, number[]>();
     for (const x of numbered) if (x.sentence !== null) m.set(x.sentence, [...(m.get(x.sentence) ?? []), x.n]);
@@ -495,13 +509,7 @@
           interactive
           active={activeClaim}
           onfocuscell={highlightClaim}
-          onselect={async (id) => {
-            showSources = true;
-            await tick();
-            const row = document.getElementById("claim-" + id);
-            row?.focus({ preventScroll: true });
-            row?.scrollIntoView({ block: "nearest" });
-          }}
+          onselect={openClaim}
           label="{cs.verified} verified, {cs.needs_review} need review, {cs.ungrounded} ungrounded"
         />
         <span class="claims-sum">
@@ -514,9 +522,14 @@
         <span class="claims-sum">{human ? "Claims in this wording have not been verified." : "No new claims detected in this edit."}</span>
       {/if}
     </div>
+    {#each restrictions as restriction (restriction.id)}
+      <div class="restriction" data-testid="restriction-warning">
+        <p><strong>Check a limit in the source.</strong> The quote continues with “{restriction.text}”. Does the edit keep that restriction?</p>
+        <button type="button" class="sources" onclick={() => openClaim(restriction.id)}>Show this quote</button>
+      </div>
+    {/each}
     {#if claimTotal && (showSources || cs.ungrounded || cs.needs_review)}
-      <ClaimList items={numbered} active={activeClaim} onactive={highlightClaim}
-        sentences={human || mode === "edit" ? [] : spans.map(s => after.slice(s.start, s.contentEnd))} />
+      <ClaimList items={numbered} active={activeClaim} onactive={highlightClaim} {sentences} />
     {/if}
   </section>
 
@@ -990,6 +1003,11 @@
   .manuscript :global(.proof-wrap), .plain-copy { padding: 16px; overflow-wrap: anywhere; }
   .plain-copy { white-space: pre-wrap; font-size: var(--t-read); line-height: var(--lh-read); }
   .sources { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+  .restriction {
+    border-left: 2px solid var(--review); background: var(--review-tint);
+    padding: var(--s-3) var(--s-3) var(--s-1); color: var(--ink); line-height: 1.5;
+  }
+  .restriction .sources { padding: 0; color: var(--ink); }
   .actions { border-top: 1px solid var(--line); padding-top: 14px; }
   .why { font-size: 13px; }
   @media (max-width: 599px) {

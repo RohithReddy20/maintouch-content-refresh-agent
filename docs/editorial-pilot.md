@@ -50,6 +50,12 @@ The full draft through judging consumed **30,979 tokens**. The no-change assessm
 - If a later Search Console sync gives the latest unchanged assessment a usable comparison, the app shows both periods. A longer earlier period is scaled to four weeks. The cooldown still applies. Starting a new check requires manual confirmation. The browser tests used fixture search data.
 - These changes leave the prompts and approval rules unchanged. They help editors catch gaps. They do not establish an improvement in model accuracy.
 
+### Later review warnings
+
+The live app now flags some explanations that mention checking search or AI answer evidence absent from recorded inputs. It also highlights a verified quote when the draft copies the opening clause and stops immediately before a restriction. The checks use English wording patterns and can miss equivalent phrases. A warning points the editor to the source and has no effect on eligibility. The [synthetic controls](../apps/web/src/views/inbox/evidence-warnings.test.ts) cover examples with and without warnings.
+
+The two-pass file retains the original tools for this pilot. Its reconstructed counts and the original offline recommendations are excluded from these later warnings. Decisions collected with that file cannot measure the added warnings.
+
 ## Optional live rerun
 
 The offline files above are sufficient for reviewing these results. The following separate command consumes ChatGPT allowance. It requires a logged-in CLI, the named model, a local PostgreSQL role that can create databases and the extensions used by the app. Run from the repository root. Set the port to match the local installation.

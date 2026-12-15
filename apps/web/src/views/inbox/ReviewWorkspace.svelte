@@ -18,7 +18,7 @@
   import { workspace } from "$lib/workspace.svelte";
   import SourceCheck from "./SourceCheck.svelte";
   import GatePanel from "./GatePanel.svelte";
-  import DraftAssessment from "./DraftAssessment.svelte";
+  import RecordedAssessment from "./RecordedAssessment.svelte";
   import FailedRun from "./FailedRun.svelte";
   import SearchComparison from "./SearchComparison.svelte";
   import HunkCard from "./HunkCard.svelte";
@@ -464,7 +464,7 @@
       {#if d.run.state === "no_changes"}
         <section class="assessment" aria-label="Draft assessment">
           <h3 data-testid="run-state" data-state={d.run.state}>No edit proposed</h3>
-          <DraftAssessment inputs={d.draft.inputs} reason={d.run.noChangeReason} />
+          <RecordedAssessment inputs={d.draft.inputs} reason={d.run.noChangeReason} />
           {#if !readOnly && !targetFailure && d.newSearchComparison}
             <SearchComparison comparison={d.newSearchComparison} />
           {/if}

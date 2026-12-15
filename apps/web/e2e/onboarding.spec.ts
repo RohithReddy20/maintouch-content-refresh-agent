@@ -669,7 +669,7 @@ test("run history and the inbox put the same recorded inputs before the unverifi
   const { row, detail, id } = sampleRun();
   const root = "/api/workspaces/" + FIRST;
   const inputs = { facts: 3, searchSource: null, comparison: "none", strikingQueries: 0, prompts: 0, answerSamples: 0 } as const;
-  const reason = "I checked the referral guide using search and AI answer samples. Its hours are current.";
+  const reason = "I checked the search metrics and AI answer samples for the store guide. Its hours are current.";
   const older = { ...row, id: "6768e506-f50f-44a9-b90e-85a2b43db01d", page: { ...row.page, url: "https://oak.example/legacy" } };
   const routes: Record<string, unknown> = {
     "/api/health": { ...site.health, db: { ok: true, latencyMs: 1 } },
@@ -688,7 +688,9 @@ test("run history and the inbox put the same recorded inputs before the unverifi
   await page.route(url => url.pathname in routes, route => route.fulfill({ json: routes[new URL(route.request().url()).pathname] }));
   await page.goto("/#/runs?ws=" + FIRST + "&run=" + id);
   const body = page.getByTestId("assessment-body");
+  const warning = page.getByTestId("explanation-warning");
   const verify = async () => {
+    await expect(warning).toContainText("Neither was supplied");
     await expect(body.getByRole("heading")).toHaveText(["Inputs at draft time", "Draft explanation · Unverified"]);
     await expect(body.getByTestId("draft-inputs")).toContainText("No search data supplied");
     await expect(body.getByTestId("draft-inputs")).toContainText("No answer samples supplied");
@@ -698,6 +700,7 @@ test("run history and the inbox put the same recorded inputs before the unverifi
   await page.getByRole("button", { name: /legacy/ }).press("Enter");
   await expect(body.getByTestId("draft-inputs")).toContainText("not recorded");
   await expect(body).not.toContainText(reason);
+  await expect(warning).toHaveCount(0);
   await page.getByRole("button", { name: /guides\/hours/ }).press("Enter");
   await verify();
   for (const width of [1360, 320]) {
@@ -1279,4 +1282,46 @@ test("API pricing uses separate token buckets in memory and resets between websi
   await expect(input).toHaveValue("");
   await expect(output).toHaveValue("");
   await expect(calculator.getByLabel("Usage to price")).toHaveValue("");
+});
+
+test("a verified quote can carry a restriction that deserves a closer look without changing approval", async ({ page }, testInfo) => {
+  await mockSites(page, 1);
+  const { id, row, detail } = sampleRun();
+  const text = "Workshop passes last four weeks.";
+  const quote = "Workshop passes last four weeks and cannot be resold.";
+  const claims = { ...row.claims, verified: 1 };
+  const run = { ...row, state: "awaiting_approval", noChangeReason: null, claims,
+    hunks: { ...row.hunks, total: 1, pending: 1, approvalEligible: 1 } };
+  await page.route(u => u.pathname === "/api/workspaces/" + FIRST + "/runs",
+    route => route.fulfill({ json: { items: [run], total: 1 } }));
+  await page.route(u => u.pathname === "/api/runs/" + id, route => route.fulfill({ json: {
+    ...detail, run: { ...detail.run, state: "awaiting_approval", noChangeReason: null },
+    page: { ...detail.page, title: "Booking a workshop", path: "/workshops" },
+    hunks: [{ id: "pass", ordinal: 0, hunkIndex: 0, sectionHeading: "Passes", anchor: "passes", changeType: "update_stats",
+      originalText: "Workshop passes last three weeks.", proposedText: text, editedText: null, effectiveText: text,
+      rationale: "Update validity", evidenceSignals: [], citedUrls: [], riskLevel: "low", invariantsPassed: true,
+      invariantViolations: [], cannibalization: [], reviewStatus: "pending", rejectionReason: null, rejectionNote: null,
+      claims: [{ id: "pass-length", claim: text, claimType: "other", status: "verified", factId: null,
+        sourceUrl: "https://oak.example/terms", evidenceSnippet: quote, evidenceVerbatim: true, downgradedFrom: null,
+        origin: "llm", reasoning: "The period matches.", verifierModel: "mock", fact: null }],
+      claimSummary: claims, judgeVerdict: null, linkAudit: [], textDiff: "",
+      section: { diff: "", sectionAnchor: "passes", applyError: null },
+      approvalEligibility: { eligible: true, reasons: [], warnings: [] }, createdAt: row.createdAt }],
+    claimSummary: claims, approval: { ...detail.approval, eligible: 1, pending: 1, eligibleHunkIds: ["pass"] },
+  } satisfies RunDetail }));
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/#/inbox/" + id + "?ws=" + FIRST);
+  const warning = page.getByTestId("restriction-warning");
+  await expect(warning).toContainText("cannot be resold");
+  await expect(page.getByTestId("claim")).toHaveCount(0);
+  await warning.getByRole("button", { name: "Show this quote" }).press("Enter");
+  await expect(page.getByTestId("claim")).toBeFocused();
+  await page.getByRole("button", { name: "Compare wording", exact: true }).press("Enter");
+  await expect(page.getByTestId("quote-comparison").locator("mark").first()).toContainText("cannot be resold");
+  await page.getByTestId("hunk-card").screenshot({ path: testInfo.outputPath("restriction-320.png") });
+  await expect(page.getByTestId("hunk-approve")).toBeEnabled();
+  await page.getByTestId("hunk-edit").click();
+  await expect(warning).toHaveCount(0);
+  await page.getByTestId("hunk-edit-text").press("Escape");
+  await expect(warning).toBeVisible();
 });
