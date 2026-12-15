@@ -1,0 +1,34 @@
+apps/api/src/scripts/doctor.ts
+  s_cc3bddea1f9096::t_59b6928ec27b33 3,21-23,25-31
+docs/local-recovery.md
+  s_cc3bddea1f9096::t_518110e1dde8b3 9-19,24-26,28
+apps/api/src/scripts/journey.ts
+  s_cc3bddea1f9096::t_295e084eec49a1 134-135
+apps/api/src/db/migrate.ts
+  s_cc3bddea1f9096::t_59b6928ec27b33 3,5-6,8-22
+apps/api/src/scripts/lib/journey-upgrade.ts
+  s_cc3bddea1f9096::t_7e6be1ecfa7c09 1-24,26-66
+  s_cc3bddea1f9096::t_2a9ba467eb282a 25
+README.md
+  s_cc3bddea1f9096::t_518110e1dde8b3 31
+apps/api/src/db/migration-history.ts
+  s_cc3bddea1f9096::t_894f6634a83682 1-75
+apps/api/src/db/migration-history.test.ts
+  s_cc3bddea1f9096::t_7e6be1ecfa7c09 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "426203a674ecdc40a0949aa33a94dc382fd641a1",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
