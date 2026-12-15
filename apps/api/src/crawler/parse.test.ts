@@ -5,6 +5,35 @@ import { countWords, decodeCfEmail, parsePage, renderPageMarkdown, slugify } fro
 
 const SITE = "https://maintouch.com";
 
+describe("deployment-only image changes", () => {
+  const image = "/_next/image?url=%2Fphotos%2Foaks-1.webp&w=1200&q=75";
+  const stamp = "&dpl=dpl_0123456789abcdefghijkLMNOPQR";
+  const parse = (src: string, alt = "Oaks", head = "") =>
+    parsePage(`<head>${head}</head><main><p><img alt="${alt}" src="${src}"></p></main>`, SITE + "/blog/trees", SITE);
+
+  it("ignores only the terminal deployment token in a local optimized image", () => {
+    const page = parse(image + stamp);
+    expect(page.markdown).toBe(`![Oaks](${image})`);
+    expect(page.contentHash).toBe(parse(image + stamp.replace("abc", "xyz")).contentHash);
+    expect(page.contentHash).toBe(parse(image).contentHash);
+    expect(page.contentHash).not.toBe(parse(image + stamp, "Maples").contentHash);
+    for (const src of [image.replace("oaks", "maples"), image.replace("1200", "800"), image.replace("75", "90")]) {
+      expect(parse(src + stamp).contentHash).not.toBe(page.contentHash);
+    }
+  });
+
+  it("retains links, nonlocal images, custom tokens, other parameters and different bases", () => {
+    for (const src of [
+      "https://cdn.example.org" + image + stamp, image.replace("_next", "custom") + stamp,
+      image.replace("%2Fphotos", "https%3A%2F%2Fcdn.example.org") + stamp,
+      image.replace("%2Fphotos", "%2F%2Fcdn.example.org") + stamp, image + "&dpl=company",
+      image + stamp + "&v=3", image + "&v=3" + stamp,
+    ]) expect(parse(src).markdown).toContain(src);
+    expect(parse(image + stamp, "Trees", '<base href="https://cdn.example.org/">').markdown).toContain(stamp);
+    expect(parsePage(`<main><a href="${image + stamp}">Open</a></main>`, SITE, SITE).markdown).toContain(stamp);
+  });
+});
+
 describe("same-page jump links", () => {
   const parse = (body: string, head = "") =>
     parsePage(`<head>${head}</head><body><main><article><h1>Book</h1>${body}</article></main></body>`, SITE + "/blog/book", SITE);
