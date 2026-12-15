@@ -1,0 +1,24 @@
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_68fc0ceea7b8fa 303-331
+apps/web/src/views/onboarding/ImportReview.svelte
+  s_cc3bddea1f9096::t_5f5fa2cc7dc058 30-31,33,35-39,88-89,92-110,218-229
+  s_cc3bddea1f9096::t_68fc0ceea7b8fa 90-91
+apps/web/src/lib/api/workspaces.ts
+  s_cc3bddea1f9096::t_5f5fa2cc7dc058 2,99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc1cacf5f55bc4ab75579caa5c42097a31340306",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
