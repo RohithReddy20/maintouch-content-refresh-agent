@@ -1,0 +1,35 @@
+apps/web/src/views/inbox/FailedRun.svelte
+  s_cc3bddea1f9096::t_a75e324d8691fd 54
+  s_cc3bddea1f9096::t_cd0abadbe71392 1-53,55-72
+apps/web/src/views/inbox/logic.ts
+  s_cc3bddea1f9096::t_a75e324d8691fd 15,305-327,333
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_cc3bddea1f9096::t_1c96efa831242e 496
+  s_cc3bddea1f9096::t_a75e324d8691fd 22,90-92,364,374-376,446,489-493,495,530
+apps/api/src/refresh/pipeline.test.ts
+  s_cc3bddea1f9096::t_f54bbe6a303906 505,507
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_ac0655ddeef8e7 1143-1209
+apps/web/src/lib/api/types/runs.ts
+  s_cc3bddea1f9096::t_f54bbe6a303906 126-127
+README.md
+  s_cc3bddea1f9096::t_1c96efa831242e 52
+apps/api/src/api/queries/runs.ts
+  s_cc3bddea1f9096::t_f54bbe6a303906 48,365,368-373,595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "303dfa5c820eb8b5d2dc70e3088ae14eba60bdb4",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
