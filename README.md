@@ -119,6 +119,8 @@ During import or under **Runs & reliability → Costs**, set an optional daily m
 
 Before a refresh, visibility check or judge run, **Recheck usage** reads the current count without using a request. A new visibility check needs one request per question, engine and sample, plus one if it generates the questions. A retry can start with one request left. Completed answers are retained. A refresh or evaluation may also stop partway through. Checking the count reserves nothing. The server rechecks the limit before starting work and before each request, even when the preview is unavailable.
 
+In **Runs & reliability → Costs**, expand **Estimate API cost with your rates**. Choose all recorded website activity or a single refresh. Enter a USD rate per million tokens for each nonzero row, including cache reads and writes. Enter zero explicitly if a category is free. The calculator multiplies each separate count by its rate, divides by one million and adds the results. It applies one set of rates across the selection, flags mixed models and missing token counts, and clears when you leave the view. This local estimate cannot establish a provider charge or subscription balance.
+
 In **Brand & rules → Fact store**, check a quote against the saved source before retiring or restoring a fact. Both actions require a reason. Each subsequent model step excludes retired entries from the fact store, including in a refresh already underway. A waiting edit citing a retired fact is blocked at approval and delivery. Profile wording and published pages stay unchanged.
 
 Cost displays record reported or estimated API-equivalent usage. They do not show your remaining subscription allowance or a subscription bill. Automatic weekly refreshes remain off until enabled.

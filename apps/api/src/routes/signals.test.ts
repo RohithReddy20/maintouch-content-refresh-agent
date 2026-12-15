@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
-import { aeoProbeRuns, refreshRuns } from "../db/schema.js";
+import { aeoProbeRuns, llmCostLedger, refreshRuns } from "../db/schema.js";
 import { AEO_PROMPT_TEXT } from "../refresh/test-fixtures.js";
 import { cleanupApiFixture, json, seedApiFixture, testApp, type SeededApiFixture } from "./test-helpers.js";
 
@@ -132,10 +132,25 @@ describe("GET /workspaces/:ws/costs", () => {
   it("groups by purpose by default with totals, estimate split and cache tokens", async () => {
     const body = await costs("");
     expect(body.groupBy).toBe("purpose");
-    expect(body.totals).toMatchObject({ calls: 5, costUsd: 0.067, estimatedUsd: 0.001, reportedUsd: 0.066, failedCalls: 1, cacheReadTokens: 4000 });
+    expect(body.totals).toMatchObject({ calls: 5, costUsd: 0.067, estimatedUsd: 0.001, reportedUsd: 0.066, failedCalls: 1, zeroTokenCalls: 0, cacheReadTokens: 4000 });
     expect(body.groups.map((g) => g.key)).toEqual(["judge", "brand_fact_extract", "draft_hunks", "verify_claims", "aeo_probe"]);
     expect(body.groups.find((g) => g.key === "aeo_probe")).toMatchObject({ costIsEstimate: true });
     expect(body.groups.find((g) => g.key === "brand_fact_extract")).toMatchObject({ failedCalls: 1 });
+  });
+
+  it("separates entries with no token counts from failed attempts with recorded usage", async () => {
+    const [entry] = await db.insert(llmCostLedger).values({
+      workspaceId: fx.workspaceId, refreshRunId: fx.runId, purpose: "draft_hunks", provider: "mock",
+      engine: "mock", model: "fixture", success: false, error: "interrupted", latencyMs: 1,
+      inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, costIsEstimate: true,
+    }).returning({ id: llmCostLedger.id });
+    try {
+      const report = await costs("?groupBy=run");
+      expect(report.totals).toMatchObject({ calls: 6, failedCalls: 2, zeroTokenCalls: 1 });
+      expect(report.groups.find(g => g.key === fx.runId)).toMatchObject({ calls: 4, zeroTokenCalls: 1 });
+    } finally {
+      await db.delete(llmCostLedger).where(eq(llmCostLedger.id, entry!.id));
+    }
   });
 
   it("groups by page, prompt and run (unattributed bucket last)", async () => {

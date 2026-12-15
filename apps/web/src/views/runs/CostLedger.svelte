@@ -1,5 +1,6 @@
 <script lang="ts">
   import CallLimit from "./CallLimit.svelte";
+  import RateCalculator from "./RateCalculator.svelte";
   import { dateTime, duration, humanize, int, pct, plural, truncate } from "$lib/format";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
@@ -70,8 +71,9 @@
     <div class="totals">
       <p class="hero">
         <span class="display num">{plural(totals.calls, "ledger entry", "ledger entries")}</span>
-        <span class="hero-sub">{int(totals.inputTokens)} uncached input · {int(totals.outputTokens)} output tokens{totals.firstAt ? `, ${period(totals.firstAt, totals.lastAt)}` : ""}</span>
+        <span class="hero-sub">{int(totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)} tokens{totals.firstAt ? `, ${period(totals.firstAt, totals.lastAt)}` : ""}</span>
       </p>
+      <p class="r-note">{int(totals.inputTokens)} uncached input · {int(totals.cacheReadTokens)} cache read · {int(totals.cacheWriteTokens)} cache write · {int(totals.outputTokens)} output</p>
       <dl class="facts">
         <div><dt>Usage value</dt><dd class="num">{usd2(totals.costUsd)} {@render estimate(totals)}</dd></div>
         <div><dt>Reported by providers</dt><dd class="num">{totals.allEstimated ? "—" : usd2(totals.reportedUsd)}</dd></div>
@@ -92,6 +94,10 @@
         </p>
       {/if}
     </div>
+
+    {#if !c.costs.error}
+      <RateCalculator {totals} runs={c.runCosts.error ? null : c.runCosts.data?.groups ?? null} />
+    {/if}
 
     <div class="r-surface">
       <div class="bar">

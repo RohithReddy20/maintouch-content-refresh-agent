@@ -20,6 +20,8 @@ const L = llmCostLedger;
 const aggregates = {
   calls: sql<number>`count(*)::int`,
   failedCalls: sql<number>`count(*) filter (where not ${L.success})::int`,
+  zeroTokenCalls: sql<number>`count(*) filter (where ${L.inputTokens} = 0 and ${L.outputTokens} = 0
+    and ${L.cacheReadTokens} = 0 and ${L.cacheWriteTokens} = 0)::int`,
   costUsd: sql<number>`coalesce(sum(${L.costUsd}), 0)::float8`,
   estimatedUsd: sql<number>`coalesce(sum(${L.costUsd}) filter (where ${L.costIsEstimate}), 0)::float8`,
   reportedUsd: sql<number>`coalesce(sum(${L.costUsd}) filter (where not ${L.costIsEstimate}), 0)::float8`,
@@ -42,6 +44,7 @@ function finish(r: AggRow) {
   return {
     calls: r.calls,
     failedCalls: r.failedCalls,
+    zeroTokenCalls: r.zeroTokenCalls,
     costUsd: usd(r.costUsd),
     estimatedUsd: usd(r.estimatedUsd),
     reportedUsd: usd(r.reportedUsd),

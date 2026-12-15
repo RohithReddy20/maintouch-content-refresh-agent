@@ -27,6 +27,7 @@ async function mockSites(page: Page, initialCount: number) {
   const state = {
     sites: websites.slice(0, initialCount).map((site) => ({ ...site })),
     status: "ready" as WorkspaceOnboarding["status"],
+    secondStatus: "pending" as WorkspaceOnboarding["status"],
     submissions: [] as unknown[],
     retries: [] as unknown[],
     settingsUpdates: [] as { siteId: string; patch: SettingsPatch }[],
@@ -65,7 +66,7 @@ async function mockSites(page: Page, initialCount: number) {
     if (!site) return route.fulfill({ status: 404, body: "Unknown website" });
     const resource = path.slice(`/workspaces/${site.id}`.length);
     if (resource === "/costs/limit" && method === "GET") return route.fulfill({ json: state.usage });
-    const status = site.id === SECOND ? "pending" : state.status;
+    const status = site.id === SECOND ? state.secondStatus : state.status;
     const info = setupResult(site.id, status);
     if (resource === "/settings" && method === "PATCH") {
       const patch = route.request().postDataJSON() as SettingsPatch;
@@ -1206,4 +1207,76 @@ test("failed assessments distinguish pre-review errors, active work, uncertain d
   await expect(panel).toContainText("archived website");
   await expect(panel.locator("button, a")).toHaveCount(0);
   expect(writes).toHaveLength(0);
+});
+
+test("API pricing uses separate token buckets in memory and resets between websites", async ({ page }, testInfo) => {
+  const site = await mockSites(page, 2);
+  site.secondStatus = "ready";
+  const { id, row } = sampleRun();
+  const pilot = {
+    inputTokens: 40859, outputTokens: 1156, cacheReadTokens: 0, cacheWriteTokens: 0,
+    costUsd: 0.06263375, estimatedUsd: 0.06263375, reportedUsd: 0, calls: 4, estimatedCalls: 4,
+    failedCalls: 0, zeroTokenCalls: 0, costIsEstimate: true, allEstimated: true,
+    avgLatencyMs: 800, p50LatencyMs: 600, models: ["Example"], purposes: ["draft_hunks"],
+    firstAt: row.createdAt, lastAt: row.createdAt,
+  };
+  const totals = { ...pilot, models: ["Example", "Another"], failedCalls: 1, zeroTokenCalls: 1, calls: 5,
+    estimatedCalls: 5, cacheReadTokens: 100, cacheWriteTokens: 200 };
+  const routes: Record<string, unknown> = {
+    "/api/health": { ...site.health, db: { ok: true, latencyMs: 1 } },
+    "/api/webhook-receiver/deliveries": { items: [] },
+    "/api/webhook-receiver/documents": { items: [] },
+  };
+  for (const ws of [FIRST, SECOND]) {
+    const root = "/api/workspaces/" + ws;
+    routes[root + "/health"] = { status: "healthy", checkedAt: row.createdAt, alerts: [], errors: [], crawl: { stale: false, lastCrawlAt: null } };
+    routes[root + "/reliability"] = { deadLetters: [], recentFailedSteps: [] };
+    routes[root + "/cooldowns"] = { items: [], overrides: [], cooldownDays: 28 };
+    routes[root + "/runs"] = { items: [], total: 0 };
+  }
+  await page.route(url => url.pathname in routes, route => route.fulfill({ json: routes[new URL(route.request().url()).pathname] }));
+  await page.route(url => url.pathname.endsWith("/costs"), route => {
+    const groupBy = new URL(route.request().url()).searchParams.get("groupBy");
+    const group = groupBy === "run" ? { ...pilot, key: id, label: "Guide", meta: { path: "/guide", runCreatedAt: row.createdAt } }
+      : { ...totals, key: "draft_hunks", label: "Draft", meta: {} };
+    return route.fulfill({ json: { groupBy, totals, groups: [group], callLimit: site.usage } });
+  });
+  await page.goto("/#/runs?ws=" + FIRST + "&section=costs");
+  const calculator = page.getByTestId("rate-calculator");
+  const open = calculator.locator("summary");
+  await expect(page.getByTestId("cost-ledger")).toContainText("42,315 tokens");
+  await open.press("Enter");
+  await expect(calculator).toContainText("combines multiple models");
+  await expect(calculator).toContainText("1 entry has no recorded tokens");
+  const input = calculator.getByRole("textbox", { name: /Uncached input/ });
+  const output = calculator.getByRole("textbox", { name: /Output/ });
+  const total = calculator.getByTestId("rate-total");
+  const requests: string[] = [];
+  page.on("request", r => requests.push(r.url()));
+  await input.fill("1.25");
+  await output.fill("10");
+  await expect(total).toContainText("Enter a rate");
+  await calculator.getByRole("textbox", { name: /Cache reads/ }).fill("0.125");
+  await calculator.getByRole("textbox", { name: /Cache writes/ }).fill("0");
+  await expect(total).toContainText("$0.06264625");
+  await input.fill("-5");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(total).not.toContainText("$");
+  await input.fill("1.25");
+  for (const width of [1360, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await calculator.screenshot({ path: testInfo.outputPath("rates-" + width + ".png") });
+    expect(await calculator.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await calculator.getByLabel("Usage to price").selectOption(id);
+  await expect(total).toContainText("$0.06263375");
+  await expect(calculator).toContainText("42,015 tokens");
+  await expect(calculator.getByRole("textbox")).toHaveCount(2);
+  expect(requests).toEqual([]);
+  await page.goto("/#/runs?ws=" + SECOND + "&section=costs");
+  await expect(page.getByTestId("workspace-name")).toHaveText("Field Notes");
+  await open.press("Enter");
+  await expect(input).toHaveValue("");
+  await expect(output).toHaveValue("");
+  await expect(calculator.getByLabel("Usage to price")).toHaveValue("");
 });

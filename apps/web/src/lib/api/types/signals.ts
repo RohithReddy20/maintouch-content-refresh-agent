@@ -262,6 +262,8 @@ export type CostGroupBy = "purpose" | "page" | "prompt" | "run";
 export interface CostTotals {
   calls: number;
   failedCalls: number;
+  /** Rows reporting zero in all token fields. Actual usage can be unknown. */
+  zeroTokenCalls: number;
   costUsd: number;
   estimatedUsd: number;
   reportedUsd: number;
