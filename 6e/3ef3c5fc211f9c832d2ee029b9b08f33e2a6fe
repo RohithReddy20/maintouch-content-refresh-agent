@@ -1,0 +1,22 @@
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_9df2f7404be614 824,828
+apps/web/src/lib/router.svelte.ts
+  s_cc3bddea1f9096::t_9df2f7404be614 76-87,119-120,125-128,130-131,155,160-163
+  s_cc3bddea1f9096::t_137922830bed13 121-123,129,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e3ef3c5fc211f9c832d2ee029b9b08f33e2a6fe",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
