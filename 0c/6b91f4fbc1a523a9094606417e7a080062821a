@@ -1,0 +1,28 @@
+packages/shared/src/schemas.ts
+  s_cc3bddea1f9096::t_b4cbd3c33b199d 152-159,170
+apps/api/src/routes/onboarding.test.ts
+  s_cc3bddea1f9096::t_5717b3674a7fc5 77,158-160
+apps/api/src/crawler/parse.ts
+  s_cc3bddea1f9096::t_9b22932eba0710 9,304-330,336,368,544-547,553,564-574,600-601,616,640-641,646-656
+apps/api/src/onboarding/preview.ts
+  s_cc3bddea1f9096::t_3aefa4cb57040a 2,33
+  s_cc3bddea1f9096::t_23a1c72a712648 7,34-39,41
+apps/api/src/crawler/parse.test.ts
+  s_cc3bddea1f9096::t_8208cd8ead030e 8-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c6b91f4fbc1a523a9094606417e7a080062821a",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
