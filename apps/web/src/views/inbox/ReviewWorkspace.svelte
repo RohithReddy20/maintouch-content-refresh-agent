@@ -18,7 +18,7 @@
   import { workspace } from "$lib/workspace.svelte";
   import SourceCheck from "./SourceCheck.svelte";
   import GatePanel from "./GatePanel.svelte";
-  import DraftEvidence from "./DraftEvidence.svelte";
+  import DraftAssessment from "./DraftAssessment.svelte";
   import SearchComparison from "./SearchComparison.svelte";
   import HunkCard from "./HunkCard.svelte";
   import { publicationLabel, andList, coalesce, displayTitle, nextUndecided, priorityLabel, REJECTION_LABELS, reasonText, runGate, sentence, whyLine } from "./logic";
@@ -460,8 +460,7 @@
       {#if d.run.state === "no_changes"}
         <section class="assessment" aria-label="Draft assessment">
           <h3 data-testid="run-state" data-state={d.run.state}>No edit proposed</h3>
-          <p><strong>Draft explanation</strong> · {d.run.noChangeReason ?? "The run returned no suggested edits."}</p>
-          <DraftEvidence inputs={d.draft.inputs} />
+          <DraftAssessment inputs={d.draft.inputs} reason={d.run.noChangeReason} />
           {#if !readOnly && !targetFailure && d.newSearchComparison}
             <SearchComparison comparison={d.newSearchComparison} />
           {/if}

@@ -263,8 +263,9 @@ interface LinkAuditEntry {
   crawled: boolean | null;
 }
 
-/** Narrow the persisted drafting-step output (jsonb) to what the inbox shows. */
-function readDraftingOutput(output: unknown) {
+/** Both views use the last successful draft in the same chronological step log. */
+function readDraftingOutput(steps: StepRow[]) {
+  const output = steps.findLast(s => s.step === "drafting" && s.status === "succeeded")?.output;
   const o = (output && typeof output === "object" ? output : {}) as Record<string, unknown>;
   const report = (x: unknown): InvariantReport | null => {
     const parsed = InvariantReportSchema.safeParse(x);
@@ -427,8 +428,7 @@ export async function getRunDetail(db: Db, runId: string) {
       .orderBy(llmCostLedger.purpose),
   ]);
 
-  const drafting = [...stepRows].reverse().find((s) => s.step === "drafting" && s.status === "succeeded");
-  const draft = readDraftingOutput(drafting?.output);
+  const draft = readDraftingOutput(stepRows);
   const judge = ev?.judge ?? null;
 
   const claimsByHunk = new Map<string, typeof claimRows>();
@@ -668,7 +668,10 @@ export async function getRunSteps(db: Db, runId: string) {
   const [run] = await db.select({ id: refreshRuns.id, state: refreshRuns.state }).from(refreshRuns).where(eq(refreshRuns.id, runId));
   if (!run) throw notFound("refresh run", runId);
   const rows = await db.select().from(runSteps).where(eq(runSteps.refreshRunId, runId)).orderBy(asc(runSteps.startedAt), asc(runSteps.id));
-  return { runId, state: run.state, steps: rows.map((s) => ({ ...stepSummary(s), input: s.input, output: s.output })) };
+  return {
+    runId, state: run.state, draftInputs: readDraftingOutput(rows).inputs,
+    steps: rows.map((s) => ({ ...stepSummary(s), input: s.input, output: s.output })),
+  };
 }
 
 export async function getRunPublications(db: Db, runId: string) {

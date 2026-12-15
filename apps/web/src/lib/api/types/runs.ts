@@ -410,6 +410,7 @@ export interface RunStepDetail extends RunStep {
 export interface RunSteps {
   runId: string;
   state: RunState;
+  draftInputs: DraftInputs | null;
   steps: RunStepDetail[];
 }
 

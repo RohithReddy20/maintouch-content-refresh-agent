@@ -33,7 +33,7 @@ import type {
   ModelTier,
 } from "../llm/types.js";
 import { pagePriority } from "../worker/priority.js";
-import { getRunDetail } from "../api/queries/runs.js";
+import { getRunDetail, getRunSteps } from "../api/queries/runs.js";
 import { getCooldowns } from "../api/queries/signals.js";
 import { disconnectGsc } from "../gsc/status.js";
 import { GSC_DATA_LAG_DAYS, weekStarts } from "../gsc/windows.js";
@@ -488,6 +488,7 @@ describe("no-change assessments", () => {
         clicks: 40, impressions: 400, from: earlier[0], through: through(weeks[4]!),
       });
       expect(after.draft.inputs).toEqual(before.draft.inputs);
+      expect((await getRunSteps(db, id)).draftInputs).toEqual(before.draft.inputs);
       expect(after.page.cooldown.inCooldown).toBe(true);
       expect((await pagePriority(db, workspaceId, pageId))?.breakdown.excluded).toBe(true);
       for (const patch of [
@@ -505,11 +506,13 @@ describe("no-change assessments", () => {
       await settings({ gscLastSyncAt: new Date() });
       const newer = await getRunDetail(db, newerId);
       expect(newer.draft.inputs).toMatchObject({ comparison: "available", searchSource: "live_oauth" });
+      expect((await getRunSteps(db, newerId)).draftInputs).toEqual(newer.draft.inputs);
       expect(JSON.stringify(newer.draft.inputs)).not.toContain("private example");
       expect(newer.newSearchComparison).toBeNull();
       await db.update(runSteps).set({ output: { noChangeReason: reason } })
         .where(and(eq(runSteps.refreshRunId, newerId), eq(runSteps.step, "drafting")));
       expect(await getRunDetail(db, newerId)).toMatchObject({ draft: { inputs: null }, newSearchComparison: null });
+      expect((await getRunSteps(db, newerId)).draftInputs).toBeNull();
     } finally {
       await cleanupFixture(db, workspaceId);
     }

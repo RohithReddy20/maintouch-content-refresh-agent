@@ -616,6 +616,55 @@ test("a finished no-change assessment shows its reason without review or publica
   }
 });
 
+test("run history and the inbox put the same recorded inputs before the unverified explanation", async ({ page }, testInfo) => {
+  const site = await mockSites(page, 1);
+  const { row, detail, id } = sampleRun();
+  const root = "/api/workspaces/" + FIRST;
+  const inputs = { facts: 3, searchSource: null, comparison: "none", strikingQueries: 0, prompts: 0, answerSamples: 0 } as const;
+  const reason = "I checked the referral guide using search and AI answer samples. Its hours are current.";
+  const older = { ...row, id: "6768e506-f50f-44a9-b90e-85a2b43db01d", page: { ...row.page, url: "https://oak.example/legacy" } };
+  const routes: Record<string, unknown> = {
+    "/api/health": { ...site.health, db: { ok: true, latencyMs: 1 } },
+    [root + "/health"]: { status: "healthy", checkedAt: row.createdAt, alerts: [], errors: [], crawl: { stale: false, lastCrawlAt: null } },
+    [root + "/reliability"]: { deadLetters: [], recentFailedSteps: [] },
+    [root + "/cooldowns"]: { items: [], overrides: [], cooldownDays: 28 },
+    [root + "/costs"]: { items: [] },
+    "/api/webhook-receiver/deliveries": { items: [] },
+    "/api/webhook-receiver/documents": { items: [] },
+    [root + "/runs"]: { items: [{ ...row, noChangeReason: reason }, older], total: 2 },
+    ["/api/runs/" + id + "/steps"]: { runId: id, state: row.state, draftInputs: inputs, steps: [] },
+    ["/api/runs/" + older.id + "/steps"]: { runId: older.id, state: older.state, draftInputs: null, steps: [] },
+    ["/api/runs/" + id]: { ...detail, run: { ...detail.run, noChangeReason: reason },
+      draft: { ...detail.draft, inputs, summary: "The existing guide is accurate." } } satisfies RunDetail,
+  };
+  await page.route(url => url.pathname in routes, route => route.fulfill({ json: routes[new URL(route.request().url()).pathname] }));
+  await page.goto("/#/runs?ws=" + FIRST + "&run=" + id);
+  const body = page.getByTestId("assessment-body");
+  const verify = async () => {
+    await expect(body.getByRole("heading")).toHaveText(["Inputs at draft time", "Draft explanation · Unverified"]);
+    await expect(body.getByTestId("draft-inputs")).toContainText("No search data supplied");
+    await expect(body.getByTestId("draft-inputs")).toContainText("No answer samples supplied");
+    await expect(body.getByText(reason, { exact: true })).toBeVisible();
+  };
+  await verify();
+  await page.getByRole("button", { name: /legacy/ }).press("Enter");
+  await expect(body.getByTestId("draft-inputs")).toContainText("not recorded");
+  await expect(body).not.toContainText(reason);
+  await page.getByRole("button", { name: /guides\/hours/ }).press("Enter");
+  await verify();
+  for (const width of [1360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await body.screenshot({ path: testInfo.outputPath("timeline-" + width + ".png") });
+    expect(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.getByRole("link", { name: "Open assessment in the inbox" }).press("Enter");
+  await expect(page.getByTestId("review-workspace")).toBeVisible();
+  await verify();
+  await page.getByText("Why this page", { exact: true }).first().click();
+  await expect(page.getByTestId("evidence")).toBeVisible();
+  await expect(page.getByTestId("evidence")).not.toContainText("What the agent changed");
+});
+
 test("new search evidence stays separate from the original inputs and requires confirmation", async ({ page }, testInfo) => {
   await mockSites(page, 1);
   const { row, detail, id } = sampleRun();

@@ -5,6 +5,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
+  import DraftAssessment from "../inbox/DraftAssessment.svelte";
   import { buildTimeline, clock, runStateTone, stageLabel, timelineSummary, triggerLabel, usd2, type StageStatus, type Tone } from "./console";
   import type { RunsConsole } from "./runs-console.svelte";
   import StatusMark from "./StatusMark.svelte";
@@ -79,7 +80,12 @@
             {#if runState === "awaiting_approval"}
               <p class="r-note">This run stopped at human approval. <a href={router.href("inbox", run.id)}>Review its edits in the inbox</a></p>
             {/if}
-            {#if run.noChangeReason}<p>{run.noChangeReason}</p>{/if}
+            {#if runState === "no_changes"}
+              {#if steps}
+                <DraftAssessment inputs={steps.draftInputs} reason={run.noChangeReason} />
+              {/if}
+              <a href={router.href("inbox", run.id, { filter: "all" })}>Open assessment in the inbox</a>
+            {/if}
             <dl class="stats">
               <div><dt>Trigger</dt><dd>{triggerLabel(run.trigger)}</dd></div>
               <div><dt>Created</dt><dd class="num">{dateTime(run.createdAt)}</dd></div>

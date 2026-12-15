@@ -42,7 +42,7 @@
 </script>
 
 <div class="why" data-testid="evidence">
-  {#if detail.draft.summary}
+  {#if detail.draft.summary && detail.run.state !== "no_changes"}
     <section>
       <h4>What the agent changed</h4>
       <p class="prose-sm">{detail.draft.summary}</p>
