@@ -68,6 +68,42 @@ describe("offer phrase classes (verbatim maintouch.com lines)", () => {
   });
 });
 
+describe("free quota amounts and renewal periods", () => {
+  const quotas = (text: string) => offerClaimsInSentence(text).claims.filter(c => c.class === "free_prompt_quota").map(c => c.value);
+  const compare = (pricing: string) => analyzeOfferCopy({
+    workspaceId: "w", brandTokens: ["Acme"], pricingFacts: [],
+    pages: [{ url: "https://acme.example/blog/a", markdown: "Acme offers a free plan with 2,400 credits per month." }],
+    pricingPages: [{ url: "https://acme.example/pricing", markdown: "# Free plan\n" + pricing }],
+  });
+
+  it("recognizes free on the quantity and matches equivalent periods", () => {
+    for (const phrase of ["2,400 free credits every month", "2400 free credits monthly", "2,400 free monthly credits", "2,400 free credits / month"]) {
+      expect(quotas(phrase)).toEqual(["2400 credits per month"]);
+      expect(compare(phrase)).toBeNull();
+    }
+    expect(quotas("Our free plan includes 50 searches each day.")).toEqual(["50 searches per day"]);
+  });
+
+  it("keeps different units, amounts and ambiguous or conflicting periods reviewable", () => {
+    for (const phrase of ["2,400 free searches every month", "240 free credits every month", "2,400 free credits every week",
+      "2,400 free credits", "2,400 free credits once", "2,400 free credits annually", "2400 credits per month on the paid plan"]) {
+      const finding = compare(phrase);
+      expect(finding?.classes.find(c => c.class === "free_prompt_quota")?.contradictingPages, phrase).toBe(1);
+    }
+  });
+
+  it("keeps free counts in their own clause and ignores negated or paid allowances", () => {
+    expect(quotas("Get 50 free credits per month and Pro offers 5,000 credits per month.")).toEqual(["50 credits per month"]);
+    expect(quotas("Our free tier includes 5 seats, while paid plans include 20 seats.")).toEqual(["5 seats"]);
+    expect(quotas("Our free plan is available, premium includes 1200 credits.")).toEqual([]);
+    expect(quotas("The paid plan includes 500 credits per month and 2 free reports per week.")).toEqual(["2 reports per week"]);
+    expect(quotas("We do not give you 40 free credits.")).toEqual([]);
+    expect(quotas("We have 25 free credits once.")).toEqual(["25 credits once"]);
+    expect(quotas("Get a one-time grant of 40 free credits.")).toEqual(["40 credits once"]);
+    expect(quotas("The paid plan gives you 200 free credits monthly.")).toEqual([]);
+  });
+});
+
 describe("offer attribution", () => {
   const mt = brandMatcher(["maintouch", "maintouch.com"]);
   it("separates the brand's offers from third parties and generic statements", () => {

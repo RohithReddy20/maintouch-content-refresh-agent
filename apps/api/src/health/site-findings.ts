@@ -81,7 +81,21 @@ const GENERIC_TRIAL_RE = /\bfree\s+trial\b|\btrial\s+(?:is\s+)?free\b/giu;
 const PCT_OFF_RE = /\b(\d{1,2})\s?%\s+off\b/giu;
 const MONTHS_FREE_RE = new RegExp(String.raw`\b(${NUM})\s+(month|week)s?\s+free\b`, "giu");
 const DURATION_RE = new RegExp(String.raw`\b(free\s+)?(for\s+)?(${NUM})\s+(full\s+|whole\s+|entire\s+)?(year|month|week|day)s?\b`, "giu");
-const QUOTA_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)\s+(?:tracked\s+|ai\s+|monthly\s+|free\s+)?(prompt|quer(?:y|ie)|keyword|seat|user|project|credit|search(?:e)?|report)s?\b/giu;
+const QUOTA_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)\s+((?:(?:tracked|ai|daily|weekly|monthly|yearly|annual|one-time|free)\s+){0,2})(prompt|quer(?:y|ie)|keyword|seat|user|project|credit|search(?:e)?|report)s?\b/giu;
+const QUOTA_PERIODS: Record<string, string> = {
+  daily: "day", weekly: "week", monthly: "month", annual: "year", annually: "year", yearly: "year",
+};
+
+function quotaPeriod(modifiers: string, tail: string): string {
+  const unit = tail.match(/^\s*(?:(?:each|every|per|a)\s+|\/\s*)(day|week|month|year)\b/i)?.[1];
+  if (unit) return " per " + unit.toLowerCase();
+  const period = modifiers.match(/\b(daily|weekly|monthly|annual|yearly|one-time)\b/i)?.[1]
+    ?? tail.match(/^\s+(daily|weekly|monthly|annually|yearly|once|one-time)\b/i)?.[1];
+  if (!period) return "";
+  const normalized = QUOTA_PERIODS[period.toLowerCase()];
+  return normalized ? " per " + normalized : " once";
+}
+
 /** A free offer cue that is not a content asset ("free guide", "free audit") and not part of "risk-free". */
 const FREE_CUE_RE =
   /(?<![-\p{L}])free\b(?!\s+(?:[\p{L}-]+\s+){0,2}?(?:guides?|checklists?|templates?|downloads?|e-?books?|reports?|audits?|tools?|resources?|webinars?|courses?|consultations?|demos?|assessments?|analys[ie]s|scans?|graders?|checkers?|generators?|calculators?|backlinks?|traffic|content|trials?)\b)|\bno[-\s]cost\b|\bat\s+no\s+(?:cost|charge)\b|\bgive\s+(?:it\s+)?away\b/iu;
@@ -227,9 +241,22 @@ export function offerClaimsInSentence(sentence: string): { claims: OfferClaim[];
     }
   }
 
-  // Free usage quota ("35 prompts") — only with strong free-offer context.
-  if (freeTier || period || QUOTA_CONTEXT_RE.test(residual)) {
-    for (const m of sentence.matchAll(QUOTA_RE)) push("free_prompt_quota", `${toNumber(m[1]!)} ${quotaUnit(m[2]!)}`, m.index);
+  // Keep the cue and number in one clause, preserving thousands separators.
+  // "50 free credits" describes only that quantity, not other paid allowances.
+  let offset = 0;
+  for (const clause of sentence.split(/([;|]|,(?!\d)|\b(?:but|whereas|while|and|or)\b)/i)) {
+    const start = offset;
+    offset += clause.length;
+    if (!/\d/.test(clause) || /\b(?:paid|premium|pro|enterprise)\b/i.test(clause)) continue;
+    const freeContext = (freeTier && !!clause.match(FREE_TIER_RE)) ||
+      (period && FREE_CUE_RE.test(clause)) || QUOTA_CONTEXT_RE.test(clause);
+    for (const m of clause.matchAll(QUOTA_RE)) {
+      if (!freeContext && !/\bfree\b/i.test(m[2]!)) continue;
+      const prefix = clause.slice(Math.max(0, m.index - 40), m.index);
+      const once = /\bone[- ]time\s+(?:(?:grant|bonus|allocation)\s+of\s+)?$/i.test(prefix);
+      const cadence = once ? " once" : quotaPeriod(m[2]!, clause.slice(m.index + m[0].length));
+      push("free_prompt_quota", `${toNumber(m[1]!)} ${quotaUnit(m[3]!)}${cadence}`, start + m.index);
+    }
   }
   return { claims, negated };
 }
