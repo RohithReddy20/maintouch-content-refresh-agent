@@ -821,9 +821,11 @@ test("unsaved wording survives cancelled Back, in-app navigation, settings and w
   await expect.poll(() => dialogs.length).toBe(2);
   await expect(page).toHaveURL(url);
   await expect(area).toHaveValue(changed);
+  const entries = await page.evaluate(() => history.length);
   await page.getByRole("link", { name: "Back to queue" }).click();
   await expect.poll(() => dialogs.length).toBe(3);
   await expect(page).toHaveURL(url);
+  expect(await page.evaluate(() => history.length)).toBe(entries);
   await expect(area).toHaveValue(changed);
   const sites = page.getByRole("button", { name: "Switch or add a website" });
   await sites.click();

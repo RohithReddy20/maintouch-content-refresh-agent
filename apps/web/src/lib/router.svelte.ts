@@ -73,6 +73,18 @@ class Router {
     this.#sync();
     window.addEventListener("hashchange", () => this.#traverse());
     window.addEventListener("popstate", () => this.#traverse());
+    // Check a normal in-app link *before* the browser follows it. Cancelling
+    // must not add a history entry or erase the existing Forward destination.
+    document.addEventListener("click", event => {
+      if (!this.#forms.size || event.defaultPrevented || event.button !== 0 ||
+          event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      const href = link?.getAttribute("href");
+      if (!link || !href?.startsWith("#/") || link.hasAttribute("download") ||
+          (link.target && link.target !== "_self")) return;
+      event.preventDefault();
+      this.#push(href);
+    });
   }
 
   /** One token per changed form, even when several passages are open. Never retain their contents. */
@@ -104,12 +116,23 @@ class Router {
       if (hash === this.#previousHash) this.#restoring = false;
       return;
     }
-    const position = history.state?.routePosition ?? this.#position + 1;
+    const known = history.state?.routePosition;
+    const position = known ?? this.#position + 1;
+    // Firefox can dispatch hashchange during the popstate confirmation's
+    // nested event loop. Mark it pending *before* opening the dialog.
+    this.#restoring = true;
     if (!this.#allow(hash)) {
-      this.#restoring = true;
+      // A manually entered fragment need not carry a position. There is no
+      // known traversal to reverse in that case, and history.go(0) reloads.
+      if (known == null || position === this.#position) {
+        history.replaceState({ ...history.state, routePosition: this.#position }, "", this.#previousHash || "#/inbox");
+        this.#restoring = false;
+        return;
+      }
       history.go(this.#position - position);
       return;
     }
+    this.#restoring = false;
     this.#position = position;
     if (history.state?.routePosition == null) history.replaceState({ ...history.state, routePosition: position }, "");
     this.#sync();
@@ -129,12 +152,15 @@ class Router {
   href = (view: ViewName, id?: string | null, query: Record<string, string | null | undefined> = {}): string =>
     buildHash(view, id, { ws: this.query.ws, ...query });
 
-  go = (view: ViewName, id?: string | null, query: Record<string, string | null | undefined> = {}): void => {
-    const next = this.href(view, id, query);
+  #push(next: string) {
     // Keep the route and the selected control in sync during rapid keyboard navigation.
     if (!this.#allow(next)) return;
     if (window.location.hash !== next) history.pushState({ routePosition: ++this.#position }, "", next);
     this.#sync();
+  }
+
+  go = (view: ViewName, id?: string | null, query: Record<string, string | null | undefined> = {}): void => {
+    this.#push(this.href(view, id, query));
   };
 
   replace = (next: string): boolean => {
