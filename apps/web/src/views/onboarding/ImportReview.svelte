@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getImportPreview, type ImportPreview } from "$lib/api";
-  import { plural } from "$lib/format";
+  import { externalHttpUrl, plural } from "$lib/format";
+  import ExternalLink from "$lib/ui/ExternalLink.svelte";
   import { resource } from "$lib/resource.svelte";
   import { router } from "$lib/router.svelte";
   import Button from "$lib/ui/Button.svelte";
@@ -10,8 +11,8 @@
   import CallLimit from "../runs/CallLimit.svelte";
   import ModelReadiness from "./ModelReadiness.svelte";
 
-  let { ws, sitemapUrl, initial, ready, busy, submit }: {
-    ws: string; sitemapUrl: string; initial?: string[]; ready: boolean; busy: boolean; submit: (ids?: string[], sitemap?: string) => Promise<void>;
+  let { ws, siteUrl, sitemapUrl, initial, ready, busy, submit }: {
+    ws: string; siteUrl: string; sitemapUrl: string; initial?: string[]; ready: boolean; busy: boolean; submit: (ids?: string[], sitemap?: string) => Promise<void>;
   } = $props();
   const report = resource(signal => getImportPreview(ws, signal));
   let disposed = false;
@@ -25,6 +26,12 @@
   const coverage = $derived(data?.coverage);
   const target = $derived(data?.items.find(p => p.target));
   const candidates = $derived(data?.items.filter(editable) ?? []);
+  const editorial = $derived(candidates.filter(p => p.category === "editorial"));
+  const examples = $derived(editorial.filter(p => !p.target).slice(0, 3));
+  function articleLink(page: Page) {
+    const url = externalHttpUrl(page.url);
+    return url && new URL(url).origin === new URL(siteUrl).origin ? url : null;
+  }
   let blocked = $state(true);
   let libraryOpen = $state(false);
   let sitemap = $state("");
@@ -76,7 +83,9 @@
       <div class="target">
         <h2>Your page</h2>
         {#if target}
-          <strong>{target.title || target.path}</strong>
+          {@const link = articleLink(target)}
+          {#if link}<ExternalLink href={link}><strong>{target.title || target.path}</strong></ExternalLink>
+          {:else}<strong>{target.title || target.path}</strong>{/if}
           <p class="hint">{target.path} · {labels[target.category]}</p>
           {#if target.excerpt}<blockquote>{target.excerpt}</blockquote>{/if}
         {:else}
@@ -84,11 +93,30 @@
         {/if}
       </div>
     {/if}
+    {#if !ready && examples.length}
+      <section class="articles" aria-label="Imported articles" data-testid="import-articles">
+        <h2>Articles and guides</h2>
+        {#each examples as page (page.id)}
+          {@const link = articleLink(page)}
+          <div class="article">
+            <strong>{#if link}<ExternalLink href={link}>{page.title || page.path}</ExternalLink>{:else}{page.title || page.path}{/if}</strong>
+            <span class="hint">{plural(page.wordCount, "word")}</span>
+            <details>
+              <summary>Read saved excerpt</summary>
+              <blockquote>{page.excerpt.replace(/^# [^\n]*\n+/, "").trim() || page.excerpt}</blockquote>
+            </details>
+          </div>
+        {/each}
+        {#if editorial.length > examples.length + Number(target?.category === "editorial")}
+          <p class="hint">Browse imported pages below for the full list.</p>
+        {/if}
+      </section>
+    {/if}
   </div>
   {#if candidates.length === 0}
     <p class="notice">No editable pages in this scan. Check the sitemap and whether the site serves readable HTML. You can still build a profile for reference.</p>
   {:else if !ready}
-    <p class="hint">{plural(candidates.filter(p => p.category === "editorial").length, "article or guide")} can be ranked. Other editable pages need manual selection. Profile rules can protect additional content.</p>
+    <p class="hint">{plural(editorial.length, "article or guide", "articles or guides")} can be ranked. Other editable pages need manual selection. Profile rules can protect additional content.</p>
   {/if}
   {#if ready}
     <div class="actions">
@@ -158,6 +186,19 @@
   h2 { font-size: var(--t-read); margin-bottom: var(--s-2); }
   .coverage, .hint { color: var(--text-2); font-size: var(--t-meta); line-height: var(--lh-meta); }
   .target, .confirm, .library, article { border-top: 1px solid var(--line); }
+  .articles { padding: var(--s-4) var(--s-4) var(--s-2); border-top: 1px solid var(--line); }
+  .article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s-3); align-items: baseline; padding-top: var(--s-2); }
+  .article + .article { border-top: 1px solid var(--line); }
+  .article strong { font-weight: 500; }
+  .article details { grid-column: 1 / -1; }
+  .article summary { font-size: var(--t-meta); color: var(--text-2); min-height: 36px; }
+  .article blockquote { margin: 0 0 var(--s-3); white-space: pre-line; }
+  @media (max-width: 480px) {
+    .article strong { grid-column: 1 / -1; }
+    .article details { grid-column: 2; }
+    .article details[open] { grid-column: 1 / -1; }
+  }
+  @media (pointer: coarse) { .article summary { min-height: 44px; } }
   .coverage { padding: 0 var(--s-4) var(--s-3); }
   .notice { background: var(--review-tint); padding: var(--s-3); border-left: 2px solid var(--review); }
   blockquote { margin: var(--s-2) 0 0; border-left: 2px solid var(--signal); padding-left: var(--s-3); line-height: var(--lh-read); }

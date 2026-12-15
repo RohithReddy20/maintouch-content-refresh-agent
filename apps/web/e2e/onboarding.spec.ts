@@ -268,6 +268,38 @@ test("review the scan on mobile, change sources and recover from an unavailable 
   expect(state.retries).toEqual([{ sourceIds: ["price"] }]);
 });
 
+test("a bounded article preview shows saved text before spending and only links to the site", async ({ page }) => {
+  const state = await mockSites(page, 1);
+  state.status = "preview";
+  const urls = ["https://oak.example/a", "https://other.example/b", "https://user:secret@oak.example/c", "https://oak.example/d"];
+  const items = urls.map((url, i) => ({
+    id: String(i), url, title: "Field guide " + (i + 1), path: "/" + (i + 1), category: "editorial",
+    excerpt: "# Heading\n\nSaved words for the editor.", wordCount: 1500, canSource: true,
+  }));
+  let reads = 0;
+  await page.route(url => url.pathname.endsWith("/onboarding/preview"), route => {
+    reads++;
+    return route.fulfill({ json: { target: null, items, sources: ["0"], callLimit: state.usage } });
+  });
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/#/inbox?ws=" + FIRST);
+  const articles = page.getByRole("region", { name: "Imported articles" });
+  await expect(articles.locator("summary")).toHaveCount(3);
+  await expect(articles.getByRole("link")).toHaveCount(1);
+  await expect(articles.getByRole("link")).toHaveAttribute("href", urls[0]!);
+  await expect(articles.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(articles).toContainText("1,500 words");
+  await articles.locator("summary").first().press("Enter");
+  await expect(articles.locator("blockquote").first()).toHaveText("Saved words for the editor.");
+  await expect(articles).not.toContainText("Field guide 4");
+  await expect(page.getByText(/4 articles or guides can be ranked/)).toBeVisible();
+  await page.getByText("Browse imported pages and change sources").click();
+  await expect(page.getByRole("checkbox", { name: "Field guide 4" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(reads).toBe(1);
+  expect(state.retries).toHaveLength(0);
+});
+
 test("mobile users can add and switch websites, and reload an unfinished workspace", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockSites(page, 2);

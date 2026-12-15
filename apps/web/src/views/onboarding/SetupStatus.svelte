@@ -85,7 +85,7 @@
   {:else if progress}
     {#if progress.error}<p class="failure" role="alert">{progress.error}</p>{/if}
     {#if progress.status === "preview" || progress.status === "ready" || (progress.status === "failed" && progress.sourceIds)}
-      <ImportReview ws={site.id} sitemapUrl={site.sitemapUrl ?? new URL("/sitemap.xml", site.siteUrl).href} ready={progress.status === "ready"} initial={progress.sourceIds} {busy} {submit} />
+      <ImportReview ws={site.id} siteUrl={site.siteUrl} sitemapUrl={site.sitemapUrl ?? new URL("/sitemap.xml", site.siteUrl).href} ready={progress.status === "ready"} initial={progress.sourceIds} {busy} {submit} />
     {:else}
     <div class="steps">
       <div class="step">
