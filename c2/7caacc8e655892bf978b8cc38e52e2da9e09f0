@@ -1,0 +1,25 @@
+apps/api/src/llm/call-limit.test.ts
+  s_cc3bddea1f9096::t_a01285a709bd6a 20-24,31-32,34-41
+  s_cc3bddea1f9096::t_d9700ddbb040f6 33
+apps/web/src/lib/api/signals.ts
+  s_cc3bddea1f9096::t_d31f78621b4e01 35-37
+apps/api/src/routes/signals.ts
+  s_cc3bddea1f9096::t_a01285a709bd6a 1,67-71
+  s_cc3bddea1f9096::t_5ee5715b9988df 72-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c27caacc8e655892bf978b8cc38e52e2da9e09f0",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
