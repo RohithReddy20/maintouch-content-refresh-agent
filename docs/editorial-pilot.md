@@ -2,15 +2,21 @@
 
 14 December 2026 · Based on `3220d71` · Draft, verification and judging only
 
-**One useful correction still needed an editor. The other article was correctly left alone, but the explanation overstated the available evidence.** Both cases used invented websites. No web traffic, deployment or business outcome was measured.
-
 ## Review the articles before reading the results
 
-Run `pnpm pilot:review` and open `.data/reviews/editorial-pilot/review.html`. The file works offline. It includes the original articles, help text, and the recommendations. Select a decision on each article to download the decisions as JSON. The file keeps choices in the current tab and sends nothing.
+Run `pnpm pilot:paired` and give only `.data/reviews/editorial-pilot/paired-review.html` to someone who has not seen the criteria or findings. The file works offline and hides the model identity, scores, verification outcomes, costs and expected decisions. There are no model requests. Reloading clears both passes.
 
-The file excludes the model identity, scores, verification results, costs and expected decisions. Give only this HTML file to a reviewer who has not seen the criteria. No independent review has been collected yet. The author of the cases also assessed these results. These two cases are now examples for review, unsuitable for measuring future improvements on unseen data.
+1. Read each recommendation against the original article and supplied help text. Pick a decision and optionally explain it. **Download first pass** saves a separate copy if needed.
+2. Choose **Lock and start pass 2**. The file keeps the first decisions and notes unchanged and clears the form. Review the same recommendations again with the inbox comparison and input controls. The controls use the same components as the app. The input counts are reconstructed from the [pilot setup](../apps/api/src/scripts/editorial-pilot.ts) because the original runs predate the stored counts. The [two quote pairs](../evals/editorial-pilot/comparisons.json) come from the saved run. The build checks them against the frozen text.
+3. Choose **Download both passes**. The resulting `editorial-comparison.json` contains the article titles, choices, notes, distinct comparison counts per article and packet and format versions. No identity or timing fields are collected. Inspect any free-text notes before sharing. The file sends nothing.
+
+Run `pnpm pilot:results path/to/editorial-comparison.json` on a returned file. The command checks the format, both decisions for each article and the comparison counts. It prints the choices and how often they changed, keeping note text out of the terminal. Read the notes in the JSON to understand why. The original `pnpm pilot:review` still builds the single-pass `review.html`. Its export and **Download first pass** both produce `editorial-decisions.json`, which cannot stand in for a completed pair.
+
+**No independent review has been collected yet.** The case author assessed the results below. A reviewer may notice something simply by reading an article twice. A changed decision or opened comparison alone cannot establish that the interface helped. These two cases are unsuitable for measuring accuracy on unseen articles.
 
 ## What happened
+
+**One useful correction still needed an editor. The other article was correctly left alone, but the explanation overstated the available evidence.** Both cases used invented websites. No web traffic, deployment or business outcome was measured.
 
 | Article | Observed result | Editorial assessment |
 | --- | --- | --- |
@@ -39,14 +45,14 @@ The full draft through judging consumed **30,979 tokens**. The no-change assessm
 
 ## Changes prompted by this pilot
 
-- On newly drafted runs, the app records facts supplied, search coverage and matched answer sample counts. The no-edit screen separates those records from the generated explanation. For other runs, open the run details. Earlier drafts, including these original pilot runs, show that inputs were not recorded.
+- On newly drafted runs, the app records facts supplied, search coverage and matched answer sample counts. For no-edit runs, the inbox and timeline display the same saved inputs before the unverified explanation. The timeline links directly to the assessment. On other runs, open the run details. Earlier drafts, including these original pilot runs, show that inputs were not recorded.
 - **Compare wording** highlights textual differences between the saved quote and the associated draft sentence. A difference can be a harmless paraphrase. Check the restriction and the surrounding source before deciding. The comparison uses the existing sentence match, which can be approximate. It does not override a review decision.
 - If a later Search Console sync gives the latest unchanged assessment a usable comparison, the app shows both periods. A longer earlier period is scaled to four weeks. The cooldown still applies. Starting a new check requires manual confirmation. The browser tests used fixture search data.
 - These changes leave the prompts and approval rules unchanged. They help editors catch gaps. They do not establish an improvement in model accuracy.
 
 ## Optional live rerun
 
-The offline file above is sufficient for reviewing these results. The following separate command consumes ChatGPT allowance. It requires a logged-in CLI, the named model, a local PostgreSQL role that can create databases and the extensions used by the app. Run from the repository root. Set the port to match the local installation.
+The offline files above are sufficient for reviewing these results. The following separate command consumes ChatGPT allowance. It requires a logged-in CLI, the named model, a local PostgreSQL role that can create databases and the extensions used by the app. Run from the repository root. Set the port to match the local installation.
 
 ```sh
 (

@@ -59,7 +59,7 @@ Open the archived website from the website picker to read its history or restore
 
 Open **Check sources** on an edit and select **Compare wording** to see how the draft sentence differs from the saved quote. Look for missing conditions or limits. The comparison appears when a quote can be matched to a draft sentence and the two differ.
 
-**No edit proposed** shows the inputs supplied at draft time separately from the explanation. Older runs may have no recorded counts. If Search Console later provides enough weeks to compare, the latest assessment can show those periods alongside the original inputs. This does not start another refresh. **Check again** opens a confirmation before the app uses model requests.
+**No edit proposed** shows the inputs supplied at draft time above the unverified explanation. The inbox and **Runs & reliability → Timeline** use the same saved counts. Older runs may have no record. If Search Console later provides enough weeks to compare, the latest assessment in the inbox can show those periods alongside the original inputs. This does not start another refresh. **Check again** opens a confirmation before the app uses model requests.
 
 ### Ask someone to check one edit
 
@@ -135,7 +135,7 @@ The API tests use real PostgreSQL with disposable workspaces and isolated job sc
 
 `pnpm audit:edits` replays 43 stored proposals and the diagnostic cases without calling a model. See [evidence checks](docs/evidence-checks.md) for the three stages and limitations.
 
-`pnpm pilot:review` builds an offline review of two [fictional articles tested with a live model](docs/editorial-pilot.md). The review file hides scores and expected decisions. Building it uses no model requests.
+`pnpm pilot:paired` builds `.data/reviews/editorial-pilot/paired-review.html`. A reviewer decides on two fictional articles, locks those decisions and reviews them again with the inbox evidence tools. Use `pnpm pilot:results path/to/editorial-comparison.json` to check a returned file. The [editorial pilot](docs/editorial-pilot.md) also offers the original single-pass review via `pnpm pilot:review`. These commands run locally without model requests.
 
 `pnpm e2e:generalized` starts its own web server and uses network fixtures; it needs no database, original seed or model credentials. The CI workflow runs it alongside typechecking, the build and database tests against an empty PostgreSQL instance.
 
