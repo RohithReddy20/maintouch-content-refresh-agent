@@ -44,6 +44,8 @@ Environment files are not loaded automatically: export `.env` as shown above in 
 
 ### When a review needs attention
 
+Use **Page title or path** to search within the selected inbox filter. Press **Search** or Enter to submit. **Older** and **Newer** move through groups of 50 runs, newest first. The Awaiting view ranks drafts within each group. The selected page, filter and submitted search are part of the browser link. **No edits** shows completed assessments that recommended no change. **Failed** shows runs that stopped with an error.
+
 - Open a claim to see its quote. If the saved page contains one exact match, expand the passage or compare the table columns. Check the wording against the source, particularly the plan, price, dates and who does the work.
 - **Review & sign off** asks what you checked. The note stays with the decision. A changed source, retired fact or edited sentence can require another sign-off. Approving an exception leaves the warning visible.
 - If the last page scan failed, choose **Set up a rescan of this page**, check the address and press **Crawl 1 URL**. The link alone makes no request to the website. A successful scan of the same content reopens review. Changed content requires a fresh draft.

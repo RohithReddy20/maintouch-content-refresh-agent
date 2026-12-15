@@ -78,6 +78,7 @@ export interface RunListItem {
 export type RunList = Paginated<RunListItem>;
 
 export interface ListRunsQuery {
+  q?: string;
   /** One state or several (sent as a comma-separated list). */
   state?: RunState | readonly RunState[];
   trigger?: RunTrigger;

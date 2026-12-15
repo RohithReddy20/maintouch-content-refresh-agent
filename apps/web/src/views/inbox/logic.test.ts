@@ -16,6 +16,7 @@ import {
   liveInvariantFailures,
   nextUndecided,
   parseFilter,
+  queueOffset,
   priorityLabel,
   publicationRefs,
   queueGroup,
@@ -28,6 +29,15 @@ import {
   warningLabel,
   whyLine,
 } from "./logic";
+
+it("keeps inbox pages bounded and isolates failed runs from no-edit results", () => {
+  expect(queueOffset("100")).toBe(100);
+  for (const value of [undefined, "-50", "53", "NaN", "Infinity", "50000000000000000000"]) {
+    expect(queueOffset(value)).toBe(0);
+  }
+  expect(filterStates("no_changes")).toEqual(["no_changes"]);
+  expect(filterStates("failed")).toEqual(["failed"]);
+});
 
 const report = (failing: { id: InvariantReport["checks"][number]["id"]; hunks: number[]; details: string }[]): InvariantReport => ({
   passed: failing.length === 0,

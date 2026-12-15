@@ -5,12 +5,15 @@
     label,
     testidPrefix,
     onchange,
+    controlled = false,
   }: {
     options: { value: V; label: string; count?: number | null }[];
     value: V;
     label: string;
     testidPrefix?: string;
     onchange?: (value: V) => void;
+    /** The owner may decline a selection, for example if a draft would be lost. */
+    controlled?: boolean;
   } = $props();
 
   let group: HTMLDivElement;
@@ -18,7 +21,7 @@
 
   function select(next: V) {
     if (next === value) return;
-    value = next;
+    if (!controlled) value = next;
     onchange?.(next);
   }
 

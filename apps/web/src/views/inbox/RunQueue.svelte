@@ -9,7 +9,7 @@
   import Loading from "$lib/ui/Loading.svelte";
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
-  import { age, displayTitle, decisionLoad, blockedEdits, QUEUE_FILTER_LABELS, QUEUE_FILTERS, QUEUE_GROUP_LABELS, type QueueFilter, type QueueGroup } from "./logic";
+  import { RUN_PAGE_SIZE, age, displayTitle, decisionLoad, blockedEdits, QUEUE_FILTER_LABELS, QUEUE_FILTERS, QUEUE_GROUP_LABELS, type QueueFilter, type QueueGroup } from "./logic";
 
   /**
    * The ranked queue (research-products.md "Inbox queue row"): each row says what the page is, how much deciding it
@@ -21,6 +21,10 @@
     filter,
     counts,
     selectedId,
+    term,
+    offset,
+    selection,
+    onfind,
     held,
     narrow,
     stale = false,
@@ -34,6 +38,10 @@
     filter: QueueFilter;
     counts: Record<QueueFilter, number | null>;
     selectedId: string | null;
+    term: string;
+    offset: number;
+    selection: Record<string, string | null>;
+    onfind: (term: string, offset?: number) => void;
     /** Runs that arrived over SSE, held behind a control so nothing shifts under the pointer (R8). */
     held: number;
     narrow: boolean;
@@ -44,15 +52,19 @@
     onopen: (id: string) => void;
   } = $props();
 
-  const options = $derived(QUEUE_FILTERS.map((f) => ({ value: f, label: QUEUE_FILTER_LABELS[f], count: counts[f] })));
+  const options = $derived(QUEUE_FILTERS.map((f) => ({ value: f, label: QUEUE_FILTER_LABELS[f], count: term ? null : counts[f] })));
   const shown = $derived(groups.reduce((n, g) => n + g.items.length, 0));
   const count = $derived(counts[filter] ?? shown);
-  const filterParam = $derived(filter === "awaiting_approval" ? null : filter);
+  let field = $state<HTMLInputElement>();
+  const total = $derived(stale ? 0 : runs.data?.total ?? 0);
+  const lastOffset = $derived(Math.max(0, Math.ceil(total / RUN_PAGE_SIZE) - 1) * RUN_PAGE_SIZE);
 
   const heading = $derived.by(() => {
     if (filter === "awaiting_approval") return count === 0 ? "Nothing waits for you" : `${plural(count, "refresh", "refreshes")} ${count === 1 ? "waits" : "wait"} for you`;
     if (filter === "published") return plural(count, "delivery record");
     if (filter === "rejected") return plural(count, "rejected run");
+    if (filter === "no_changes") return plural(count, "assessment without edits", "assessments without edits");
+    if (filter === "failed") return plural(count, "failed run");
     return plural(count, "run");
   });
 
@@ -71,16 +83,54 @@
       <svelte:element this={selectedId ? "h2" : "h1"} id="queue-h" class="queue-title">Review inbox</svelte:element>
       <Button size="sm" aria-haspopup="dialog" onclick={() => router.setQuery({ draft: "pick" })}><span aria-hidden="true">＋</span> New refresh</Button>
     </div>
-    <p class="lede">{filter === "awaiting_approval" ? count ? `${plural(count, "draft")} to review. Check the sources and decide which edits to keep.` : "Review suggested changes before publishing." : heading + "."}</p>
-    <Segmented {options} value={filter} label="Filter runs by state" testidPrefix="run-filter" onchange={onfilter} />
+    {#if !term}
+      <p class="lede">{filter === "awaiting_approval" ? count ? `${plural(count, "draft")} to review. Check the sources and decide which edits to keep.` : "Review suggested changes before publishing." : heading + "."}</p>
+    {/if}
+    <Segmented {options} controlled value={filter} label="Filter runs by state" testidPrefix="run-filter" onchange={onfilter} />
+    {#if counts.all !== 0 || term || offset || total}
+      <form role="search" aria-label="Find a run" onsubmit={event => {
+        event.preventDefault();
+        if (field && (field.value.trim() !== term || offset)) onfind(field.value);
+      }}>
+        <input type="search" bind:this={field} value={term} maxlength="200" aria-label="Page title or path" placeholder="Page title or path" />
+        <Button type="submit" size="sm">Search</Button>
+      </form>
+    {/if}
+    {#if term}
+      <div class="summary">
+        <span aria-live="polite">{stale || runs.error ? "Search" : plural(total, "match", "matches")} for “{term}”</span>
+        <Button size="sm" variant="ghost" onclick={() => onfind("")}>Clear</Button>
+      </div>
+    {/if}
+    {#if !stale && (offset || total > RUN_PAGE_SIZE)}
+      <nav aria-label="Run pages">
+        <Button size="sm" disabled={!offset || runs.loading}
+          onclick={() => onfind(term, Math.min(lastOffset, offset - RUN_PAGE_SIZE))}>← Newer</Button>
+        <span aria-live="polite" class="num">{offset >= total ? "End of list" : `${offset + 1}–${Math.min(total, offset + RUN_PAGE_SIZE)} of ${total}`}</span>
+        <Button size="sm" disabled={offset >= lastOffset || runs.loading}
+          onclick={() => onfind(term, offset + RUN_PAGE_SIZE)}>Older →</Button>
+      </nav>
+    {/if}
   </header>
 
-  {#if runs.error && !runs.data}
+  {#if runs.error}
     <div class="pad"><ErrorNotice error={runs.error} retry={runs.load} /></div>
   {:else if !runs.data || stale}
     <div class="pad"><Loading label="Loading runs" lines={5} /></div>
   {:else if shown === 0 && held === 0}
-    {#if counts.all === 0 || filter === "awaiting_approval"}
+    {#if offset}
+      <EmptyState title="No more runs on this page">
+        <Button size="sm" onclick={() => onfind(term)}>Show newest results</Button>
+      </EmptyState>
+    {:else if term}
+      <EmptyState title="No matches in this view">
+        {#if filter !== "all"}
+          <Button size="sm" onclick={() => onfilter("all")}>Search all states</Button>
+        {:else}
+          Try a shorter title or part of the page path.
+        {/if}
+      </EmptyState>
+    {:else if counts.all === 0 || filter === "awaiting_approval"}
       <EmptyState title={counts.all === 0 ? "Start your first refresh" : "All caught up"}>
         {#if narrow}
           Choose a page to draft changes. You’ll check each edit here.
@@ -90,11 +140,14 @@
         {/if}
       </EmptyState>
     {:else}
-      <EmptyState title={filter === "all" ? "No refresh runs yet." : `No ${QUEUE_FILTER_LABELS[filter].toLowerCase()} runs.`}>
+      <EmptyState title={filter === "all" ? "No refresh runs yet." : filter === "no_changes" ? "No unchanged assessments yet" : `No ${QUEUE_FILTER_LABELS[filter].toLowerCase()} runs.`}>
         {#if filter === "all"}
           Start a refresh from <a href={router.href("runs", null, { action: "refresh" })}>Runs & reliability</a>.
         {:else}
-          <p>{filter === "published" ? "Approve edits on a run, then publish it." : "Runs you reject land here with their reason."}</p>
+          {#if filter === "published"}<p>Approve edits on a run, then publish it.</p>
+          {:else if filter === "rejected"}<p>Runs you reject land here with their reason.</p>
+          {:else if filter === "no_changes"}<p>When a page needs no changes, you can read the explanation here.</p>
+          {:else}<p>Runs that stop with an error appear here.</p>{/if}
           <p class="show-all"><Button size="sm" onclick={() => onfilter("all")}>Show all runs</Button></p>
         {/if}
       </EmptyState>
@@ -117,7 +170,7 @@
               <a
                 class="item"
                 class:selected={r.id === selectedId}
-                href={router.href("inbox", r.id, { filter: filterParam })}
+                href={router.href("inbox", r.id, selection)}
                 aria-current={r.id === selectedId ? "true" : undefined}
                 data-testid="run-item"
                 data-run-id={r.id}
@@ -128,33 +181,37 @@
                   <span class="path" title={r.page.path}>{displayTitle(r.page.title) || r.page.path}</span>
                   <span class="age num" title={dateTime(r.createdAt)}><span class="visually-hidden">Drafted </span>{age(r.createdAt)}<span class="visually-hidden"> ago</span></span>
                 </span>
+                {#if term}<span class="match-path">{r.page.path}</span>{/if}
                 <span class="row2">
                   <span class="load" class:warn-text={blocked > 0 && r.state === "awaiting_approval"}>{decisionLoad(r)}</span>
                 </span>
-                <span class="row3">
-                  {#if r.state === "publishing" || r.state === "published"}
-                    <span class="claims">{r.hunks.approved} included · {r.hunks.edited + r.hunks.pending} left out</span>
-                  {:else}
-                  <span class="claim-pixels" aria-hidden="true">
-                  <PixelStrip
-                    size="xs"
-                    max={14}
-                    counts={{ ok: r.claims.verified, review: r.claims.needs_review, bad: r.claims.ungrounded }}
-                    label="Claims: {r.claims.verified} verified, {r.claims.needs_review} need review, {r.claims.ungrounded} ungrounded"
-                  />
+                {#if r.state !== "no_changes" && r.state !== "failed"}
+                  <span class="row3">
+                    {#if r.state === "publishing" || r.state === "published"}
+                      <span class="claims">{r.hunks.approved} included · {r.hunks.edited + r.hunks.pending} left out</span>
+                    {:else}
+                      <span class="claim-pixels" aria-hidden="true">
+                        <PixelStrip
+                          size="xs"
+                          max={14}
+                          counts={{ ok: r.claims.verified, review: r.claims.needs_review, bad: r.claims.ungrounded }}
+                          label="Claims: {r.claims.verified} verified, {r.claims.needs_review} need review, {r.claims.ungrounded} ungrounded"
+                        />
+                      </span>
+                      <span class="claims">{claimsLine(r)}</span>
+                    {/if}
                   </span>
-                  <span class="claims">{claimsLine(r)}</span>
-                  {/if}
-
-                </span>
+                {/if}
               </a>
             </li>
           {/each}
         </ul>
       </section>
     {/each}
-    {#if runs.data.total > runs.data.items.length}
-      <p class="more">Showing the first {runs.data.items.length} of {plural(runs.data.total, "run")}.</p>
+    {#if offset < lastOffset}
+      <div class="more">
+        <Button disabled={runs.loading} onclick={() => onfind(term, offset + RUN_PAGE_SIZE)}>Show older runs →</Button>
+      </div>
     {/if}
   {/if}
 </aside>
@@ -169,6 +226,7 @@
   }
   header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s-2);
     padding: var(--s-5) var(--s-4) var(--s-3);
     border-bottom: 1px solid var(--line);
@@ -188,9 +246,15 @@
     line-height: var(--lh-ui);
   }
   header :global(.seg) {
-    justify-self: start;
-    margin-top: var(--s-1);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  header :global(.seg button) { justify-content: center; flex-wrap: wrap; padding-inline: 3px; gap: 0 4px; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-2); }
+  form input { width: 100%; min-width: 0; }
+  nav, .summary { display: flex; flex-wrap: wrap; gap: var(--s-1); justify-content: space-between; align-items: center; }
+  nav, .summary, .match-path { font-size: var(--t-meta); color: var(--text-2); overflow-wrap: anywhere; }
+  .summary span { flex: 1; min-width: 0; }
   .pad {
     padding: var(--s-4);
   }

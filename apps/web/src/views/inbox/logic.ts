@@ -186,13 +186,21 @@ export function age(iso: string | null | undefined, now: Date = new Date()): str
 /* Queue filters, ranking and grouping                                 */
 /* ------------------------------------------------------------------ */
 
-export const QUEUE_FILTERS = ["awaiting_approval", "published", "rejected", "all"] as const;
+export const RUN_PAGE_SIZE = 50;
+export function queueOffset(value: string | undefined) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 && n <= 2_147_483_647 && n % RUN_PAGE_SIZE === 0 ? n : 0;
+}
+
+export const QUEUE_FILTERS = ["awaiting_approval", "published", "rejected", "no_changes", "failed", "all"] as const;
 export type QueueFilter = (typeof QUEUE_FILTERS)[number];
 
 export const QUEUE_FILTER_LABELS: Record<QueueFilter, string> = {
   awaiting_approval: "Awaiting",
   published: "Delivery",
   rejected: "Rejected",
+  no_changes: "No edits",
+  failed: "Failed",
   all: "All",
 };
 
@@ -201,6 +209,7 @@ export function filterStates(filter: QueueFilter): RunState[] | undefined {
   if (filter === "awaiting_approval") return ["awaiting_approval"];
   if (filter === "published") return ["publishing", "published"];
   if (filter === "rejected") return ["rejected"];
+  if (filter === "no_changes" || filter === "failed") return [filter];
   return undefined;
 }
 

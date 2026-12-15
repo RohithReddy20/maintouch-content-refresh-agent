@@ -881,6 +881,24 @@ test("saved wording stays unverified on reload and requires individual sign-off"
   await expect(card).toContainText("have not been verified");
 });
 
+test("declining an inbox filter or search change keeps the active filter and unsaved draft", async ({ page }) => {
+  const { id } = await editableRun(page);
+  await page.goto(`/#/inbox/${id}?ws=${FIRST}&filter=all`);
+  await page.getByTestId("hunk-edit").click();
+  const area = page.getByTestId("hunk-edit-text");
+  await area.fill("Open by appointment.");
+  const prompts: string[] = [];
+  page.on("dialog", async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
+  await page.getByTestId("run-filter-failed").click();
+  await expect(page.getByTestId("run-filter-all")).toBeChecked();
+  const field = page.getByRole("searchbox", { name: "Page title or path" });
+  await field.fill("appointments");
+  await field.press("Enter");
+  await expect(area).toHaveValue("Open by appointment.");
+  expect(prompts).toHaveLength(2);
+  expect(page.url()).not.toContain("appointments");
+});
+
 test("source check is opt-in and distinguishes changed files from stale local drafts", async ({ page }, testInfo) => {
   const state = await mockSites(page, 1);
   const { row, detail, id } = sampleRun();
@@ -1039,4 +1057,86 @@ test("the inbox distinguishes a matching quote from a supported claim on a phone
   }
   await notice.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("scan-failure-320.png"), animations: "disabled" });
+});
+
+test("older inbox pages, literal search and the selected run survive retry, Back and reload", async ({ page, guard }, testInfo) => {
+  await mockSites(page, 1);
+  const { row, detail } = sampleRun();
+  const rows = Array.from({ length: 53 }, (_, i) => ({
+    ...row, id: "16baf59a-9190-4535-b786-" + String(i).padStart(12, "0"),
+    page: { ...row.page, title: "Guide " + (i + 1), path: "/offers/65%_off/" + (i + 1) },
+  }));
+  let failNext = false;
+  const terms: string[] = [];
+  await page.route(u => u.pathname === "/api/workspaces/" + FIRST + "/runs", async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const ids = query.get("ids");
+    const term = query.get("q") ?? "";
+    const offset = Number(query.get("offset"));
+    const limit = Number(query.get("limit"));
+    if (!ids) terms.push(term);
+    if (failNext && offset) {
+      failNext = false;
+      return route.fulfill({ status: 503, json: { error: { code: "offline", message: "Run list unavailable" } } });
+    }
+    const matches = rows.filter(r => (!ids || ids === r.id) && (!query.get("state") || query.get("state") === r.state)
+      && (r.page.path.includes(term) || r.page.title.includes(term)));
+    return route.fulfill({ json: { items: matches.slice(offset, offset + limit), total: matches.length, offset, limit } });
+  });
+  await page.route(u => u.pathname.startsWith("/api/runs/"), route => {
+    const item = rows.find(r => r.id === new URL(route.request().url()).pathname.split("/").at(-1))!;
+    return route.fulfill({ json: { ...detail, run: { ...detail.run, id: item.id }, page: { ...detail.page, ...item.page } } });
+  });
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/#/inbox?ws=" + FIRST + "&filter=all");
+  const queue = page.getByRole("complementary", { name: "Review inbox" });
+  const list = queue.getByTestId("run-item");
+  const search = queue.getByRole("searchbox");
+  await expect(list).toHaveCount(50);
+  await search.fill("65%_off");
+  expect(terms).toEqual([""]);
+  await search.press("Enter");
+  await expect(queue).toContainText("53 matches");
+  await queue.getByTestId("run-filter-no_changes").click();
+  await expect(queue).toContainText("1–50 of 53");
+  await expect(queue.getByTestId("run-filter-no_changes")).toBeChecked();
+  await page.screenshot({ path: testInfo.outputPath("queue-320.png") });
+  guard.expectApiError({ method: "GET", status: 503, url: /\/runs\?/, reason: "Older page unavailable" });
+  failNext = true;
+  await queue.getByRole("button", { name: "Older →" }).press("Enter");
+  await expect(queue.getByRole("alert")).toContainText("Run list unavailable");
+  await expect(list).toHaveCount(0);
+  await queue.getByRole("button", { name: "Try again" }).click();
+  await expect(list).toHaveCount(3);
+  await expect(queue).toContainText("51–53 of 53");
+  await expect(queue.getByRole("button", { name: "Older →" })).toBeDisabled();
+  await list.last().press("Enter");
+  await expect(page.getByTestId("review-workspace")).toContainText("Guide 53");
+  await page.reload();
+  await page.getByRole("link", { name: "Back to queue" }).click();
+  await expect(search).toHaveValue("65%_off");
+  await expect(list).toHaveCount(3);
+  await expect(list.last()).toBeFocused();
+  await expect(page).toHaveURL(/offset=50/);
+  for (const width of [320, 390, 1360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await queue.screenshot({ path: testInfo.outputPath("older-" + width + ".png") });
+    expect(await queue.evaluate(el => [el, ...el.querySelectorAll("form, header, nav, .seg")].every(n => n.scrollWidth <= n.clientWidth + 1))).toBe(true);
+  }
+  await queue.getByRole("button", { name: "← Newer" }).click();
+  await expect(list).toHaveCount(50);
+  await search.fill("Guide 53");
+  await search.press("Enter");
+  await expect(list).toHaveCount(1);
+  await expect(list).toContainText("Guide 53");
+  await queue.getByTestId("run-filter-failed").click();
+  await expect(queue).toContainText("No matches in this view");
+  await queue.getByRole("button", { name: "Search all states" }).click();
+  await expect(list).toHaveCount(1);
+  await queue.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(list).toHaveCount(50);
+  await page.goto("/#/inbox/" + rows[52]!.id + "?ws=" + FIRST + "&filter=failed");
+  await expect(page.getByTestId("review-workspace")).toContainText("Guide 53");
+  await expect(list).toHaveCount(0);
 });

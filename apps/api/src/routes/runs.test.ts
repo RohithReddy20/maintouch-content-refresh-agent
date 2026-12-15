@@ -1,8 +1,8 @@
 /** Approval Inbox reads: run list + run detail (hunks, claims, verdicts, diffs, gate) + steps + publications. */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "../db/client.js";
-import { refreshHunks } from "../db/schema.js";
+import { pages, refreshHunks, refreshRuns } from "../db/schema.js";
 import { SNIPPETS } from "../refresh/test-fixtures.js";
 import { cleanupApiFixture, json, seedApiFixture, testApp, type SeededApiFixture } from "./test-helpers.js";
 
@@ -34,6 +34,37 @@ interface RunListItem {
 }
 
 describe("GET /workspaces/:ws/runs", () => {
+  it("pages tied dates and searches literal website titles and paths, including beyond the last page", async () => {
+    const other = await seedApiFixture(db);
+    const [original] = await db.select({ title: pages.title, path: pages.path }).from(pages).where(eq(pages.id, fx.targetPageId));
+    const createdAt = new Date();
+    const ids = Array.from({ length: 53 }, () => crypto.randomUUID()).sort();
+    const search = async (q: string, offset = 0, ws = fx.workspaceId) => json<{ total: number; items: RunListItem[] }>(
+      await app.request(`/api/workspaces/${ws}/runs?state=no_changes&q=${encodeURIComponent(q)}&offset=${offset}`));
+    try {
+      await db.update(pages).set({ title: "SAMPLE 65% off", path: "/sales/a_b" }).where(eq(pages.id, fx.targetPageId));
+      await db.insert(refreshRuns).values(ids.map(id => ({
+        id, workspaceId: fx.workspaceId, pageId: fx.targetPageId, trigger: "manual" as const, state: "no_changes" as const, createdAt,
+      })));
+      for (const term of ["sample", "%", "_", "/SALES/"]) {
+        const first = await search(term);
+        const second = await search(term, 50);
+        expect(first.total).toBe(53);
+        expect(first.items).toHaveLength(50);
+        expect([...first.items, ...second.items].map(row => row.id)).toEqual(ids);
+      }
+      expect(await search("Sample", 100)).toMatchObject({ total: 53, items: [] });
+      expect((await search("Sample", 0, other.workspaceId)).total).toBe(0);
+      expect((await search("65%_")).total).toBe(0);
+      expect((await search("a\\b")).total).toBe(0);
+      await json(await app.request(`/api/workspaces/${fx.workspaceId}/runs?q=${"x".repeat(201)}`), 400);
+    } finally {
+      await db.delete(refreshRuns).where(inArray(refreshRuns.id, ids));
+      await db.update(pages).set(original!).where(eq(pages.id, fx.targetPageId));
+      await cleanupApiFixture(db, other);
+    }
+  });
+
   it("filters a bounded list of run IDs within the requested workspace", async () => {
     const list = (suffix: string) => app.request(`/api/workspaces/${fx.workspaceId}/runs?ids=${suffix}`);
     const selected = await json<{ items: { id: string }[]; total: number }>(await list(`${fx.runId},${MISSING}`));

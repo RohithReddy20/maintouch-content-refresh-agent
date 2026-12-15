@@ -11,6 +11,7 @@ const RunsQuery = z.object({
   state: csvEnum(RUN_STATES).optional(),
   trigger: z.enum(["m1_eval", "manual", "schedule"]).optional(),
   pageId: uuid.optional(),
+  q: z.string().trim().max(200).optional(),
   ...pagination(50, 200),
 });
 

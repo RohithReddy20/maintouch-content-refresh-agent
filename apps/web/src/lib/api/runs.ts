@@ -34,6 +34,7 @@ export const listRuns = (ws: string, q: ListRunsQuery = {}, signal?: AbortSignal
     {
       state: typeof q.state === "string" ? q.state : q.state?.join(","),
       trigger: q.trigger,
+      q: q.q,
       pageId: q.pageId,
       ids: q.ids?.join(","),
       limit: q.limit,

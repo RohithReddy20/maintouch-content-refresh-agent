@@ -13,6 +13,8 @@
     filterCount,
     filterStates,
     parseFilter,
+    queueOffset,
+    RUN_PAGE_SIZE,
     QUEUE_FILTERS,
     QUEUE_GROUPS,
     reconcileQueue,
@@ -33,6 +35,10 @@
   const filter = $derived(parseFilter(router.query.filter));
   const filterParam = (f: QueueFilter) => (f === "awaiting_approval" ? null : f);
   const selectedId = $derived(router.id);
+  const term = $derived((router.query.q ?? "").trim().slice(0, 200));
+  const offset = $derived(queueOffset(router.query.offset));
+  const selection = $derived({ filter: filterParam(filter), q: term || null, offset: offset ? String(offset) : null });
+  const pageKey = $derived(JSON.stringify([workspace.id, filter, term, offset]));
 
   // The fetcher records which workspace and filter it loaded, so a list from the previous filter (or, while the hash
   // has already moved to another workspace, the previous workspace) is never ranked or auto-selected from.
@@ -40,8 +46,9 @@
   const runs = resource(async (signal) => {
     const f = filter;
     const ws = workspace.id!;
-    const res = await listRuns(ws, { state: filterStates(f) }, signal);
-    return { ...res, filter: f, ws };
+    const key = pageKey;
+    const res = await listRuns(ws, { state: filterStates(f), q: term || undefined, limit: RUN_PAGE_SIZE, offset }, signal);
+    return { ...res, filter: f, key };
   });
   $effect(() => {
     runs.load();
@@ -56,7 +63,7 @@
 
   /* ---------------- queue order: ranked once, then frozen against live arrivals (R8) ---------------- */
 
-  let queue = $state<QueueOrder & { filter: QueueFilter | null }>({ ...EMPTY_ORDER, filter: null });
+  let queue = $state<QueueOrder & { key: string | null }>({ ...EMPTY_ORDER, key: null });
   /** How the next list load is merged: "own" regroups after the user's decision, "live" holds new runs back. */
   let nextMode: "live" | "own" = "live";
 
@@ -64,37 +71,41 @@
     const data = runs.data;
     if (!data) return;
     untrack(() => {
-      const mode = data.filter !== queue.filter ? "reset" : nextMode;
+      const mode = data.key !== queue.key ? "reset" : nextMode;
       nextMode = "live";
-      queue = { ...reconcileQueue(queue, data.items, mode, data.filter), filter: data.filter };
+      queue = { ...reconcileQueue(queue, data.items, mode, data.filter), key: data.key };
     });
   });
 
-  const stale = $derived(!runs.data || runs.data.ws !== workspace.id || runs.data.filter !== filter || queue.filter !== filter);
+  const stale = $derived(runs.data?.key !== pageKey || queue.key !== pageKey);
   const byId = $derived(new Map((runs.data?.items ?? []).map((r) => [r.id, r])));
   const groups = $derived.by((): { group: QueueGroup | null; items: RunListItem[] }[] => {
     const rows = queue.order.flatMap((id) => byId.get(id) ?? []);
-    if (queue.filter !== "awaiting_approval") return [{ group: null, items: rows }];
+    if (filter !== "awaiting_approval") return [{ group: null, items: rows }];
     return QUEUE_GROUPS.map((g) => ({ group: g, items: rows.filter((r) => queue.groups[r.id] === g) })).filter((g) => g.items.length > 0);
   });
-  const displayIds = $derived(groups.flatMap((g) => g.items.map((r) => r.id)));
+  const displayIds = $derived(stale ? [] : groups.flatMap((g) => g.items.map((r) => r.id)));
 
   function showHeld() {
     const data = runs.data;
     if (!data) return;
-    queue = { ...reconcileQueue(queue, data.items, "reset", data.filter), filter: data.filter };
+    queue = { ...reconcileQueue(queue, data.items, "reset", data.filter), key: data.key };
   }
 
   // Desktop only: with no run in the route, select the top of the queue (e2e at 1280×720 relies on it).
   $effect(() => {
-    if (narrow.current || selectedId || stale || runs.loading) return;
+    if (narrow.current || selectedId || stale || runs.loading || runs.error) return;
     const first = displayIds[0];
     if (first) router.replace(router.href("inbox", first, { ...router.query, filter: filterParam(filter) }));
   });
 
   function setFilter(f: QueueFilter) {
     if (f === filter) return;
-    router.go("inbox", null, { filter: filterParam(f) });
+    router.go("inbox", null, { filter: filterParam(f), q: term || null });
+  }
+
+  function find(q: string, start = 0) {
+    router.go("inbox", null, { filter: filterParam(filter), q: q.trim() || null, offset: start ? String(start) : null });
   }
 
   // Live: new runs, state moves, reviews and publications change rows; the order holds (see reconcileQueue).
@@ -116,6 +127,12 @@
   let focusReview = $state(false);
   let savedScroll = 0;
   let prevId: string | null = untrack(() => router.id);
+  $effect(() => {
+    void pageKey;
+    if (!rootEl) return;
+    const scroll = narrow.current ? rootEl.closest("main") : rootEl.querySelector(".queue-col");
+    if (scroll) scroll.scrollTop = 0;
+  });
 
   const rowEl = (id: string) => rootEl?.querySelector<HTMLElement>(`[data-testid="run-item"][data-run-id="${CSS.escape(id)}"]`) ?? null;
 
@@ -202,7 +219,7 @@
     if (next < 0 || next >= displayIds.length) return;
     e.preventDefault();
     const id = displayIds[next]!;
-    if (router.replace(router.href("inbox", id, { filter: filterParam(filter) }))) tick().then(() => focusRow(id));
+    if (router.replace(router.href("inbox", id, selection))) tick().then(() => focusRow(id));
   }
 </script>
 
@@ -223,8 +240,12 @@
         {filter}
         {counts}
         {selectedId}
+        {term}
+        {offset}
+        {selection}
+        onfind={find}
         {stale}
-        held={queue.filter === filter ? queue.held.length : 0}
+        held={stale ? 0 : queue.held.length}
         narrow={narrow.current}
         onfilter={setFilter}
         onshowheld={showHeld}
@@ -239,7 +260,7 @@
           runId={selectedId}
           listed={!stale && byId.has(selectedId)}
           narrow={narrow.current}
-          backHref={narrow.current ? router.href("inbox", null, { filter: filterParam(filter) }) : null}
+          backHref={narrow.current ? router.href("inbox", null, selection) : null}
           focusOnLoad={focusReview}
           onfocused={() => (focusReview = false)}
           onchanged={changed}
@@ -249,7 +270,9 @@
   {:else if !narrow.current}
     <div class="pane" bind:this={paneEl}>
       {#if !stale && displayIds.length === 0}
-        {#if counts.all === 0 || filter === "awaiting_approval"}
+        {#if term || offset}
+          <EmptyState title="No runs in this view">Change the search or return to the newest results.</EmptyState>
+        {:else if counts.all === 0 || filter === "awaiting_approval"}
           <div class="waiting">
             <h2 class="display">Which page needs a second look?</h2>
             <p>Choose an article to check for outdated information. Review each proposed edit against its sources before you publish.</p>

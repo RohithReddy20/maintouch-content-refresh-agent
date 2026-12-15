@@ -6,7 +6,7 @@
  * a 10-line copy of `hunkFromRow`, and the new-link audit is read back from the drafting step's persisted output
  * (`linkAudit`, produced by `auditNewLinks`) instead of recomputing it over every crawled page.
  */
-import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import pLimit from "p-limit";
 import {
   applyHunks,
@@ -46,7 +46,7 @@ import { loadGscSummary } from "../../refresh/context.js";
 import { searchIsCurrent } from "../../gsc/windows.js";
 import { notFound } from "../errors.js";
 import { GATE_POLICY, liveEligibility, reviewWarnings, type ApprovalEligibility, type JudgeVerdict } from "../gate.js";
-import { cooldownStatus, iso, usd, windowTotal } from "../serialize.js";
+import { cooldownStatus, iso, likeEscape, usd, windowTotal } from "../serialize.js";
 import { requireWorkspace } from "./workspaces.js";
 
 type HunkRow = typeof refreshHunks.$inferSelect;
@@ -78,6 +78,7 @@ function verdictFor(judge: JudgeOutput | null | undefined, hunkIndex: number) {
 /* ------------------------------------------------------------------ */
 
 export interface RunListQuery {
+  q?: string;
   ids?: string[];
   state?: RunState[];
   trigger?: RunTrigger;
@@ -93,6 +94,11 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
   if (q.state?.length) conds.push(inArray(refreshRuns.state, q.state));
   if (q.trigger) conds.push(eq(refreshRuns.trigger, q.trigger));
   if (q.pageId) conds.push(eq(refreshRuns.pageId, q.pageId));
+  if (q.q) {
+    const pattern = `%${likeEscape(q.q)}%`;
+    conds.push(or(ilike(pages.title, pattern), ilike(pages.path, pattern))!);
+  }
+  const pageJoin = and(eq(pages.id, refreshRuns.pageId), eq(pages.workspaceId, workspaceId));
 
   const rows = await db
     .select({
@@ -118,7 +124,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
       total: sql<number>`count(*) over()::int`,
     })
     .from(refreshRuns)
-    .innerJoin(pages, eq(pages.id, refreshRuns.pageId))
+    .innerJoin(pages, pageJoin)
     .where(and(...conds))
     .orderBy(desc(refreshRuns.createdAt), asc(refreshRuns.id))
     .limit(q.limit)
@@ -246,7 +252,7 @@ export async function listRuns(db: Db, workspaceId: string, q: RunListQuery) {
     };
   });
   const total = await windowTotal(rows, q.offset, async () => {
-    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(refreshRuns).where(and(...conds));
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(refreshRuns).innerJoin(pages, pageJoin).where(and(...conds));
     return r?.n ?? 0;
   });
   return { items, total, limit: q.limit, offset: q.offset };
