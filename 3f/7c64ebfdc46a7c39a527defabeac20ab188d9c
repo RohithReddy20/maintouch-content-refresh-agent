@@ -1,0 +1,24 @@
+apps/web/src/views/onboarding/SetupStatus.svelte
+  s_cc3bddea1f9096::t_5ab43dcc9a11a3 88
+apps/web/src/views/onboarding/ImportReview.svelte
+  s_cc3bddea1f9096::t_5ab43dcc9a11a3 4-5,14-15,29-34,86,96-114,119,189-201
+  s_cc3bddea1f9096::t_f84ef2c6ee0481 87-88
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_840f0cfa0afaef 271-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f7c64ebfdc46a7c39a527defabeac20ab188d9c",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
