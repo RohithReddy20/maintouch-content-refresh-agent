@@ -1,16 +1,9 @@
 /** Rebuild a single offline review file. Only the article, source and proposed wording go to the reader. */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { frozen, read } from "./load.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const read = filename => readFileSync(join(import.meta.dirname, filename), "utf8");
-const hashes = new Map(read("SHA256SUMS").trim().split("\n").map(row => row.split("  ").reverse()));
-function frozen(filename) {
-  const data = read(filename);
-  assert.equal(createHash("sha256").update(data).digest("hex"), hashes.get(filename), filename + " changed");
-  return JSON.parse(data);
-}
 const cases = frozen("cases.json");
 const observations = frozen("observations.json");
 const text = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

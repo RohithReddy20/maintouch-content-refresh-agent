@@ -1,7 +1,7 @@
 <script lang="ts">
   import { wordDiff } from "$lib/diff";
 
-  let { quote, sentence }: { quote: string; sentence: string | null } = $props();
+  let { quote, sentence, oncompare }: { quote: string; sentence: string | null; oncompare?: () => void } = $props();
   let expanded = $state(false);
   const different = $derived(sentence !== null && quote.trim() !== sentence.trim());
   const parts = $derived(expanded && different && sentence ? wordDiff(quote, sentence, { maxEdits: 200 }) : []);
@@ -27,7 +27,10 @@
 </div>
 {#if different}
   <button type="button" aria-controls={uid} aria-expanded={expanded}
-    onclick={() => expanded = !expanded}>{expanded ? "Hide comparison" : "Compare wording"}</button>
+    onclick={() => {
+      expanded = !expanded;
+      if (expanded) oncompare?.();
+    }}>{expanded ? "Hide comparison" : "Compare wording"}</button>
 {/if}
 
 <style>

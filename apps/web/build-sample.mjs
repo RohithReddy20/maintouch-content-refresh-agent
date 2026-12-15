@@ -1,20 +1,8 @@
 /** A self-contained practice file. No server, provider, storage, remote fonts or workspace code. */
 import { mkdir, writeFile } from "node:fs/promises";
-import { build } from "vite";
+import { offlineBundle } from "./offline-bundle.mjs";
 
-const result = await build({
-  publicDir: false,
-  build: {
-    lib: { entry: "src/sample.ts", name: "Sample", formats: ["iife"] },
-    write: false,
-    cssCodeSplit: false,
-    sourcemap: false,
-  },
-});
-const chunks = (Array.isArray(result) ? result : [result]).flatMap(bundle => bundle.output);
-const scripts = chunks.filter(chunk => chunk.type === "chunk");
-const styles = chunks.filter(chunk => chunk.type === "asset" && chunk.fileName.endsWith(".css"));
-if (scripts.length !== 1 || !styles.length) throw new Error("Expected a single script and embedded styles.");
+const { css, js } = await offlineBundle("src/sample.ts", "Sample");
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -23,7 +11,7 @@ const html = `<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Sample review · Content Refresh</title>
 <style>
-${styles.map(chunk => chunk.source).join("\n")}
+${css}
 body { height: auto; padding: clamp(12px,6vh,72px) clamp(8px,4vw,48px); }
 main { max-width: 780px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-top: 2px solid var(--ink); border-radius: var(--r-2); box-shadow: var(--z-1); padding: clamp(12px,4vw,36px); }
 header { display: flex; align-items: center; gap: 12px; margin: 0 auto 16px; max-width: 780px; }
@@ -38,7 +26,7 @@ header svg { flex-shrink: 0; }
 <path fill="#f60" d="M7 7h5v5H7z"/><path fill="#cdd1d7" d="M14 0h5v5h-5zM0 14h5v5H0z"/></svg>
 <strong>Content Refresh</strong><span>Sample review</span></header>
 <main aria-label="Sample review"><noscript>Open this file in a browser with JavaScript enabled to try the review.</noscript></main>
-<script>${scripts[0].code.replace(/<\/script/gi, "<\\/script")}</script>
+<script>${js}</script>
 </body>
 </html>`;
 await mkdir("dist", { recursive: true });
