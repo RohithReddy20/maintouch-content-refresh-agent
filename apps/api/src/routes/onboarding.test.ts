@@ -74,6 +74,7 @@ const worker = testEngine(db, {
       const title = url.pathname === articlePath ? "Brewing guide" : url.pathname === "/" ? "North Pier Coffee" : url.pathname.slice(1);
 
       const html = `<html><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${sourceFact}</p>
+        <p><a href="#brew">How to brew</a></p><span id="brew-instructions"></span>
         <h2>Preparation</h2><p>${sourceSentence} Start with freshly roasted beans and store them in an airtight jar before brewing.</p></main></body></html>`;
       return new Response(html, { headers: { "content-type": "text/html" } });
     },
@@ -154,7 +155,9 @@ describe("website onboarding", () => {
     const preview = await json<Awaited<ReturnType<typeof import("../onboarding/preview.js").importPreview>>>(
       await app.request(`/api${path}/preview`));
     expect(preview.coverage).toMatchObject({ discovered: 7, stored: 7, omitted: 0, failed: 0 });
-    expect(preview.items.find(p => p.target)).toMatchObject({ path: articlePath, category: "editorial" });
+    expect(preview.items.find(p => p.target)).toMatchObject({ path: articlePath, category: "editorial",
+      jumpLinks: [{ current: "#brew", suggested: "#brew-instructions", label: "How to brew" }] });
+    expect(preview.items.filter(p => p.category !== "editorial").every(p => !p.jumpLinks)).toBe(true);
     expect(preview.items.find(p => p.path === "/pricing")?.category).toBe("locked");
     const sourceIds = [preview.items.find(p => p.path === "/")!.id];
     await json(await post(path, { sourceIds: [randomUUID()] }), 400);

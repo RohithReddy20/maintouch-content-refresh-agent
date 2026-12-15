@@ -5,6 +5,57 @@ import { countWords, decodeCfEmail, parsePage, renderPageMarkdown, slugify } fro
 
 const SITE = "https://maintouch.com";
 
+describe("same-page jump links", () => {
+  const parse = (body: string, head = "") =>
+    parsePage(`<head>${head}</head><body><main><article><h1>Book</h1>${body}</article></main></body>`, SITE + "/blog/book", SITE);
+  const checks = (body: string, head?: string) => parse(body, head).sections.flatMap(s => s.jumpLinks ?? []);
+
+  it("matches actual heading targets, including offset spans, without changing stored section keys or link counts", () => {
+    const page = parse(`<p><a href="#part-one">Start here</a> and <a href="#part-one">again</a>.</p>
+      <span id="part-one-setup:1"></span><h2>Setup</h2><p><a href="#next">Continue</a></p>
+      <h3 id="next_step">Step two</h3><p>Done</p>`);
+    expect(page.sections.map(s => s.anchor)).toEqual(["__intro", "setup", "next_step"]);
+    expect(page.sections[0]?.jumpLinks).toEqual([{ label: "Start here", current: "#part-one", suggested: "#part-one-setup:1" }]);
+    expect(page.sections[1]?.jumpLinks).toEqual([{ label: "Continue", current: "#next", suggested: "#next_step" }]);
+    expect(page.internalLinks).toEqual([]);
+    expect(page.markdown).toContain("[Start here](#part-one)");
+    expect(page.contentHash).toBe(sha256Hex(page.markdown));
+  });
+
+  it("respects exact targets anywhere in the document, including removed widgets and named anchors", () => {
+    for (const target of ['<aside id="topic"></aside>', '<a name="topic"></a>', '<div id="topic"></div>']) {
+      expect(checks(`<p><a href="#topic">Read</a></p>${target}<h2 id="topic-summary">Notes</h2>`)).toEqual([]);
+    }
+  });
+
+  it("skips ambiguous, duplicate, generated, unrelated and non-heading targets", () => {
+    for (const target of [
+      '<h2 id="topic-left">One</h2><h2 id="topic-right">Two</h2>',
+      '<h2 id="topic-left">One</h2><div id="topic-left"></div>',
+      '<h2 id="topicology">Notes</h2>', '<h2>Topic summary</h2>', '<p id="topic-summary">Notes</p>',
+      '<h2 id="topic-related">Related posts</h2>',
+    ]) expect(checks(`<p><a href="#topic">Read</a></p>${target}`)).toEqual([]);
+    expect(checks('<a href="#radix-1">Read</a><h2 id="radix-1-abc">Notes</h2>')).toEqual([]);
+  });
+
+  it("ignores UI actions, fragment directives, other bases, code and discarded links", () => {
+    const link = '<a href="#topic">Read</a>';
+    const end = '<h2 id="topic-summary">Notes</h2>';
+    expect(checks(link + end, '<base href="/other/">')).toEqual([]);
+    for (const href of ["#", "#top", "#TOP", "#/topic", "#!topic", "#:~:text=topic", "#to%70ic", "/other#topic"]) {
+      expect(checks(`<a href="${href}">Read</a><h2 id="${href.slice(1)}-intro">Notes</h2>`)).toEqual([]);
+    }
+    expect(checks(`<nav>${link}</nav><pre>${link}</pre><a href="#topic" role="button">Show</a>
+      <a onclick="openPanel()" href="#topic">Show</a>${end}<h2>Related posts</h2>${link}`)).toEqual([]);
+  });
+
+  it("bounds results per page, even across multiple sections", () => {
+    const body = Array.from({ length: 12 }, (_, i) =>
+      `<h2 id="step${i}-next">Step ${i}</h2><a href="#step${i}">Details</a>`).join("");
+    expect(checks(body)).toHaveLength(8);
+  });
+});
+
 /** Mimics the real maintouch.com blog template (Svelte SSR comments, sticky header, article .prose, TOC aside, CTA, related posts, footer). */
 const BLOG_HTML = `<!doctype html><html><head>
 <meta charset="utf-8">

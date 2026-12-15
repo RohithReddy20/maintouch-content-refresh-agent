@@ -1,10 +1,10 @@
 import { desc, and, eq, sql } from "drizzle-orm";
-import { normalizeUrl } from "@maintouch/shared";
+import { normalizeUrl, type JumpLink } from "@maintouch/shared";
 import { notFound } from "../api/errors.js";
 import { selectBrandSourcePages } from "../brand/extract.js";
 import { brandProfiles, pages, workspaces } from "../db/schema.js";
 import { isEditorialDetail } from "../prioritize/prioritize.js";
-import { hasEditableContent } from "../refresh/context.js";
+import { hasEditableContent, lockedAnchorsFor } from "../refresh/context.js";
 import type { DbExecutor } from "../refresh/state-machine.js";
 
 export const MAX_SOURCES = 8;
@@ -30,7 +30,15 @@ export async function importPreview(db: DbExecutor, ws: string) {
     const category = stale ? "older" : !readable ? "empty" :
       p.locked || brand?.profile.lockedPages.includes(p.path) || !hasEditableContent(p, brand?.profile ?? null)
         ? "locked" : isEditorialDetail(p) ? "editorial" : "manual";
+    const jumpLinks: JumpLink[] = [];
+    if (category === "editorial") {
+      const locked = new Set(lockedAnchorsFor(p, brand?.profile ?? null));
+      for (const section of p.sections) {
+        if (section.jumpLinks && !locked.has(section.anchor)) jumpLinks.push(...section.jumpLinks);
+      }
+    }
     return { id: p.id, path: p.path, url: p.url, pageType: p.pageType, title: p.title, wordCount: p.wordCount,
+      ...(jumpLinks.length ? { jumpLinks } : {}),
       excerpt: p.excerpt, category, target: p.url === target, canSource: readable && !stale };
   });
   const sources = selectBrandSourcePages(items.filter(p => p.canSource), MAX_SOURCES).map(p => p.id);

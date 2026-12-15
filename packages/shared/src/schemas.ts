@@ -149,6 +149,14 @@ export type DraftInputs = z.infer<typeof DraftInputsSchema>;
 /* Pages                                                               */
 /* ------------------------------------------------------------------ */
 
+/** Advisory from the source HTML. Never part of the editable Markdown or a section key. */
+const JumpLinkSchema = z.object({
+  label: z.string().min(1).max(120),
+  current: z.string().regex(/^#[a-zA-Z0-9][\w.:-]{2,159}$/),
+  suggested: z.string().regex(/^#[a-zA-Z0-9][\w.:-]{2,159}$/),
+});
+export type JumpLink = z.infer<typeof JumpLinkSchema>;
+
 export const PageSectionSchema = z.object({
   /** Heading text as rendered (empty string for the intro section). */
   heading: z.string(),
@@ -159,6 +167,7 @@ export const PageSectionSchema = z.object({
   order: z.number().int().min(0),
   /** Section body as Markdown (excluding the heading line itself). */
   markdown: z.string(),
+  jumpLinks: z.array(JumpLinkSchema).max(8).optional(),
 });
 export type PageSection = z.infer<typeof PageSectionSchema>;
 
