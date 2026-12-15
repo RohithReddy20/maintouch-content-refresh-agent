@@ -1,0 +1,46 @@
+apps/web/e2e/first-use.journey.ts
+  s_cc3bddea1f9096::t_3b65f27439a5c7 68-70,73-75,87-88
+apps/web/src/lib/ui/DailyRequests.svelte
+  s_cc3bddea1f9096::t_1a40d292bc2270 1-52
+apps/web/src/views/runs/ManualTriggers.svelte
+  s_cc3bddea1f9096::t_4446ef5b95d906 8-9,79,109,369,376
+apps/web/src/views/runs/CostLedger.svelte
+  s_cc3bddea1f9096::t_d91879972caea6 55-58,111
+apps/web/src/views/inbox/NewRefresh.svelte
+  s_cc3bddea1f9096::t_4446ef5b95d906 10-11,40-41,95
+apps/web/src/views/runs/CallLimit.svelte
+  s_cc3bddea1f9096::t_3b65f27439a5c7 12,15-20,52-55,60-61
+  s_cc3bddea1f9096::t_d91879972caea6 46-47
+apps/web/src/views/evals/RunEvalsSection.svelte
+  s_cc3bddea1f9096::t_4446ef5b95d906 8-9,29,66,142,193,199
+apps/web/src/views/aeo/ProbeControl.svelte
+  s_cc3bddea1f9096::t_b71403d8f41364 10-11,31,38-54,114,119,122,208,212-215,218,220-221
+apps/web/src/lib/daily-requests.svelte.ts
+  s_cc3bddea1f9096::t_1a40d292bc2270 1-11,19-36,38-39
+  s_cc3bddea1f9096::t_4446ef5b95d906 12-18,37
+apps/web/src/views/onboarding/ImportReview.svelte
+  s_cc3bddea1f9096::t_3b65f27439a5c7 39,41
+  s_cc3bddea1f9096::t_69741961a084cc 17,46,49
+  s_cc3bddea1f9096::t_d91879972caea6 44-45,47,135
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_3b65f27439a5c7 37,67,487,489-491,535,537-538
+  s_cc3bddea1f9096::t_da2cf9a8ec8668 437-474
+README.md
+  s_cc3bddea1f9096::t_d91879972caea6 117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9881d7ba9f9537364e69e9a20531c97d8cb3abef",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
