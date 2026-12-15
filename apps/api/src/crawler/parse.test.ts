@@ -219,6 +219,23 @@ describe("Cloudflare email obfuscation", () => {
   });
 });
 
+describe("article metadata", () => {
+  const parse = (markup: string) => parsePage(
+    `<html><body><main><article><h1>Growing mint</h1><div>${markup}</div><p>Water well.</p></article></main></body></html>`,
+    SITE + "/blog/mint", SITE,
+  ).markdown;
+  const dot = '<span class="dot" aria-hidden="true"></span>';
+  const date = '<time datetime="2026-05-03">May 3, 2026</time>';
+  it("preserves word boundaries around a date with empty visual separators", () => {
+    expect(parse(`<span>A. Walker</span>${dot}${date}${dot}<span>4 min read</span>`))
+      .toContain("A. Walker May 3, 2026 4 min read");
+  });
+  it("keeps inline punctuation, adjacent words, linked text and code intact", () => {
+    const body = `<span>Mid</span>${dot}<span>day</span> <em>today</em>! ${date}${dot}<span>, noon</span>. <a href="/a">Root</a>-bound. <code>v${dot}${date}</code>`;
+    expect(parse(body)).toContain("Midday *today*! May 3, 2026, noon. [Root](/a)-bound. `vMay 3, 2026`");
+  });
+});
+
 describe("arbitrary website routes", () => {
   const article = (head: string) => `<html><head>${head}</head><body><main><h1>Brewing coffee</h1><p>Read our <a href="filters">filter guide</a>.</p></main></body></html>`;
 

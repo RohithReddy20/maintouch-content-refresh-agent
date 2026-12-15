@@ -384,6 +384,16 @@ export function parsePage(html: string, url: string, siteOrigin: string, content
 
   /* ---- strip chrome ---- */
   root.find("*").addBack().contents().filter((_, n) => n.type === "comment").remove();
+  // Byline dots drawn entirely with CSS disappear in Markdown. Retain just a
+  // space when an empty separator beside a date would join letters or numbers.
+  root.find('span[aria-hidden="true"]:empty').each((_, el) => {
+    const dot = $(el);
+    if (el.prev?.type !== "tag" || el.next?.type !== "tag" || dot.closest("code, pre, a").length) return;
+    const left = dot.prev();
+    const right = dot.next();
+    if (!left.is("time[datetime]") && !right.is("time[datetime]")) return;
+    if (/[\p{L}\p{N}]$/u.test(left.text()) && /^[\p{L}\p{N}]/u.test(right.text())) dot.replaceWith(" ");
+  });
   // Cloudflare email obfuscation re-keys the "[email protected]" placeholder on every response (content-hash
   // churn, junk /cdn-cgi internal links); restore the address the browser displays as a mailto: link.
   root.find("[data-cfemail]").each((_, el) => {
