@@ -1,0 +1,21 @@
+README.md
+  s_cc3bddea1f9096::t_9727ebdc83b784 62,138
+docs/editorial-pilot.md
+  s_cc3bddea1f9096::t_9727ebdc83b784 7-11,13-15,19-20,48,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04ff5cdede06d7519ea492c5680e60364ce50c40",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
