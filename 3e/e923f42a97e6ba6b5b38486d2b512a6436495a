@@ -1,0 +1,42 @@
+apps/web/src/lib/ui/Modal.svelte
+  s_cc3bddea1f9096::t_0ff2d7830986bd 10,19-20,54
+apps/web/src/views/inbox/ExceptionModal.svelte
+  s_cc3bddea1f9096::t_c64bc9b19090a6 7,18,39,69
+apps/web/src/lib/shell/WebsiteSettings.svelte
+  s_cc3bddea1f9096::t_0ff2d7830986bd 57-69,112,122-123,223
+apps/web/src/views/inbox/RejectRunModal.svelte
+  s_cc3bddea1f9096::t_c64bc9b19090a6 11,27,62,81,88,101
+apps/web/src/lib/router.test.ts
+  s_cc3bddea1f9096::t_c4ff34f6e75ffd 2,5-21
+apps/web/src/views/inbox/review-dialog.svelte.ts
+  s_cc3bddea1f9096::t_c64bc9b19090a6 1-11
+apps/web/src/lib/router.svelte.ts
+  s_cc3bddea1f9096::t_d664c5207658f7 47-59,65-67,71-114,135-136,140-146,150
+apps/web/src/views/inbox/ReviewFileModal.svelte
+  s_cc3bddea1f9096::t_c64bc9b19090a6 7,23,65,76
+README.md
+  s_cc3bddea1f9096::t_1e0e6ed8836a44 50-51
+apps/web/src/views/inbox/InboxView.svelte
+  s_cc3bddea1f9096::t_d664c5207658f7 92,205
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_41563f519f0212 722-723,745-817,820,831
+  s_cc3bddea1f9096::t_c64bc9b19090a6 964-965,967-973
+apps/web/src/views/inbox/HunkCard.svelte
+  s_cc3bddea1f9096::t_0ff2d7830986bd 127,129-133,261,294,442,580,587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ee923f42a97e6ba6b5b38486d2b512a6436495a",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
