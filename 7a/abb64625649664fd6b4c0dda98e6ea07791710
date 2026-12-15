@@ -1,0 +1,38 @@
+apps/web/src/views/runs/CostLedger.svelte
+  s_cc3bddea1f9096::t_7e625ff963382c 3,74,76,98-100
+  s_cc3bddea1f9096::t_9f9142280c99e0 101
+apps/api/src/routes/signals.test.ts
+  s_cc3bddea1f9096::t_daa6e0d9a39528 6,135,141-153
+  s_cc3bddea1f9096::t_27551db51a1009 154-155
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_1866958c5f9515 30,69,1214
+  s_cc3bddea1f9096::t_178d893c1815f6 1211-1213,1215-1282
+apps/web/src/views/runs/rates.ts
+  s_cc3bddea1f9096::t_0f941d160b0f71 1-47
+apps/api/src/api/queries/costs.ts
+  s_cc3bddea1f9096::t_daa6e0d9a39528 23-24,47
+apps/web/src/views/runs/rates.test.ts
+  s_cc3bddea1f9096::t_0f941d160b0f71 1-30
+README.md
+  s_cc3bddea1f9096::t_cb2cee742f9246 122-123
+apps/web/src/views/runs/RateCalculator.svelte
+  s_cc3bddea1f9096::t_49896e2c451487 1-94
+apps/web/src/lib/api/types/signals.ts
+  s_cc3bddea1f9096::t_daa6e0d9a39528 265-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7aabb64625649664fd6b4c0dda98e6ea07791710",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
