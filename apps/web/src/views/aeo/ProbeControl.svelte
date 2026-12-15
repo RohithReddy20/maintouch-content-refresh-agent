@@ -7,6 +7,8 @@
   import Button from "$lib/ui/Button.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import Loading from "$lib/ui/Loading.svelte";
+  import { dailyRequests } from "$lib/daily-requests.svelte";
+  import DailyRequests from "$lib/ui/DailyRequests.svelte";
 
   let { ws, displayedBatch, onresults }: { ws: string; displayedBatch: string | null; onresults: (batchId: string) => void } = $props();
   const hasBatch = $derived(!!displayedBatch);
@@ -26,13 +28,30 @@
   let timer: ReturnType<typeof setTimeout>;
   let disposed = false;
   let version = 0;
-  let pendingSubmission: { intent: string; requestId: string } | null = null;
+  let pendingSubmission = $state.raw<{ intent: string; requestId: string } | null>(null);
 
   const active = $derived(job?.status === "running" || job?.status === "queued");
   const plan = $derived(job?.nextPlan ?? { promptCount: job?.promptCount ?? 0, engineCount: job?.engineCount ?? 0, generatePrompts: true });
   const planned = $derived(plan.promptCount * plan.engineCount * samples);
   const remaining = $derived(job ? Math.max(0, job.total - job.ok) : 0);
   const canRetry = $derived(!!job?.batchId && (job.status === "partial" || job.status === "failed") && remaining > 0);
+  const usage = dailyRequests(() => ws, () => expanded && !!job && !active && !busy);
+  const minimum = $derived(planned + Number(plan.generatePrompts));
+
+  // A lost response may have spent the last slot already. Permit that exact
+  // request ID to retrieve its result even when a new submission would be blocked.
+  function submission(retry: boolean) {
+    const body = retry && job?.batchId ? { retryBatchId: job.batchId } : { runsPerPrompt: samples, questionIds: job?.nextPlan?.questions?.map(q => q.id) };
+    const intent = JSON.stringify(body);
+    const storageKey = `content-refresh:pending-probe:${ws}:${intent}`;
+    let previous = pendingSubmission?.intent === intent ? pendingSubmission.requestId : null;
+    try { previous ??= sessionStorage.getItem(storageKey); } catch { /* Storage is optional. */ }
+    return { body, intent, storageKey, previous };
+  }
+  const fresh = $derived(submission(false));
+  const retrying = $derived(submission(true));
+  const blockNew = $derived(planned === 0 || editing || (!fresh.previous && usage.blocked(minimum)));
+  const blockRetry = $derived(!canRetry || editing || (!retrying.previous && usage.blocked()));
 
   function update(next: AeoProbeJob) {
     if (disposed) return;
@@ -92,19 +111,15 @@
   }
 
   async function start(retry: boolean) {
-    if (busy || active || !job) return;
+    if (busy || active || !job || (retry ? blockRetry : blockNew)) return;
     ++version;
     clearTimeout(timer);
     busy = true;
     error = null;
-    const body = retry && job.batchId ? { retryBatchId: job.batchId } : { runsPerPrompt: samples, questionIds: job.nextPlan?.questions?.map(q => q.id) };
+    const { body, intent, storageKey, previous } = retry ? retrying : fresh;
     saved = false;
-    const intent = JSON.stringify(body);
-    const storageKey = `content-refresh:pending-probe:${ws}:${intent}`;
     // Keep the key through a lost response or reload so repeating the same submission cannot queue it twice.
-    let requestId = pendingSubmission?.intent === intent ? pendingSubmission.requestId : null;
-    try { requestId ??= sessionStorage.getItem(storageKey); } catch { /* Storage is optional. */ }
-    requestId ??= newRequestId();
+    const requestId = previous ?? newRequestId();
     pendingSubmission = { intent, requestId };
     try { sessionStorage.setItem(storageKey, requestId); } catch { /* In-memory retry still works. */ }
     const clearSubmission = () => {
@@ -190,16 +205,20 @@
           </select>
         </div>
         <p class="cost"><strong>{plural(planned, "answer request")}</strong> for {plural(plan.promptCount, "audience question")} across
-          {plural(plan.engineCount, "engine")}. {plan.generatePrompts ? "Generating questions may require extra calls. " : ""}CLI runs use the CLI’s configured account. API credentials can incur charges.</p>
+          {plural(plan.engineCount, "engine")}. {plan.generatePrompts ? `Generating questions takes another request. Plan for at least ${minimum} in total. ` : ""}CLI runs use the CLI’s configured account. API credentials can incur charges.</p>
         <p class="cost">This checks mentions without browsing. {samples === 1 ? "Single samples are exploratory and stay out of automatic ranking." : "Ranking requires consistent models and repeated answers."}
           {#if canRetry}Retrying uses the original questions and sample count.{/if}
         </p>
+        <DailyRequests {usage} {minimum} retry={canRetry ? remaining : 0} />
+        {#if !busy && (fresh.previous || (canRetry && retrying.previous))}
+          <p class="cost">The last submission was not confirmed. Retrying the same request checks for an existing job before starting work.</p>
+        {/if}
         <div class="actions">
           {#if canRetry}
-            <Button busy={busy} disabled={editing} variant="primary" onclick={() => start(true)}>Retry {plural(remaining, "missing answer")}</Button>
+            <Button busy={busy} disabled={blockRetry} variant="primary" onclick={() => start(true)}>Retry {plural(remaining, "missing answer")}</Button>
           {/if}
-          <Button busy={busy} disabled={planned === 0 || editing} variant={canRetry || hasBatch ? "secondary" : "primary"} onclick={() => start(false)} data-testid="aeo-probe-start">
-            {hasBatch || canRetry ? "Start a new probe" : "Run visibility check"}
+          <Button busy={busy} disabled={blockNew} variant={canRetry || hasBatch ? "secondary" : "primary"} onclick={() => start(false)} data-testid="aeo-probe-start">
+            {fresh.previous && !busy ? "Retry same request" : hasBatch || canRetry ? "Start a new probe" : "Run visibility check"}
           </Button>
         </div>
       {/if}

@@ -9,7 +9,14 @@
   let busy = $state(false);
   let error = $state("");
   let saved = $state(false);
+  let checking = $state(false);
   let paused = $derived(current.limit !== null && current.used >= current.limit);
+
+  async function check() {
+    if (busy || checking || editing) return;
+    checking = true;
+    try { await reload(); } finally { checking = false; }
+  }
 
   function edit() {
     expected = current.limit;
@@ -36,16 +43,22 @@
   }
 </script>
 
+<svelte:window onfocus={check} />
+
 <section class="limit" data-testid="daily-limit" aria-label="Daily model request limit">
   <div class="line">
     <h3>Daily model requests</h3>
     {#if !editing}
-      <Button size="sm" onclick={edit} disabled={busy}>{current.limit === null ? "Set limit" : "Change limit"}</Button>
+      <div class="buttons">
+        <Button size="sm" variant="ghost" onclick={check} disabled={busy} busy={checking}>Recheck usage</Button>
+        <Button size="sm" onclick={edit} disabled={busy || checking}>{current.limit === null ? "Set limit" : "Change limit"}</Button>
+      </div>
     {/if}
   </div>
   <p class:paused>
     <strong class="num">{int(current.used)}{current.limit === null ? " used · No limit" : ` of ${int(current.limit)} used`}</strong>
-    {#if paused} · {current.limit === 0 ? "Paused until changed" : "Limit reached"}{/if}
+    {#if paused} · {current.limit === 0 ? "Paused until changed" : "Limit reached"}
+    {:else if current.limit !== null} · {int(current.limit - current.used)} left{/if}
   </p>
   <p class="note">Site requests for {current.day}, counted since tracking was enabled. Resets at 00:00 UTC. Failed attempts, repairs and fallbacks count separately, even when grouped in the ledger.</p>
   {#if editing}

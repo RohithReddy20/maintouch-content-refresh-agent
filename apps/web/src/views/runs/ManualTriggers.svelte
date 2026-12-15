@@ -5,6 +5,8 @@
   import { resource } from "$lib/resource.svelte";
   import { workspace } from "$lib/workspace.svelte";
   import { router } from "$lib/router.svelte";
+  import { dailyRequests } from "$lib/daily-requests.svelte";
+  import DailyRequests from "$lib/ui/DailyRequests.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
   import { avgRunCost, guardFeedback, parsePageTarget, parseUrlList, triggerMove, usd2, type GuardFeedback, type Tone } from "./console";
@@ -74,6 +76,7 @@
 
   const avg = $derived(avgRunCost(c.runCosts.data?.groups));
   const runsToStart = $derived(refreshMode === "top" ? topCount : 1);
+  const usage = dailyRequests(() => c.ws, () => !refreshBusy && (!!router.query.action || (!router.query.run && router.query.section === "manual")));
 
   // Dry run: which pages the prioritizer would pick right now (read-only, spends nothing).
   const preview = resource((signal) => getPriorities(c.ws, { limit: topCount }, signal));
@@ -103,7 +106,7 @@
 
   async function submitRefresh(e: SubmitEvent) {
     e.preventDefault();
-    if (queueOffline || modelUnavailable || refreshBusy || unavailableTarget) return;
+    if (queueOffline || modelUnavailable || refreshBusy || unavailableTarget || usage.blocked()) return;
     refreshError = null;
     refreshResult = null;
     let body: Parameters<typeof startRefresh>[1];
@@ -363,13 +366,14 @@
         </li>
         <li>You review proposed edits before publishing.</li>
       </ul>
+      <DailyRequests {usage} refresh expected={runsToStart} />
 
       <div class="go">
         <Button
           type="submit"
           variant={move === "refresh" ? "primary" : "secondary"}
           busy={refreshBusy}
-          disabled={queueOffline || modelUnavailable || unavailableTarget}
+          disabled={queueOffline || modelUnavailable || unavailableTarget || usage.blocked()}
           data-testid="refresh-start"
         >
           {runsToStart > 1 ? `Refresh ${runsToStart} pages` : "Refresh 1 page"}

@@ -7,6 +7,8 @@
   import { workspace } from "$lib/workspace.svelte";
   import { reasonText, suggestedCheck } from "../aeo/priority";
   import ModelReadiness from "../onboarding/ModelReadiness.svelte";
+  import { dailyRequests } from "$lib/daily-requests.svelte";
+  import DailyRequests from "$lib/ui/DailyRequests.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Loading from "$lib/ui/Loading.svelte";
@@ -35,7 +37,8 @@
   const activeRun = $derived(page.data?.runs.find(run => !TERMINAL_RUN_STATES.includes(run.state)));
   const ready = $derived(page.data?.page.id === selected && !page.loading && !page.error);
   let overrideCooldown = $state(false);
-  const unavailable = $derived(queueBlocked || !ready || !!activeRun || page.data?.locks.locked || (page.data?.cooldown.inCooldown && !overrideCooldown));
+  const usage = dailyRequests(() => site.id, () => !!selected && !busy);
+  const unavailable = $derived(queueBlocked || usage.blocked() || !ready || !!activeRun || page.data?.locks.locked || (page.data?.cooldown.inCooldown && !overrideCooldown));
   $effect(() => {
     if (initial === "pick") void shortlist.load();
   });
@@ -89,6 +92,7 @@
   <div class="picker">
     {#if selected}
       <ModelReadiness purpose="refresh" bind:blocked={queueBlocked} />
+      <DailyRequests {usage} refresh />
       {#if page.error}
         <ErrorNotice error={page.error} retry={page.load} />
       {:else if ready && page.data}

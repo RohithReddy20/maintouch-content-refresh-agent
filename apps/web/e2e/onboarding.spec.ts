@@ -34,6 +34,7 @@ async function mockSites(page: Page, initialCount: number) {
     sitemaps: {} as Record<string, string>,
     probes: [] as { runsPerPrompt?: number; retryBatchId?: string; requestId: string }[],
     failNextProbeResponse: false,
+    usage: { day: "2026-12-11", used: 0, limit: null as number | null },
     resultBatches: [] as string[],
     probe: { workspaceId: FIRST, status: "idle", jobId: null, batchId: null, runsPerPrompt: 1, promptCount: 5,
       engineCount: 2, total: 10, ok: 0, errors: 0, error: null,
@@ -63,6 +64,7 @@ async function mockSites(page: Page, initialCount: number) {
     const site = state.sites.find((candidate) => path.startsWith(`/workspaces/${candidate.id}`));
     if (!site) return route.fulfill({ status: 404, body: "Unknown website" });
     const resource = path.slice(`/workspaces/${site.id}`.length);
+    if (resource === "/costs/limit" && method === "GET") return route.fulfill({ json: state.usage });
     const status = site.id === SECOND ? "pending" : state.status;
     const info = setupResult(site.id, status);
     if (resource === "/settings" && method === "PATCH") {
@@ -432,6 +434,44 @@ test("owner questions can be reviewed and saved before spending quota", async ({
   expect(state.probes).toEqual([{ questionIds: ["0", "1"], runsPerPrompt: 1, requestId: expect.any(String) }]);
 });
 
+test("a preview accounts for question generation and drops stale counts after a failed read", async ({ page, guard }, testInfo) => {
+  const state = await mockSites(page, 1);
+  state.usage = { ...state.usage, limit: 15, used: 5 };
+  await page.goto("/#/aeo?ws=" + FIRST);
+  const control = page.getByTestId("aeo-probe-control");
+  const usage = control.getByTestId("daily-requests");
+  const check = usage.getByRole("button", { name: "Recheck usage" });
+  const start = control.getByTestId("aeo-probe-start");
+  await expect(usage).toContainText("10 of 15 requests left");
+  await expect(usage).toContainText("at least 11 requests");
+  await expect(start).toBeDisabled();
+  state.usage.limit = 16;
+  await check.press("Enter");
+  await expect(start).toBeEnabled();
+  await control.getByLabel("Samples per question per engine").selectOption("2");
+  await expect(usage).toContainText("at least 21 requests");
+  await expect(start).toBeDisabled();
+  for (const width of [1360, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await usage.screenshot({ path: testInfo.outputPath("usage-" + width + ".png") });
+    expect(await usage.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  guard.expectApiError({ method: "GET", status: 503, url: /costs\/limit$/, reason: "Counter unavailable" });
+  await page.route("**/costs/limit", route => route.fulfill({ status: 503, body: "Busy" }), { times: 1 });
+  await check.click();
+  await expect(usage).toContainText("Daily usage unavailable");
+  await expect(usage).not.toContainText(/requests left|No site limit/);
+  state.usage.limit = 0;
+  await check.click();
+  await expect(usage).toContainText("Model requests paused");
+  await expect(start).toBeDisabled();
+  state.usage.limit = null;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(usage).toContainText("5 used · No site limit");
+  await expect(start).toBeEnabled();
+  expect(state.probes).toEqual([]);
+});
+
 test("probe cost, partial results and retries stay scoped to the selected website", async ({ page }) => {
   const state = await mockSites(page, 1);
   await page.goto(`/#/aeo?ws=${FIRST}`);
@@ -444,7 +484,11 @@ test("probe cost, partial results and retries stay scoped to the selected websit
   expect(state.probes).toEqual([{ runsPerPrompt: 2, requestId: expect.any(String) }]);
 
   state.probe = { ...state.probe, status: "partial", ok: 17, errors: 3 };
+  state.usage = { ...state.usage, used: 19, limit: 20 };
   await expect(control.getByRole("status")).toContainText("Some answers are missing");
+  await expect(control.getByTestId("daily-requests")).toContainText("1 of 20 requests left");
+  await expect(control).toContainText("Retrying all missing answers");
+  await expect(control.getByTestId("aeo-probe-start")).toBeDisabled();
   await control.getByRole("button", { name: "Retry 3 missing answers" }).click();
   await expect(control.getByRole("status")).toContainText("Probe queued");
   expect(state.probes).toEqual([{ runsPerPrompt: 2, requestId: expect.any(String) }, { retryBatchId: BATCH, requestId: expect.any(String) }]);
@@ -488,7 +532,10 @@ test("repeating a probe after an uncertain response uses its original request ID
   const start = page.getByTestId("aeo-probe-start");
   await start.click();
   await expect(page.getByRole("alert")).toContainText("Worker response unavailable");
+  state.usage = { ...state.usage, used: 11, limit: 11 };
   await page.reload();
+  await expect(page.getByTestId("daily-requests")).toContainText("0 of 11 requests left");
+  await expect(start).toHaveText("Retry same request");
   await start.click();
   await expect(page.getByTestId("aeo-probe-status")).toContainText("Probe queued");
   expect(state.probes).toHaveLength(2);

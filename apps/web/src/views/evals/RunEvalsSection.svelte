@@ -5,6 +5,8 @@
   import { toast } from "$lib/toast.svelte";
   import Badge from "$lib/ui/Badge.svelte";
   import Button from "$lib/ui/Button.svelte";
+  import { dailyRequests } from "$lib/daily-requests.svelte";
+  import DailyRequests from "$lib/ui/DailyRequests.svelte";
   import ErrorNotice from "$lib/ui/ErrorNotice.svelte";
   import PixelStrip from "$lib/ui/PixelStrip.svelte";
   import { DETERMINISTIC_SUITES, judgeEstimate, passSummary, SUITE_INFO, SUITE_ORDER, suiteLabel, suiteLines } from "./evals";
@@ -24,6 +26,7 @@
   });
   let confirming = $state(false);
   let running = $state(false);
+  const usage = dailyRequests(() => data.ws, () => selected.judge && !running);
   let result = $state<EvalSuiteRunResult | null>(null);
   let runError = $state<unknown>(null);
   let confirmBox = $state<HTMLElement | null>(null);
@@ -60,6 +63,7 @@
   }
 
   async function run(judge: boolean) {
+    if (judge && usage.blocked()) return;
     confirming = false;
     running = true;
     runError = null;
@@ -135,6 +139,7 @@
     </div>
 
     {#if selected.judge}
+      <DailyRequests {usage} expected={estimate.maxCalls} />
       <div class="cost" data-testid="judge-cost-warning" role="note" aria-labelledby="judge-cost-title">
         <p id="judge-cost-title" class="cost-title">The judge uses your configured model provider.</p>
         <p>
@@ -185,13 +190,13 @@
           It cannot be cancelled once started.
         </p>
         <div class="actions">
-          <Button variant="danger" data-testid="judge-confirm" onclick={() => run(true)}>Run {plural(chosen.length, "suite")} with the judge</Button>
+          <Button variant="danger" disabled={usage.blocked()} data-testid="judge-confirm" onclick={() => run(true)}>Run {plural(chosen.length, "suite")} with the judge</Button>
           <Button variant="ghost" data-testid="judge-cancel" onclick={() => (confirming = false)}>Cancel</Button>
         </div>
       </div>
     {:else}
       <div class="actions">
-        <Button type="submit" variant="primary" busy={running} disabled={chosen.length === 0} data-testid="eval-run-start">
+        <Button type="submit" variant="primary" busy={running} disabled={chosen.length === 0 || (selected.judge && usage.blocked())} data-testid="eval-run-start">
           {running ? `Running ${plural(chosen.length, "suite")}…` : selected.judge ? `Review usage and run ${plural(chosen.length, "suite")}` : runLabel}
         </Button>
         <span class="status" aria-live="polite">

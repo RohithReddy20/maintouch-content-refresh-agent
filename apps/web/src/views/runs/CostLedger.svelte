@@ -52,7 +52,10 @@
     <p class="r-sub">This website’s model usage includes setup, visibility checks and refreshes. Check your provider account for charges and remaining subscription usage.</p>
   </header>
 
-  {#if c.costs.data?.callLimit}
+  {#if c.costs.error && totals}
+    <p class="r-note">The totals below are from the last successful check. Current daily usage is unavailable.</p>
+    <ErrorNotice error={c.costs.error} retry={c.costs.load} />
+  {:else if c.costs.data?.callLimit}
     <CallLimit ws={c.ws} reload={c.costs.load} current={c.costs.data.callLimit} />
   {/if}
   {#if c.costs.error && !totals}
@@ -105,7 +108,7 @@
         />
       </div>
       {#if c.costs.error && !data}
-        <div class="pad"><ErrorNotice error={c.costs.error} retry={c.costs.load} /></div>
+        <p class="pad">This grouping is unavailable.</p>
       {:else if !data}
         <div class="pad"><Loading label="Loading this grouping" /></div>
       {:else}

@@ -14,6 +14,7 @@
     ws: string; sitemapUrl: string; initial?: string[]; ready: boolean; busy: boolean; submit: (ids?: string[], sitemap?: string) => Promise<void>;
   } = $props();
   const report = resource(signal => getImportPreview(ws, signal));
+  let disposed = false;
   const labels = { editorial: "Article or guide", manual: "Manual selection", locked: "Protected", empty: "No text", older: "Older import" };
   type Page = ImportPreview["items"][number];
   const editable = (p: Page) => p.category === "editorial" || p.category === "manual";
@@ -35,12 +36,17 @@
     chosen = chosen.includes(id) ? chosen.filter(i => i !== id) : [...chosen, id];
   }
   async function load() {
+    const prior = report.data ? chosen : initial;
     await report.load();
-    if (report.data) chosen = (initial ?? report.data.sources).filter(id => report.data!.items.some(p => p.id === id && p.canSource));
+    if (report.data) chosen = (prior ?? report.data.sources).filter(id => report.data!.items.some(p => p.id === id && p.canSource));
     libraryOpen = chosen.length === 0;
   }
+  async function buildProfile() {
+    await submit([...chosen]);
+    if (!disposed && !ready) await report.load();
+  }
   function draft(id = "pick") { router.go("inbox", null, { ws, draft: id }); }
-  onMount(() => { void load(); return () => report.abort(); });
+  onMount(() => { void load(); return () => { disposed = true; report.abort(); }; });
 </script>
 
 {#if report.error}
@@ -126,7 +132,7 @@
           {#if overLimit && chosen.length}<p role="status">This selection needs at least {chosen.length + 1} requests. Adjust the limit or choose fewer sources.</p>{/if}
         {/if}
         <div class="actions">
-          <Button variant="primary" {busy} disabled={blocked || overLimit || !chosen.length || chosen.length > 8} onclick={() => submit([...chosen])}>Build brand profile</Button>
+          <Button variant="primary" {busy} disabled={report.loading || blocked || overLimit || !chosen.length || chosen.length > 8} onclick={buildProfile}>Build brand profile</Button>
 
         </div>
       </div>

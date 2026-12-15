@@ -65,11 +65,14 @@ test("a new site reaches a reviewed change, local merge and rollback", async ({ 
   await build.click();
   await page.getByRole("button", { name: "Review this page" }).click();
   const start = page.getByRole("button", { name: "Start refresh" });
-  await expect(start).toBeEnabled();
+  const allowance = page.getByTestId("new-refresh").getByTestId("daily-requests");
+  await expect(allowance).toContainText("0 of 3 requests left");
+  await expect(start).toBeDisabled();
   expect(await calls()).toHaveLength(3);
   await screenshot("confirm");
-  await start.click();
-  await expect(page.getByTestId("new-refresh")).toContainText("daily model request limit");
+  const blocked = await request.post("/api/workspaces/" + ws + "/refresh", { data: { pageId: new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("draft") } });
+  expect(blocked.status()).toBe(429);
+  expect(await blocked.text()).toContain("daily model request limit");
   expect(await calls()).toHaveLength(3);
   const manager = await page.context().newPage();
   await manager.setViewportSize({ width: 390, height: 844 });
@@ -81,6 +84,8 @@ test("a new site reaches a reviewed change, local merge and rollback", async ({ 
   await control.getByRole("button", { name: "Remove limit" }).click();
   await expect(control).toContainText("3 used · No limit");
   await manager.close();
+  await allowance.getByRole("button", { name: "Recheck usage" }).click();
+  await expect(allowance).toContainText("3 used · No site limit");
   await start.click();
   const primary = page.getByTestId("hunk-card").first();
   const approval = primary.getByTestId("hunk-approve");

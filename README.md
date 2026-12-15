@@ -114,6 +114,8 @@ Useful settings in [.env.example](.env.example):
 
 During import or under **Runs & reliability → Costs**, set an optional daily model request limit for this website. Zero pauses requests. The counter resets at 00:00 UTC. A failed attempt, fallback or repair uses a slot. CLI or SDK retries outside the app may add usage.
 
+Before a refresh, visibility check or judge run, **Recheck usage** reads the current count without using a request. A new visibility check needs one request per question, engine and sample, plus one if it generates the questions. A retry can start with one request left. Completed answers are retained. A refresh or evaluation may also stop partway through. Checking the count reserves nothing. The server rechecks the limit before starting work and before each request, even when the preview is unavailable.
+
 In **Brand & rules → Fact store**, check a quote against the saved source before retiring or restoring a fact. Both actions require a reason. Each subsequent model step excludes retired entries from the fact store, including in a refresh already underway. A waiting edit citing a retired fact is blocked at approval and delivery. Profile wording and published pages stay unchanged.
 
 Cost displays record reported or estimated API-equivalent usage. They do not show your remaining subscription allowance or a subscription bill. Automatic weekly refreshes remain off until enabled.
