@@ -32,6 +32,9 @@ export const getCooldowns = (ws: string, signal?: AbortSignal) => get<Cooldowns>
 export const getCosts = <G extends CostGroupBy>(ws: string, q: { groupBy: G; since?: string }, signal?: AbortSignal) =>
   get<CostBreakdown<G>>(`/workspaces/${ws}/costs`, { groupBy: q.groupBy, since: q.since }, signal);
 
+export const getCallLimit = (ws: string, signal?: AbortSignal) =>
+  get<DailyCallLimit>(`/workspaces/${ws}/costs/limit`, undefined, signal);
+
 export const updateCallLimit = (ws: string, limit: number | null, expected: number | null) =>
   post<DailyCallLimit>(`/workspaces/${ws}/costs/limit`, { limit, expected });
 

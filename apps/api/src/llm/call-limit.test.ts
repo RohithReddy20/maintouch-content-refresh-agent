@@ -17,12 +17,28 @@ afterEach(async () => { await cleanupFixture(db, ws); });
 afterAll(closeDb);
 
 const costs = async () => json(await app.request(`/api/workspaces/${ws}/costs`));
+const counter = async () => {
+  const res = await app.request(`/api/workspaces/${ws}/costs/limit`);
+  expect(res.headers.get("Cache-Control")).toBe("no-store");
+  return json(res);
+};
 const update = (limit: unknown, expected: number | null = null) =>
   app.request(`/api/workspaces/${ws}/costs/limit`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ limit, expected }),
   });
 
 describe("per-site daily request limits", () => {
+  it("previews only this website's UTC counter without consuming its last request", async () => {
+    await json(await update(1));
+    const before = await getCallLimit(db, ws);
+    expect(before).toEqual({ limit: 1, used: 0, day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(await Promise.all([counter(), counter()])).toEqual([before, before]);
+    await reserveCall(db, ws);
+    expect(await counter()).toEqual({ ...before, used: 1 });
+    await expect(requireCallCapacity(db, ws)).rejects.toMatchObject({ status: 429 });
+    expect((await app.request("/api/workspaces/00000000-0000-4000-8000-000000000000/costs/limit")).status).toBe(404);
+  });
+
   it("serializes competing workers and handles a UTC rollover without resetting usage on an edit", async () => {
     expect((await costs()).callLimit).toMatchObject({ used: 0, limit: null });
     await reserveCall(db, ws);

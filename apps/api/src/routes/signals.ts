@@ -1,4 +1,4 @@
-import { setCallLimit } from "../llm/call-limit.js";
+import { getCallLimit, setCallLimit } from "../llm/call-limit.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireEngine, type AppDeps } from "../api/deps.js";
@@ -62,6 +62,13 @@ export function signalRoutes(deps: AppDeps): Hono {
   app.get("/workspaces/:ws/priorities", async (c) => {
     const { ws } = parseParams(c, WsParams);
     return c.json(await getPriorities(db, ws, parseQuery(c, PrioritiesQuery)));
+  });
+
+  // Read the same UTC counter the workers reserve against, without aggregating the ledger.
+  app.get("/workspaces/:ws/costs/limit", async (c) => {
+    const { ws } = parseParams(c, WsParams);
+    c.header("Cache-Control", "no-store");
+    return c.json(await getCallLimit(db, ws));
   });
 
   app.post("/workspaces/:ws/costs/limit", async (c) => {
