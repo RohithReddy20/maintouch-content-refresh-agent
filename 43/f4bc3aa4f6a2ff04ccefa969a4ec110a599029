@@ -1,0 +1,36 @@
+apps/web/src/views/runs/StepTimeline.svelte
+  s_cc3bddea1f9096::t_f60342f31dbaae 8,85
+apps/web/src/views/inbox/evidence-warnings.ts
+  s_cc3bddea1f9096::t_f60342f31dbaae 1-52
+apps/web/src/views/inbox/evidence-warnings.test.ts
+  s_cc3bddea1f9096::t_1b254e1c78ae07 1-66
+README.md
+  s_cc3bddea1f9096::t_e9d46bd5e323ea 66-67
+apps/web/e2e/onboarding.spec.ts
+  s_cc3bddea1f9096::t_a8b7d8cd481af2 672,691,693,703,1286-1326
+  s_cc3bddea1f9096::t_3162479a4f4469 1327
+docs/editorial-pilot.md
+  s_cc3bddea1f9096::t_e9d46bd5e323ea 53-58
+apps/web/src/views/inbox/ReviewWorkspace.svelte
+  s_cc3bddea1f9096::t_f60342f31dbaae 21,467
+apps/web/src/views/inbox/RecordedAssessment.svelte
+  s_cc3bddea1f9096::t_f60342f31dbaae 1-22
+apps/web/src/views/inbox/HunkCard.svelte
+  s_cc3bddea1f9096::t_ffbda3eac23a71 15,172-184,512,525-530,532,1006-1010
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "43f4bc3aa4f6a2ff04ccefa969a4ec110a599029",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
