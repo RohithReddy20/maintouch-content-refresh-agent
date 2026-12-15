@@ -2,18 +2,22 @@
   import { relTime } from "../format";
   import { live } from "../sse.svelte";
 
-  const LABEL = { idle: "Not connected", connecting: "Connecting…", live: "Connected", reconnecting: "Reconnecting…", offline: "Offline" } as const;
+  let { compact }: { compact: boolean } = $props();
+  const LABEL = {
+    idle: "Updates off", connecting: "Starting updates…", live: "Live updates",
+    reconnecting: "Retrying updates…", offline: "Updates offline",
+  } as const;
   const title = $derived(
     live.state === "live"
-      ? `Live updates on. ${live.eventCount} events, last ${relTime(live.lastEventAt)}.`
+      ? live.lastEventAt ? `Last workspace update ${relTime(live.lastEventAt)}.` : "Listening for changes to this workspace."
       : live.state === "offline"
-        ? "Live updates are off: the API stream is unreachable. Retrying; lists refetch when it's back."
+        ? "Waiting for the workspace to reconnect. Lists will refresh automatically."
         : LABEL[live.state],
   );
 </script>
 
 <!-- Static: colour plus a word. No ambient pulse (research-skills.md R23). -->
-<span class="conn {live.state}" data-testid="sse-status" data-state={live.state} {title} role="status">
+<span class="conn {live.state}" class:compact data-testid="sse-status" data-state={live.state} {title} role="status">
   <span class="dot" aria-hidden="true"></span><span class="label">{LABEL[live.state]}</span>
 </span>
 
@@ -51,7 +55,7 @@
     color: var(--bad);
   }
   @media (max-width: 360px) {
-    .live .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .live { gap: 0; }
+    .compact.live .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .compact.live { gap: 0; }
   }
 </style>

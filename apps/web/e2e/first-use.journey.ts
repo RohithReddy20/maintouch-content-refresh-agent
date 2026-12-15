@@ -33,6 +33,8 @@ test("a new site reaches a reviewed change, local merge and rollback", async ({ 
   await page.getByLabel("Website address").fill("roastery.example.org/docs/brewing");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Review your import" })).toBeVisible();
+  await expect(page.getByTestId("sse-status")).toHaveText("Live updates");
+  await expect(page.getByText(/no model calls and can’t measure changes in traffic/)).toBeVisible();
   await expect(page.getByText(/1 failed · 1 blocked/)).toBeVisible();
   await expect(page.getByText("Brewing guide", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/3 pages · 0 runs/)).toBeVisible();

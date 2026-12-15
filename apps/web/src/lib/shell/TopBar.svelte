@@ -49,7 +49,7 @@
         <span class="source-short">{source.short}</span>
       </a>
     {/if}
-    {#if ws}<ConnectionIndicator />{/if}
+    {#if ws}<ConnectionIndicator compact={!setup} />{/if}
   </div>
 </header>
 

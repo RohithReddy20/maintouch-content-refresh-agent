@@ -67,7 +67,9 @@
 {:else if !data}
   <Loading label="Reading imported pages" lines={3} />
 {:else}
-  {#if !ready}<p class="hint">Scanning pages uses no model calls. You can leave and return to this import.</p>{/if}
+  {#if !ready}
+    <p class="hint">Review the saved page text at any time. This scan used no model calls and can’t measure changes in traffic or search rankings.</p>
+  {/if}
   <div class="sheet">
     <div class="summary">
       <div><strong>{coverage?.stored ?? data.items.length}</strong> Imported</div>
@@ -88,7 +90,7 @@
     {#if jumpCount}
       <section class="checks" aria-label="Section links to check">
         <h2>Check {plural(jumpCount, "section link")}</h2>
-        <p>These links may leave readers in place. Their targets are missing from the saved HTML. Try both versions on the live page before editing.</p>
+        <p>Readers may click and stay in place. Only the suggested destinations appear in the saved HTML. Try both versions on the live page before editing.</p>
         {#each flagged as page, i (page.id)}
           <details open={i === 0}>
             <summary>{page.title || page.path}</summary>
@@ -222,11 +224,14 @@
   .jump { border-top: 1px solid var(--line); padding: var(--s-3) 0; }
   .jump:last-child { padding-bottom: 0; }
   .jump strong { display: block; margin-bottom: var(--s-1); font-weight: 500; }
-  .dest { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--s-2); align-items: baseline; font-size: var(--t-meta); }
-  .dest span { color: var(--text-2); }
+  .dest { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--s-2); font-size: var(--t-meta); }
+  .dest span { color: var(--text-2); line-height: 1.5; padding-top: var(--s-1); }
   .dest code { line-height: 1.5; font-size: inherit; }
   .dest :global(a) { display: inline-block; padding-block: var(--s-1); min-height: 28px; }
-  @media (pointer: coarse) { .dest :global(a) { min-height: 44px; padding-block: var(--s-2); } }
+  @media (pointer: coarse) {
+    .dest span { padding-top: var(--s-2); }
+    .dest :global(a) { min-height: 44px; padding-block: var(--s-2); }
+  }
   .articles { padding: var(--s-4) var(--s-4) var(--s-2); border-top: 1px solid var(--line); }
   .article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s-3); align-items: baseline; padding-top: var(--s-2); }
   .article + .article { border-top: 1px solid var(--line); }
