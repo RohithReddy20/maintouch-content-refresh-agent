@@ -12,7 +12,7 @@ import {
   type RejectionReason,
   type RunState,
 } from "@maintouch/shared";
-import type { HunkView, Publication, RunListItem } from "$lib/api";
+import type { HunkView, Publication, RunDetail, RunListItem } from "$lib/api";
 
 /* ------------------------------------------------------------------ */
 /* Labels                                                              */
@@ -302,12 +302,35 @@ export function reconcileQueue(prev: QueueOrder, items: readonly QueueItem[], mo
   return { order, groups, held };
 }
 
+const beforeReview: Partial<Record<RunState, string>> = {
+  queued: "The refresh couldn’t start",
+  crawling: "The page check failed",
+  prioritizing: "Page prioritization failed",
+  drafting: "The draft couldn’t be completed",
+  verifying_claims: "Claim verification failed",
+  evaluating: "Draft evaluation failed",
+};
+
+/** A failed run can include a remote write. Only offer another assessment for known earlier failures. */
+export function failureGuidance({ run, steps, publications, hunks }: Pick<RunDetail, "run" | "steps" | "publications" | "hunks">) {
+  const delivery = !!run.publishAdapter || publications.length > 0 ||
+    steps.some(s => s.step === "publishing" || s.step === "published");
+  const last = steps.at(-1);
+  const title = !delivery && !run.reviewedAt && last?.status === "failed"
+    && steps.every(s => !!beforeReview[s.step] && s.status !== "running")
+    && hunks.every(h => h.reviewStatus === "pending") ? beforeReview[last.step] : null;
+  return {
+    delivery, beforeReview: !!title,
+    title: delivery ? "Delivery needs a check" : title ?? "Refresh failed",
+  };
+}
+
 /** The decision load of a queue row, in words. */
 export function decisionLoad(item: Pick<RunListItem, "delivery" | "state" | "hunks" | "reviewNote" | "error">): string {
   const h = item.hunks;
   const edits = h.total === 1 ? "1 edit" : `${h.total} edits`;
   if (item.state === "no_changes") return "No edit proposed";
-  if (item.state === "failed") return item.error ? `Failed: ${item.error}` : "Failed";
+  if (item.state === "failed") return "Failed · Check the last attempt";
   if (h.total === 0) return "No edits proposed";
   if (item.state === "awaiting_approval") {
     const decided = h.approved + h.rejected;

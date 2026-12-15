@@ -123,6 +123,8 @@ export interface RunRecord {
 }
 
 export interface RunPage {
+  /** A current refresh on the same page, checked for failed and unchanged assessments. */
+  activeRunId?: string | null;
   latestFetchFailure?: { at: string; status: number | null } | null;
   id: string;
   url: string;

@@ -45,6 +45,7 @@ import { lastNoChangeAt } from "../../refresh/cooldown.js";
 import { loadGscSummary } from "../../refresh/context.js";
 import { searchIsCurrent } from "../../gsc/windows.js";
 import { notFound } from "../errors.js";
+import { ACTIVE_RUN_STATES } from "../../prioritize/prioritize.js";
 import { GATE_POLICY, liveEligibility, reviewWarnings, type ApprovalEligibility, type JudgeVerdict } from "../gate.js";
 import { cooldownStatus, iso, likeEscape, usd, windowTotal } from "../serialize.js";
 import { requireWorkspace } from "./workspaces.js";
@@ -361,9 +362,15 @@ async function newSearchComparison(db: Db, run: typeof refreshRuns.$inferSelect)
 export async function getRunDetail(db: Db, runId: string) {
   const [run] = await db.select().from(refreshRuns).where(eq(refreshRuns.id, runId));
   if (!run) throw notFound("refresh run", runId);
-  const [[page], [ws]] = await Promise.all([
+  const [[page], [ws], [active]] = await Promise.all([
     db.select({ ...getTableColumns(pages), lastNoChangeAt }).from(pages).where(and(eq(pages.id, run.pageId), eq(pages.workspaceId, run.workspaceId))),
     db.select({ cooldownDays: workspaces.cooldownDays }).from(workspaces).where(eq(workspaces.id, run.workspaceId)),
+    run.state === "failed" || run.state === "no_changes"
+      ? db.select({ id: refreshRuns.id }).from(refreshRuns).where(and(
+          eq(refreshRuns.workspaceId, run.workspaceId), eq(refreshRuns.pageId, run.pageId),
+          inArray(refreshRuns.state, ACTIVE_RUN_STATES),
+        )).orderBy(desc(refreshRuns.createdAt), asc(refreshRuns.id)).limit(1)
+      : [],
   ]);
   if (!page) throw notFound("page", run.pageId);
 
@@ -585,6 +592,7 @@ export async function getRunDetail(db: Db, runId: string) {
       h1: page.h1,
       pageType: page.pageType,
       wordCount: page.wordCount,
+      activeRunId: active?.id ?? null,
       contentHash: page.contentHash,
       latestFetchFailure: page.latestFetchFailure ?? (page.httpStatus >= 400 ? { at: page.lastCrawledAt.toISOString(), status: page.httpStatus } : null),
       snapshotChangedSinceRun: run.baseContentHash !== null && run.baseContentHash !== page.contentHash,

@@ -502,7 +502,9 @@ describe("no-change assessments", () => {
       expect(model.calls).toHaveLength(1);
       const newerId = await createRefreshRun(db, { ...input, cooldownOverride: true });
       expect((await detail()).newSearchComparison).toBeNull();
+      expect((await detail()).page.activeRunId).toBe(newerId);
       await executeRefreshRun(db, model, newerId);
+      expect((await detail()).page.activeRunId).toBeNull();
       await settings({ gscLastSyncAt: new Date() });
       const newer = await getRunDetail(db, newerId);
       expect(newer.draft.inputs).toMatchObject({ comparison: "available", searchSource: "live_oauth" });

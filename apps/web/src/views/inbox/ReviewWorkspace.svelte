@@ -19,6 +19,7 @@
   import SourceCheck from "./SourceCheck.svelte";
   import GatePanel from "./GatePanel.svelte";
   import DraftAssessment from "./DraftAssessment.svelte";
+  import FailedRun from "./FailedRun.svelte";
   import SearchComparison from "./SearchComparison.svelte";
   import HunkCard from "./HunkCard.svelte";
   import { publicationLabel, andList, coalesce, displayTitle, nextUndecided, priorityLabel, REJECTION_LABELS, reasonText, runGate, sentence, whyLine } from "./logic";
@@ -86,7 +87,9 @@
   // Live: anything that touches this run (or a reconnect) refetches the detail, coalesced across bursts.
   const refresh = coalesce(() => detail.load(), 120);
   $effect(() =>
-    live.subscribe(["run.state", "run.step", "hunk.reviewed", "brand.changed", "rule.decided", "offer.reviewed", "crawl", "publication", "rollback"], (e) => {
+    live.subscribe(["run.created", "run.state", "run.step", "hunk.reviewed", "brand.changed", "rule.decided", "offer.reviewed", "crawl", "publication", "rollback"], (e) => {
+      if (e?.type === "run.created" && e.pageId === detail.data?.run.pageId) return refresh();
+      if (e?.type === "run.state" && e.runId === detail.data?.page.activeRunId) return refresh();
       if (!e || (e.type === "offer.reviewed" && e.pageId === detail.data?.run.pageId) || (e.type === "crawl" && e.status !== "started") || e.type === "brand.changed" || e.type === "rule.decided" || ("runId" in e && e.runId === runId)) refresh();
     }),
   );
@@ -293,8 +296,6 @@
           {:else if d.run.state === "rejected"}
             <strong class="bad-text">Rejected</strong>
             <span class="muted">{d.run.reviewedAt ? relTime(d.run.reviewedAt) : ""}{d.run.reviewNote ? `: “${d.run.reviewNote}”` : ""}</span>
-          {:else if d.run.state === "failed"}
-            <strong class="bad-text">Failed</strong>{#if d.run.error}<span class="muted">: {d.run.error}</span>{/if}
           {:else}
             <span class="muted">{humanize(d.run.state)}. Review opens when the run reaches awaiting approval.</span>
           {/if}
@@ -360,7 +361,7 @@
         <ExternalLink href={d.page.url}>Live page ↗</ExternalLink>
       </p>
       <h1 id="run-title" class="display" tabindex="-1" bind:this={titleEl}>{displayTitle(d.page.title)}</h1>
-      {#if d.run.state !== "no_changes" || why}
+      {#if (d.run.state !== "no_changes" && d.run.state !== "failed") || why}
         <p class="why-line">
           <span class="k">Why this page</span>
           {#if why}{why}.{:else if d.draft.summary}{d.draft.summary}{:else}No priority signals were recorded for this run.{/if}
@@ -370,6 +371,9 @@
         <p class="muted small">Saved page {d.page.lastCrawledAt ? relTime(d.page.lastCrawledAt) : "date unknown"} · Public page not checked live</p>
       {/if}
     </header>
+    {#if d.run.state === "failed"}
+      <FailedRun detail={d} {readOnly} stale={!!detail.error || detail.loading} />
+    {/if}
     {#if targetFailure}
       <div class="api-error" role="alert" data-testid="target-failure">
         <strong>The latest page scan failed{targetFailure.status ? ` (HTTP ${targetFailure.status})` : ""}.</strong>
@@ -439,7 +443,7 @@
       <PublicationList {readOnly} detail={d} onchanged={refreshAfterOwn} />
     {/if}
 
-    {#if !readOnly && !targetFailure && !narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
+    {#if !readOnly && !targetFailure && !narrow && d.run.state !== "no_changes" && d.run.state !== "failed"}{@render bar()}{/if}
     {#if hunks.length > 1}
       <nav class="edit-nav" aria-label="Browse edits">
         <span>Edits</span>
@@ -482,10 +486,14 @@
           {#if d.page.cooldown.inCooldown}
             <p class="muted">Automatic recheck paused for {plural(d.page.cooldown.daysRemaining, "day")}.{d.offerReview && d.offerReview.decision !== "unavailable" ? " You can review the offer now without using a model." : ""}</p>
           {/if}
-          {#if !readOnly && !targetFailure}<div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>{/if}
+          {#if !readOnly && d.page.activeRunId}
+            <a href={router.href("inbox", d.page.activeRunId, { filter: "all" })}>Open the current refresh for this page</a>
+          {:else if !readOnly && !targetFailure}
+            <div><Button size="sm" onclick={() => router.setQuery({ draft: d!.page.id })}>Check again…</Button></div>
+          {/if}
         </section>
-      {:else if hunks.length === 0}
-        <p class="muted">This run proposed no edits.</p>
+      {:else if hunks.length === 0 && d.run.state !== "failed"}
+        <p class="muted">No edits are available to review.</p>
       {/if}
       {#each hunks as h, i (h.id)}
         <div class="edit-slot" hidden={single && i !== currentEdit}>
@@ -519,7 +527,7 @@
         <Button disabled={currentEdit === hunks.length - 1} onclick={() => focusCard(currentEdit + 1)}>Next edit →</Button>
       </div>
     {/if}
-    {#if !readOnly && !targetFailure && narrow && d.run.state !== "no_changes"}{@render bar()}{/if}
+    {#if !readOnly && !targetFailure && narrow && d.run.state !== "no_changes" && d.run.state !== "failed"}{@render bar()}{/if}
     <div class="folds">
       <Disclosure title="Why this page">
         {#snippet summary()}{priorityLabel(d.priority.score)}, signals, queries and AI-answer prompts{/snippet}

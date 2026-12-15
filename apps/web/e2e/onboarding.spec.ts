@@ -1140,3 +1140,70 @@ test("older inbox pages, literal search and the selected run survive retry, Back
   await expect(page.getByTestId("review-workspace")).toContainText("Guide 53");
   await expect(list).toHaveCount(0);
 });
+
+test("failed assessments distinguish pre-review errors, active work, uncertain delivery and archives", async ({ page }, testInfo) => {
+  const state = await mockSites(page, 1);
+  state.usage.limit = 0;
+  const { row, detail, id } = sampleRun();
+  const error = "The daily model request limit was reached.";
+  const failed = { ...row, state: "failed", noChangeReason: null, error } satisfies RunListItem;
+  const step = { id: "attempt", step: "drafting", status: "failed", attempt: 1, error, costUsd: 0,
+    startedAt: row.createdAt, finishedAt: row.completedAt, durationMs: 0 } as const;
+  const run: RunDetail = {
+    ...detail, run: { ...detail.run, state: "failed", noChangeReason: null, error },
+    page: { ...detail.page, activeRunId: null }, steps: [step],
+  };
+  const root = "/api/workspaces/" + FIRST;
+  const writes: string[] = [];
+  page.on("request", request => { if (request.method() !== "GET") writes.push(request.url()); });
+  await page.route(u => u.pathname === root + "/runs", route => route.fulfill({ json: { items: [failed], total: 1 } }));
+  await page.route(u => u.pathname === "/api/runs/" + id, route => route.fulfill({ json: run }));
+  await page.route(u => u.pathname === root + "/pages/" + row.page.id, route => route.fulfill({ json: {
+    page: detail.page, runs: [failed], locks: { locked: false, lockedSections: [] }, cooldown: { inCooldown: false },
+  } }));
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.goto("/#/inbox/" + id + "?ws=" + FIRST + "&filter=failed");
+  const panel = page.getByRole("region", { name: "Failed refresh" });
+  const restart = panel.getByRole("button", { name: /Set up a new refresh/ });
+  await expect(panel).toContainText("The draft couldn’t be completed");
+  await expect(panel.getByRole("link", { name: "View run timeline" })).toHaveAttribute("href", new RegExp("run=" + id));
+  await expect(panel.getByRole("link", { name: "Check site limit" })).toHaveAttribute("href", /section=costs/);
+  await expect(page.getByTestId("review-workspace")).not.toContainText("proposed no edits");
+  await panel.locator("summary").press("Enter");
+  await expect(panel.getByText(error, { exact: true })).toBeVisible();
+  await panel.screenshot({ path: testInfo.outputPath("failure-320.png") });
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await restart.press("Enter");
+  const confirm = page.getByTestId("new-refresh");
+  await expect(confirm).toContainText("Model requests paused");
+  await expect(confirm.getByRole("button", { name: "Start refresh" })).toBeDisabled();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  run.page.activeRunId = BATCH;
+  await page.reload();
+  await expect(panel.getByRole("link", { name: /current refresh/ })).toHaveAttribute("href", new RegExp(BATCH));
+  await expect(restart).toHaveCount(0);
+  run.page.activeRunId = null;
+  run.page.latestFetchFailure = { status: 404, at: row.createdAt };
+  await page.reload();
+  await expect(panel.getByRole("link", { name: /rescan/ })).toHaveAttribute("href", /scan=%2Fguides%2Fhours/);
+  await expect(restart).toHaveCount(0);
+  run.page.latestFetchFailure = null;
+  run.steps = [];
+  await page.reload();
+  await expect(panel).toContainText("don’t confirm where");
+  await expect(restart).toHaveCount(0);
+  run.steps = [{ ...step, step: "publishing", error: "Response lost" }];
+  run.run.error = "Response lost";
+  await page.reload();
+  await expect(panel).toContainText("may have reached the destination");
+  await expect(panel.getByRole("link", { name: "Inspect deliveries" })).toHaveAttribute("href", /section=publications/);
+  await expect(restart).toHaveCount(0);
+  run.steps = [step];
+  await page.route(u => u.pathname === root, route => route.fulfill({ json: {
+    ...state.sites[0], archivedAt: row.createdAt, runs: { total: 1, byState: { failed: 1 } }, pages: { total: 1 }, brandProfile: { version: 1 },
+  } }));
+  await page.reload();
+  await expect(panel).toContainText("archived website");
+  await expect(panel.locator("button, a")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+});
