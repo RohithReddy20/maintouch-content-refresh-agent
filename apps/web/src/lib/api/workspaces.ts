@@ -1,5 +1,5 @@
 /** Workspaces: `GET /workspaces`, `GET /workspaces/:ws` (apps/api/src/api/queries/workspaces.ts). */
-import type { GscSource, PageType, RunState } from "@maintouch/shared";
+import type { GscSource, JumpLink, PageType, RunState } from "@maintouch/shared";
 import { get, post } from "./http";
 import type { GithubSettings } from "./types/adapter";
 export type { GithubTarget, GithubSettings } from "./types/adapter";
@@ -96,7 +96,7 @@ export interface ImportPreview {
   target: string | null;
   sources: string[];
   items: { id: string; path: string; title: string; url: string; excerpt: string; pageType: PageType; wordCount: number;
-    target: boolean; canSource: boolean; category: "manual" | "locked" | "empty" | "editorial" | "older" }[];
+    target: boolean; canSource: boolean; jumpLinks?: JumpLink[]; category: "manual" | "locked" | "empty" | "editorial" | "older" }[];
 }
 
 export const getImportPreview = (id: string, signal?: AbortSignal) =>

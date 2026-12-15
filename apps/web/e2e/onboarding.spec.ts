@@ -300,6 +300,35 @@ test("a bounded article preview shows saved text before spending and only links 
   expect(state.retries).toHaveLength(0);
 });
 
+test("import review compares missing jump links with live heading targets without starting a run", async ({ page }) => {
+  const state = await mockSites(page, 1);
+  state.status = "preview";
+  const suggested = "#field-guide-" + "woodland-".repeat(9) + "trees:1";
+  const items = ["https://oak.example/trees", "https://other.example/out", "https://user:pass@oak.example/b"].map((url, i) => ({
+    id: String(i), url, title: "Guide " + (i + 1), path: "/" + i, category: "editorial",
+    excerpt: "A field guide.", wordCount: 100, canSource: true,
+    jumpLinks: [{ label: "Trees", current: "#field-guide", suggested }],
+  }));
+  await page.route(url => url.pathname.endsWith("/onboarding/preview"), route =>
+    route.fulfill({ json: { target: null, items, sources: ["0"], callLimit: state.usage } }));
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/#/inbox?ws=" + FIRST);
+  const checks = page.getByRole("region", { name: "Section links to check" });
+  await expect(checks.getByRole("heading")).toHaveText("Check 3 section links");
+  const links = checks.getByRole("link");
+  await expect(links.first()).toHaveAttribute("href", "https://oak.example/trees#field-guide");
+  await expect(links.last()).toHaveAttribute("href", "https://oak.example/trees" + suggested);
+  await expect(links.last()).toHaveAttribute("rel", "noopener noreferrer");
+  await checks.locator("summary").first().press("Enter");
+  await expect(links).toHaveCount(0);
+  await checks.locator("summary").nth(1).press("Enter");
+  await checks.locator("summary").last().press("Enter");
+  await expect(checks.getByText(suggested, { exact: true })).toHaveCount(2);
+  await expect(links).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(state.retries).toHaveLength(0);
+});
+
 test("mobile users can add and switch websites, and reload an unfinished workspace", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockSites(page, 2);

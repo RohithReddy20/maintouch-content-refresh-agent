@@ -27,10 +27,16 @@
   const target = $derived(data?.items.find(p => p.target));
   const candidates = $derived(data?.items.filter(editable) ?? []);
   const editorial = $derived(candidates.filter(p => p.category === "editorial"));
+  const flagged = $derived(editorial.filter(p => p.jumpLinks?.length));
+  const jumpCount = $derived(flagged.reduce((n, p) => n + (p.jumpLinks?.length ?? 0), 0));
   const examples = $derived(editorial.filter(p => !p.target).slice(0, 3));
-  function articleLink(page: Page) {
+  function articleLink(page: Page, fragment?: string) {
     const url = externalHttpUrl(page.url);
-    return url && new URL(url).origin === new URL(siteUrl).origin ? url : null;
+    if (!url) return null;
+    const link = new URL(url);
+    if (link.origin !== new URL(siteUrl).origin) return null;
+    if (fragment) link.hash = fragment;
+    return link.href;
   }
   let blocked = $state(true);
   let libraryOpen = $state(false);
@@ -78,6 +84,29 @@
           </details>
         {/if}
       </div>
+    {/if}
+    {#if jumpCount}
+      <section class="checks" aria-label="Section links to check">
+        <h2>Check {plural(jumpCount, "section link")}</h2>
+        <p>These links may leave readers in place. Their targets are missing from the saved HTML. Try both versions on the live page before editing.</p>
+        {#each flagged as page, i (page.id)}
+          <details open={i === 0}>
+            <summary>{page.title || page.path}</summary>
+            {#each page.jumpLinks ?? [] as jump}
+              <div class="jump">
+                <strong>{jump.label}</strong>
+                {#each [["Current", jump.current], ["Suggested", jump.suggested]] as [label, fragment]}
+                  {@const url = articleLink(page, fragment)}
+                  <div class="dest">
+                    <span>{label}</span>
+                    <code>{#if url}<ExternalLink href={url} title={label + " link for " + jump.label}>{fragment}</ExternalLink>{:else}{fragment}{/if}</code>
+                  </div>
+                {/each}
+              </div>
+            {/each}
+          </details>
+        {/each}
+      </section>
     {/if}
     {#if data.target}
       <div class="target">
@@ -186,6 +215,18 @@
   h2 { font-size: var(--t-read); margin-bottom: var(--s-2); }
   .coverage, .hint { color: var(--text-2); font-size: var(--t-meta); line-height: var(--lh-meta); }
   .target, .confirm, .library, article { border-top: 1px solid var(--line); }
+  .checks { padding: var(--s-4); border-top: 1px solid var(--line); }
+  .checks h2 { color: var(--review); }
+  .checks p { color: var(--text-2); max-width: 65ch; }
+  .checks summary { font-weight: 550; margin-top: var(--s-1); }
+  .jump { border-top: 1px solid var(--line); padding: var(--s-3) 0; }
+  .jump:last-child { padding-bottom: 0; }
+  .jump strong { display: block; margin-bottom: var(--s-1); font-weight: 500; }
+  .dest { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--s-2); align-items: baseline; font-size: var(--t-meta); }
+  .dest span { color: var(--text-2); }
+  .dest code { line-height: 1.5; font-size: inherit; }
+  .dest :global(a) { display: inline-block; padding-block: var(--s-1); min-height: 28px; }
+  @media (pointer: coarse) { .dest :global(a) { min-height: 44px; padding-block: var(--s-2); } }
   .articles { padding: var(--s-4) var(--s-4) var(--s-2); border-top: 1px solid var(--line); }
   .article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s-3); align-items: baseline; padding-top: var(--s-2); }
   .article + .article { border-top: 1px solid var(--line); }
