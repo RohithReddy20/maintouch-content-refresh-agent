@@ -1,0 +1,23 @@
+apps/api/src/health/site-findings.ts
+  s_cc3bddea1f9096::t_b165d986a4947a 84-97,244-254,258-259
+  s_cc3bddea1f9096::t_5d4d08c5dcbf35 98,255-257
+apps/api/src/health/site-findings.test.ts
+  s_cc3bddea1f9096::t_d83fa01474bf2d 71-101,104-106
+  s_cc3bddea1f9096::t_5d4d08c5dcbf35 102-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8d9ea383cebf82f10014c4e02f1cd2b6c3d39e4",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
