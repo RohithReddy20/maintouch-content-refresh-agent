@@ -1,0 +1,21 @@
+apps/api/src/crawler/parse.ts
+  s_cc3bddea1f9096::t_87d3a0e4549b3e 304-307,481,485
+apps/api/src/crawler/parse.test.ts
+  s_cc3bddea1f9096::t_66fd8088116b3e 8-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0085910d34fbf1c0034283fdc2773409df4f6f2b",
+  "prompts": {},
+  "sessions": {
+    "s_cc3bddea1f9096": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2696e-71e2-7682-a009-85955dc2485f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rohith <rohithreddyrohi18@gmail.com>"
+    }
+  }
+}
