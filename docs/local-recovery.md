@@ -6,13 +6,26 @@ A working copy includes the PostgreSQL records, the key that decrypts saved conn
 
 Run the backup steps below with the API and workers stopped. Migrations `0011` through `0014` add review receipts, per-edit versions, archive state and the last failed fetch. Use `pnpm db:migrate` on the restored copy and check an open draft there before upgrading the original. Restart the API and workers on the same revision.
 
+Use `pnpm setup:check` to inspect the target before starting the API. It checks the recorded timestamps and SQL hashes in order, core tables and required extensions. It makes no schema changes. A passing check does not validate every column or the contents of a backup.
+
+| Result | What to do |
+| --- | --- |
+| No application objects or history | Confirm the database address. A new installation can run `pnpm db:migrate`. |
+| Earlier matching migrations | Back up and test the remaining migrations on a restored copy. |
+| Newer migrations | Use the matching application version or a compatible backup. |
+| Changed SQL, a gap, missing core tables or application objects without history | Check the database address, checkout and backup. Recover the matching history before restarting. Avoid editing the journal by hand. |
+
+The API checks the same history before migrating. Concurrent starts take turns on one PostgreSQL advisory lock per database. A conflicting history stops startup before the app creates extensions or runs migrations.
+
 An archived website is still present in the backup, including saved credentials. Sign-off reasons are stored in the database. Protect the dump accordingly. After a restore, compare archive status, paused schedules, active sign-offs and any failed scans as well as the page counts.
 
 ## Try the rehearsal first
 
-Run `pnpm e2e:recovery` from the project root with a plain local `DATABASE_URL`. It requires PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`), Git, Chromium and a role able to create databases and the required extensions. The test creates a sample site and performs an approval, local merge and rollback. It uses mock responses and two disposable databases.
+Run `pnpm e2e:recovery` from the project root with a plain local `DATABASE_URL`. It requires PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`), Git, Chromium and a role able to create databases and the required extensions. The test creates a sample site and performs an approval, local merge and rollback. It uses mock responses and three disposable databases.
 
-After the worker stops, the test backs up the sample database, copies the fixture key and bare Git repository and restores to a new database and directory. A fresh process runs migrations and compares the workspace snapshots. It checks decryption of a test value, Git object integrity and the commit on `main`. Both databases and the temporary directory are removed on exit. It leaves no usable backup of your installation.
+After the worker stops, the test backs up the sample database, copies the fixture key and bare Git repository and restores to a new database and directory. A fresh process runs migrations and compares the workspace snapshots. It checks decryption of a test value, Git object integrity and the commit on `main`.
+
+In a separate database, the test installs the first three migrations and inserts a fictional website. It starts three upgrades concurrently, checks that the website survived and verifies that conflicting histories stop the migrator. The databases and temporary directory are removed on exit. This rehearsal leaves no usable backup of your installation.
 
 ## Before changing an existing installation
 

@@ -131,6 +131,8 @@ try {
   if (process.argv.includes("--recovery")) {
     const { rehearseRecovery } = await import("./lib/journey-recovery.js");
     await rehearseRecovery(admin, adminUrl, temp);
+    const { rehearseUpgrade } = await import("./lib/journey-upgrade.js");
+    await rehearseUpgrade(admin, adminUrl, temp);
   }
 } finally {
   try {

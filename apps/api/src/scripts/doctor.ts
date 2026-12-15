@@ -1,7 +1,6 @@
 /** Read-only local setup checks. Never calls an inference endpoint or prints credentials. */
 import pg from "pg";
-import { fileURLToPath } from "node:url";
-import { readMigrationFiles } from "drizzle-orm/migrator";
+import { inspectMigrations, recoveryAdvice } from "../db/migration-history.js";
 import { DEFAULT_DATABASE_URL } from "../db/client.js";
 import { selectProvider } from "../llm/index.js";
 import { checkProviderReadiness } from "../llm/readiness.js";
@@ -19,18 +18,17 @@ async function main() {
     const extensions = await pool.query<{ extname: string }>("select extname from pg_extension where extname in ('pgcrypto','pg_trgm','vector')");
     const installed = new Set(extensions.rows.map((row) => row.extname));
     const missing = ["pgcrypto", "pg_trgm", "vector"].filter((name) => !installed.has(name));
-    const tables = await pool.query<{ workspace: string | null; runs: string | null }>("select to_regclass('public.workspaces') as workspace, to_regclass('public.refresh_runs') as runs");
-    const journal = await pool.query<{ journal: string | null }>("select to_regclass('drizzle.__drizzle_migrations') as journal");
-    const expected = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
-    const applied = journal.rows[0]?.journal
-      ? await pool.query<{ hash: string; created_at: string }>("select hash, created_at from drizzle.__drizzle_migrations")
-      : { rows: [] };
-    const pending = expected.filter((migration) => !applied.rows.some((row) => Number(row.created_at) === migration.folderMillis && row.hash === migration.hash));
-    if (missing.length || !tables.rows[0]?.workspace || !tables.rows[0]?.runs || pending.length) {
-      console.log(`FAIL Database reachable, setup incomplete${missing.length ? ` (missing extensions: ${missing.join(", ")})` : ""}. Run pnpm db:migrate.`);
-      if (pending.length) console.log(`FAIL ${pending.length} application migration(s) are missing or do not match this checkout.`);
+    const history = await inspectMigrations(pool);
+    if (history.issue) {
+      console.log(`FAIL ${history.issue} ${recoveryAdvice(history)}`);
       failed = true;
-    } else console.log(`OK PostgreSQL reachable; required extensions and all ${expected.length} application migrations match this checkout`);
+    } else if (missing.length || history.state !== "current") {
+      console.log(`FAIL PostgreSQL reachable. ${history.applied} of ${history.expected} application migrations applied.`);
+      if (missing.length) console.log(`Missing extensions · ${missing.join(", ")}`);
+      if (history.applied) console.log("Back up this installation and test the upgrade on a restored copy first. See docs/local-recovery.md.");
+      console.log("Run pnpm db:migrate on the intended database.");
+      failed = true;
+    } else console.log(`OK PostgreSQL reachable. Required extensions and all ${history.expected} application migrations match this checkout.`);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code ?? "connection_error";
     console.log(`FAIL PostgreSQL unavailable (${code}). Export DATABASE_URL; start PostgreSQL or run docker compose up -d --wait.`);

@@ -28,7 +28,7 @@ pnpm dev
 
 Open **http://localhost:5173** and choose **Add website**. The API listens on `127.0.0.1:3001`. The Compose database listens on `127.0.0.1:5433`, so it can coexist with a local PostgreSQL installation on port 5432.
 
-Already have PostgreSQL? Set `DATABASE_URL` to your database, skip Docker, and run the migrations. The database role needs permission to create the `pgcrypto`, `pg_trgm`, and `vector` extensions. Existing installations should retain their previous `DATABASE_URL`; changing the default does not move or delete any data.
+Already have PostgreSQL? Set `DATABASE_URL` to your database and skip Docker. For an existing installation, run `pnpm setup:check` first and follow [Local backup and recovery](docs/local-recovery.md) before starting the API or applying migrations. The database role needs permission to create the `pgcrypto`, `pg_trgm`, and `vector` extensions. Changing the default URL does not move existing data.
 
 Environment files are not loaded automatically: export `.env` as shown above in the shell that runs the app. The CLIs run on the API host, using that machine's login. A browser never receives CLI credentials.
 
